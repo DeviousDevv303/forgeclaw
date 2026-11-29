@@ -4,6 +4,10 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { applyPlatform } from './lib/platform'
+
+// Stamp <html data-platform="ios|android|other"> before first render; CSS scopes on it.
+applyPlatform()
 
 console.log('[ForgeClaw BOOT] main.tsx reached')
 

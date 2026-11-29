@@ -33,15 +33,25 @@ button, a, input, select, textarea, [role="button"] {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
-/* iOS fit: Safari auto-zooms into any field rendered below 16px on focus and does
-   not zoom back out afterwards — on an iPhone the app looked permanently zoomed in
-   and needed constant pinching. ForgeClaw's fields are 11–13px monospace by design;
-   on iOS only, fields render at 16px so focus never triggers the zoom. Android and
-   desktop are untouched. (-webkit-touch-callout is supported only by iOS Safari.) */
-@supports (-webkit-touch-callout: none) {
-  input, textarea, select {
-    font-size: 16px !important;
-  }
+/* ---- Per-platform adaptation ------------------------------------------------
+   <html data-platform="ios|android|other"> is set at boot (src/lib/platform.ts).
+   Every platform rule lives inside its own attribute selector, so tuning one
+   platform cannot change another. Shared rules above stay platform-neutral. */
+
+/* iOS: Safari auto-zooms into any field rendered below 16px on focus and does not
+   zoom back out — ForgeClaw's fields are 11–13px monospace by design, so on iOS only
+   they render at 16px. Android and desktop keep the designed sizes. */
+html[data-platform="ios"] input,
+html[data-platform="ios"] textarea,
+html[data-platform="ios"] select {
+  font-size: 16px !important;
+}
+
+/* Android: Chrome never zooms on focus, so fields keep the designed sizes; opt out of
+   Chrome's font boosting so text is not inflated beyond the layout. */
+html[data-platform="android"] {
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
 }
 
 ::-webkit-scrollbar {
