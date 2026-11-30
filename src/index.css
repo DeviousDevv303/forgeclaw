@@ -47,6 +47,20 @@ html[data-platform="ios"] select {
   font-size: 16px !important;
 }
 
+/* iOS, narrow phones (iPhone SE class, <=400px CSS px): at the forced 16px the composer
+   textarea is squeezed to ~70px beside five buttons ("Ask an"). Give the textarea its own
+   full-width row and let the buttons sit below it. */
+@media (max-width: 400px) {
+  html[data-platform="ios"] .fc-composer {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  html[data-platform="ios"] .fc-composer-input {
+    order: -1;
+    flex: 1 1 100% !important;
+  }
+}
+
 /* Android: Chrome never zooms on focus, so fields keep the designed sizes; opt out of
    Chrome's font boosting so text is not inflated beyond the layout. */
 html[data-platform="android"] {
