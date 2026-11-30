@@ -13,6 +13,27 @@ describe('deterministic image request routing', () => {
     expect(isImageGenerationRequest('statueudios/interface alphanumeric purge consultants')).toBe(false)
   })
 
+  it('recognizes everyday drawing requests, so the Qwen path goes straight to the image generator instead of a 3-4 minute text run', () => {
+    for (const p of ['draw a castle at sunset', 'can you draw me a unicorn', 'please paint a sunflower', 'sketch a fox', 'show me a picture of a horse',
+      'I want an image of a beach', 'can I get a picture of a princess', 'create a pic of a puppy', 'make me a drawing of my dog', 'make some photos of a lake',
+      'hazme una imagen de un gato', 'dibuja un perro', 'crea un dibujo de un dragón']) {
+      expect(isImageGenerationRequest(p), p).toBe(true)
+    }
+  })
+
+  it('leaves figurative, code and existing-picture requests on the model path', () => {
+    for (const p of ['draw conclusions from this data', 'draw attention to the failing test', 'can you draw on the earlier results', 'render the settings page',
+      'make this photo brighter', "what's in that picture?", 'describe the attached image', 'analiza esta imagen', 'I want to see the logs',
+      'show me the build output', 'paint a blank wall? no, explain the CSS', 'how do I draw from a deck in this game']) {
+      expect(isImageGenerationRequest(p), p).toBe(false)
+    }
+  })
+
+  it('reads only the user text, never the runtime envelope', () => {
+    const context = buildRuntimeRequestContext({ owner: 'DeviousDevv303', repo: 'forgeclaw', taskStatus: 'idle', requiresRepositoryTool: true })
+    expect(isImageGenerationRequest(`what changed in the last commit?\n\n${context}`)).toBe(false)
+  })
+
   it('extracts the user prompt and infers the requested style', () => {
     const request = 'Generate a cinematic image of a mountain\n\n[FORGECLAW_RUNTIME_STATE]\ninternal state'
     expect(extractImagePrompt(request)).toBe('Generate a cinematic image of a mountain')
