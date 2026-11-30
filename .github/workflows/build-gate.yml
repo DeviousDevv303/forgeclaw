@@ -25,6 +25,9 @@ jobs:
         run: python3 nexus-llm/eval/verify-frozen.py --manifest-sha256 a1c7254e1928fa41e2877ebdad98a370a3ea61f89fd8d8492d6e0c5afffb0a9e
       - name: Check embedded Qwen Python syntax
         run: npm run check:qwen-workflow
+      # nexus-llm intake producers (issue235 + owner-approved): stdlib-only Python tests, verified in a clean shallow clone.
+      - name: Run nexus-llm intake tests
+        run: python3 -B -m unittest discover -s nexus-llm/intake -p "test_*.py"
       - name: Run test suite
         run: npm run test:run
       - run: npm run build
