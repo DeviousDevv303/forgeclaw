@@ -118,5 +118,26 @@ class SamplingSeed(unittest.TestCase):
             self.assertTrue(0 <= g.sampling_seed(iid) < g.LLAMA_RANDOM_SEED)
 
 
+
+class GenerateSplitTests(unittest.TestCase):
+    """Measurement only: the prompt-reading vs answer-writing split recorded into run metadata."""
+
+    def test_split_separates_prompt_read_from_answer_write(self):
+        ticks = iter([0.0, 80.0, 81.0, 82.0, 90.0, 90.0])  # start, first chunk at 80 s, then writing until 90 s
+        stats = {}
+        text, tokens, seconds, timed_out = g.generate(stream_of(3), 100, 600, clock=lambda: next(ticks), stats=stats)
+        self.assertEqual((tokens, timed_out), (3, False))
+        self.assertEqual(stats, {'prompt_read_s': 80.0, 'answer_write_s': 10.0})
+        self.assertEqual(seconds, 90.0)
+
+    def test_empty_stream_counts_all_time_as_prompt_read(self):
+        ticks = iter([0.0, 5.0])
+        stats = {}
+        g.generate(stream_of(0), 100, 600, clock=lambda: next(ticks), stats=stats)
+        self.assertEqual(stats, {'prompt_read_s': 5.0, 'answer_write_s': 0.0})
+
+    def test_return_value_unchanged_without_stats(self):
+        self.assertEqual(len(g.generate(stream_of(2), 100, 60)), 4)
+
 if __name__ == "__main__":
     unittest.main()
