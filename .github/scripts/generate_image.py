@@ -121,6 +121,45 @@ MODELS = {
 # caller's steps above it are clamped to it, with a settings note.
 DISTILLED_STEP_CAP = 4
 
+# ---- Slow-runner fallback (owner-approved 2026-11-30) -------------------------------------
+# FLUX.2 klein's transformer runs in bfloat16. GitHub's hosted runners are a mixed fleet: on a CPU
+# with native bfloat16 (AVX512_BF16 / AMX_BF16) a denoise step took 7.5 s (run 107); on one without
+# it, 447 s (run 108) and the job hit its 45-minute cancel. So: check the CPU first, cap each klein
+# phase, and fall back to SDXL-Turbo (float32, fine on any CPU) when either trips. The fallback is
+# always labelled — in the run metadata and inside the PNG itself — never passed off as klein.
+BF16_CPU_FLAGS = ("avx512_bf16", "amx_bf16")
+KLEIN_PHASE_TIMEOUT_S = 300  # healthy phases take ~50-75 s including the model download
+FALLBACK_MODEL = "sdxl-turbo"
+
+
+def parse_cpuinfo(text: str) -> dict:
+    """{'model': str, 'bf16': bool} from /proc/cpuinfo text; unknown when the text is empty."""
+    model, flags = "unknown", set()
+    for line in text.splitlines():
+        key, _, value = line.partition(":")
+        key = key.strip()
+        if key == "model name" and model == "unknown":
+            model = value.strip() or "unknown"
+        elif key == "flags" and not flags:
+            flags = set(value.split())
+    return {"model": model, "bf16": any(f in flags for f in BF16_CPU_FLAGS), "flags_known": bool(flags)}
+
+
+def read_cpu_profile() -> dict:
+    try:
+        return parse_cpuinfo(Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return {"model": "unknown", "bf16": False, "flags_known": False}
+
+
+def klein_precheck_reason(cpu: dict):
+    """Why klein should not be attempted on this CPU, or None. Unknown flags are not a reason:
+    the phase timeout still guards that case."""
+    if cpu.get("flags_known") and not cpu.get("bf16"):
+        return f"this runner's CPU ({cpu.get('model', 'unknown')}) has no native bfloat16 support"
+    return None
+
+
 NEGATIVE_PROMPT = "blurry, low quality, distorted, deformed, ugly, watermark, signature"
 
 
@@ -418,7 +457,7 @@ def _klein_generate(spec: dict, embeddings_path: str, image_path: str) -> None:
     image.save(image_path, format="PNG")
 
 
-def _generate_klein_staged(spec: dict):
+def _generate_klein_staged(spec: dict, phase_timeout_s=None):
     """Encode prompts in one process, then load only the transformer and VAE in another —
     the staged split, for the same reason as SDXL's: FLUX.2 klein's Qwen3 text encoder
     (8.1 GB) and its transformer (7.8 GB) never share the runner's 16 GB RAM. Each phase
@@ -442,6 +481,7 @@ def _generate_klein_staged(spec: dict):
                 [sys.executable, __file__, "--phase", phase, "--spec", spec_json, "--embeddings", emb, "--image", out],
                 check=True,
                 env={**os.environ, "HF_HOME": hf_home},
+                timeout=phase_timeout_s,
             )
             if phase == "encode":
                 shutil.rmtree(hf_home, ignore_errors=True)
@@ -457,7 +497,10 @@ def write_metadata(spec: dict, invocation_id: str, seconds: float) -> None:
         f"Model: {spec['repo']}\nModel key: {spec['model']}\nSteps: {spec['steps']}\n"
         f"Guidance Scale: {spec['guidance']}\nSeed: {seed}\nNegative prompt: {negative}\n"
         f"{notes}"
-        f"License: {spec['license']}\nInvocation: {invocation_id}\n",
+        f"License: {spec['license']}\nInvocation: {invocation_id}\n"
+        f"CPU: {spec.get('cpu', {}).get('model', 'unknown')} (bfloat16: {spec.get('cpu', {}).get('bf16')})\n"
+        + (f"Fallback: {spec['requested_model']} was requested; {spec['fallback_reason']}, so {spec['model']} drew this image.\n"
+           if spec.get("fallback_reason") else ""),
         encoding="utf-8",
     )
     Path("generation_meta.json").write_text(
@@ -476,6 +519,10 @@ def write_metadata(spec: dict, invocation_id: str, seconds: float) -> None:
             "staged": spec["staged"],
             "license": spec["license"],
             "generation_seconds": round(seconds, 1),
+            "requested_model": spec.get("requested_model", spec["model"]),
+            "fallback_reason": spec.get("fallback_reason"),
+            "cpu_model": spec.get("cpu", {}).get("model"),
+            "cpu_bf16": spec.get("cpu", {}).get("bf16"),
         }, indent=2),
         encoding="utf-8",
     )
@@ -513,16 +560,43 @@ def main() -> None:
     for note in spec["settings_notes"]:
         print(f"Settings note: {note}", flush=True)
     print(f"License: {spec['license']}", flush=True)
+    cpu = read_cpu_profile()
+    print(f"CPU: {cpu['model']} (native bfloat16: {cpu['bf16']})", flush=True)
     started = time.perf_counter()
-    if spec["model"] == "flux2-klein-4b":
-        image = _generate_klein_staged(spec)
+    requested = spec["model"]
+    fallback_reason = None
+    image = None
+    if requested == "flux2-klein-4b":
+        fallback_reason = klein_precheck_reason(cpu)
+        if fallback_reason is None:
+            try:
+                image = _generate_klein_staged(spec, phase_timeout_s=KLEIN_PHASE_TIMEOUT_S)
+            except subprocess.TimeoutExpired:
+                fallback_reason = (f"a FLUX.2 klein phase exceeded {KLEIN_PHASE_TIMEOUT_S} s on this runner "
+                                   f"(CPU {cpu['model']}), which signals a slow machine")
+        if fallback_reason is not None:
+            print(f"Fallback: {fallback_reason}; drawing with {FALLBACK_MODEL} instead (labelled as such).", flush=True)
+            spec = build_spec({**os.environ, "MODEL": FALLBACK_MODEL, "STEPS": "", "GUIDANCE": "", "NEGATIVE_PROMPT": ""})
+            spec["settings_notes"] = spec["settings_notes"] + [f"Fallback from {requested}: {fallback_reason}"]
+            image = _generate_staged(spec) if spec["staged"] else _generate_standard(spec)
     elif spec["staged"]:
         image = _generate_staged(spec)
     else:
         image = _generate_standard(spec)
+    spec["requested_model"] = requested
+    spec["fallback_reason"] = fallback_reason
+    spec["cpu"] = cpu
     seconds = time.perf_counter() - started
     output_path = Path(f"generated_{spec['width']}x{spec['height']}.png")
-    image.save(output_path)
+    from PIL.PngImagePlugin import PngInfo
+    png_info = PngInfo()
+    # The model that actually drew the pixels travels inside the PNG, so the app labels it truthfully
+    # whether it reads the mirror or the artifact.
+    png_info.add_text("forgeclaw:model", spec["model"])
+    png_info.add_text("forgeclaw:requested-model", requested)
+    if fallback_reason:
+        png_info.add_text("forgeclaw:fallback-reason", fallback_reason)
+    image.save(output_path, pnginfo=png_info)
     write_metadata(spec, invocation_id, seconds)
     print(f"Saved {output_path} in {seconds:.1f}s", flush=True)
 

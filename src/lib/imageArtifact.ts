@@ -286,6 +286,37 @@ async function blobToDataUrl(pngBlob: Blob): Promise<string> {
   return imageStage('image-base64', async () => `data:image/png;base64,${btoa(binary)}`)
 }
 
+/**
+ * The PNG's tEXt fields (keyword -> text), read from a data: URL. generate_image.py writes
+ * `forgeclaw:model` (the model that actually drew the pixels), `forgeclaw:requested-model` and,
+ * on a slow-runner fallback, `forgeclaw:fallback-reason` — so the chat labels the true generator
+ * whether the image came from the mirror or the artifact. Malformed input yields {} (never throws).
+ */
+export function pngTextFields(dataUrl: string): Record<string, string> {
+  const fields: Record<string, string> = {}
+  try {
+    const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1)
+    const raw = atob(base64)
+    const byte = (i: number) => raw.charCodeAt(i) & 0xff
+    const u32 = (i: number) => ((byte(i) << 24) | (byte(i + 1) << 16) | (byte(i + 2) << 8) | byte(i + 3)) >>> 0
+    let at = 8 // after the PNG signature
+    while (at + 12 <= raw.length) {
+      const length = u32(at)
+      const type = raw.slice(at + 4, at + 8)
+      if (type === 'IDAT' || type === 'IEND' || at + 12 + length > raw.length) break
+      if (type === 'tEXt') {
+        const data = raw.slice(at + 8, at + 8 + length)
+        const nul = data.indexOf('\0')
+        if (nul > 0) fields[data.slice(0, nul)] = data.slice(nul + 1)
+      }
+      at += 12 + length
+    }
+  } catch {
+    return {}
+  }
+  return fields
+}
+
 async function pngDimensions(pngBlob: Blob): Promise<{ width: number; height: number }> {
   const header = new Uint8Array(await pngBlob.slice(16, 24).arrayBuffer())
   if (header.length !== 8) return { width: 0, height: 0 }
