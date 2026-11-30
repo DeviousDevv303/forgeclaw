@@ -4328,7 +4328,7 @@ function App() {
                     <button onClick={() => setAttachedFile(null)} style={{ background: 'none', border: 'none', color: '#666', cursor: 'pointer', fontSize: '14px' }}>×</button>
                   </div>
                 )}
-                <div style={{ display: 'flex', alignItems: 'flex-end', gap: '6px', background: '#101013', border: '1px solid #26262c', borderRadius: '14px', padding: '8px', boxShadow: '0 2px 12px rgba(0,0,0,0.35)' }}>
+                <div className="fc-composer" style={{ display: 'flex', alignItems: 'flex-end', gap: '6px', background: '#101013', border: '1px solid #26262c', borderRadius: '14px', padding: '8px', boxShadow: '0 2px 12px rgba(0,0,0,0.35)' }}>
                   <FileUploadButton onFileSelect={(file, content) => setAttachedFile({ name: file.name, content })} disabled={false} />
                   {/* Connector badge — Manus-style active tool indicator */}
                   <button
@@ -4371,7 +4371,7 @@ function App() {
                   >
                     {screenCopied ? t('chat.screenCopied') : t('chat.screenText')}
                   </button>
-                  <textarea ref={promptInputRef} style={{ flex: 1, minWidth: 0, boxSizing: 'border-box', minHeight: '36px', maxHeight: '120px', overflowY: 'auto', background: 'transparent', color: '#e5e5e5', border: 'none', outline: 'none', resize: 'none', fontSize: '13px', fontFamily: 'monospace', lineHeight: '1.5', padding: '8px 6px', WebkitAppearance: 'none' }} rows={1} placeholder={t('chat.placeholder', { provider: PROVIDERS[activeProvider].name })} value={input} onChange={e => { setInput(e.target.value); window.forgeCore?.userTyping() }} onInput={e => { setInput(e.currentTarget.value); autoGrowPromptInput() }} onPaste={handlePromptPaste} onKeyDown={handleKeyPress} />
+                  <textarea ref={promptInputRef} className="fc-composer-input" style={{ flex: 1, minWidth: 0, boxSizing: 'border-box', minHeight: '36px', maxHeight: '120px', overflowY: 'auto', background: 'transparent', color: '#e5e5e5', border: 'none', outline: 'none', resize: 'none', fontSize: '13px', fontFamily: 'monospace', lineHeight: '1.5', padding: '8px 6px', WebkitAppearance: 'none' }} rows={1} placeholder={t('chat.placeholder', { provider: PROVIDERS[activeProvider].name })} value={input} onChange={e => { setInput(e.target.value); window.forgeCore?.userTyping() }} onInput={e => { setInput(e.currentTarget.value); autoGrowPromptInput() }} onPaste={handlePromptPaste} onKeyDown={handleKeyPress} />
                   {(speechSupported || recorderSupportedHere) && (
                     <button
                       onClick={toggleDictation}
