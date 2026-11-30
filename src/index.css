@@ -61,6 +61,20 @@ html[data-platform="ios"] select {
   }
 }
 
+/* Android, phone widths (<=430px): same squeeze as iOS — the composer textarea sits in a
+   ~100px slot beside five buttons ("Ask anything" clipped). Own full-width row, buttons
+   below. Separate rule from iOS on purpose so each platform can be tuned alone. */
+@media (max-width: 430px) {
+  html[data-platform="android"] .fc-composer {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  html[data-platform="android"] .fc-composer-input {
+    order: -1;
+    flex: 1 1 100% !important;
+  }
+}
+
 /* Android: Chrome never zooms on focus, so fields keep the designed sizes; opt out of
    Chrome's font boosting so text is not inflated beyond the layout. */
 html[data-platform="android"] {
