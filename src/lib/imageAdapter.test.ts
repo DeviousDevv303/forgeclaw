@@ -9,6 +9,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defaultImageModel, executeTool, FORGE_TOOLS, IMAGE_BAKEOFF_MODELS, IMAGE_MODELS, type ToolContext } from './forgeTools'
 import { takeGeneratedImage } from './imageArtifact'
 
+// Captured before any test fakes timers: the real event loop, so a fake-timer loop can let real I/O
+// (Response bodies, Blob -> data URL) finish between simulated seconds instead of racing past it.
+const realSetImmediate = setImmediate
+const realSetTimeout = setTimeout
+const realTick = () => new Promise<void>(resolve => realSetImmediate(resolve))
+
 class MemoryStorage implements Storage {
   private values = new Map<string, string>()
   get length() { return this.values.size }
@@ -358,8 +364,18 @@ describe('generate_image dispatch', () => {
     const pending = executeTool(call({ prompt: 'a fox' }), { ...ctx(), providerId: 'nexus-intelligence' })
     let output: string | undefined
     pending.then(result => { output = result })
-    for (let elapsed = 0; elapsed < 150_000 && output === undefined; elapsed += 1000) {
+    // The tool reaches the mirror only after run discovery has retried for most of ~150 simulated seconds.
+    // What follows the mirror read (PNG body -> data URL, the learning record) is real async I/O that the
+    // fake clock cannot advance. The old loop stopped at exactly 150 simulated seconds, so on a loaded runner
+    // it often ended with the PNG read but not yet converted and output still undefined (#483 CI; 4/5
+    // failures on unchanged main under CPU load). Drive the fake clock past discovery, then wait for the
+    // tool on REAL time, bounded, since its remaining work no longer depends on fake timers.
+    for (let elapsed = 0; elapsed < 300_000 && output === undefined && mirrorReads < 3; elapsed += 1000) {
       await vi.advanceTimersByTimeAsync(1000)
+      await realTick()
+    }
+    if (output === undefined) {
+      await Promise.race([pending.then(result => { output = result }), new Promise<void>(resolve => realSetTimeout(resolve, 20_000))])
     }
 
     expect(invocationId).toMatch(/^sd-/)
@@ -369,7 +385,7 @@ describe('generate_image dispatch', () => {
     expect(output).not.toContain('via run #')
     expect(takeGeneratedImage(invocationId)).toMatch(/^data:image\/png;base64,/)
     expect(mirrorReads).toBe(3)
-  })
+  }, 30_000)
 
   it('does not try the public mirror when Actions discovery reports a permission error', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
