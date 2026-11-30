@@ -27,3 +27,25 @@ python3 -B -m unittest discover -s nexus-llm/intake -p "test_*.py"
   `traces-v1/real_block.py: load_real_block()` gets every `*-v1.jsonl` of real rows, including `fix-verified-v1.jsonl`.
 - **Live mode is untested against the live API from this lane's sandbox** (no token); the API calls are covered by a stubbed
   opener test. The fixtures in `fixtures/` were assembled from GitHub tool outputs; see `_fixture_note` in `issue235-prs.json`.
+
+## Owner-approved episodes -> real rows (`owner_approved_producer.py`)
+
+The path by which what the owner does in the app (with Qwen scaffolding the turn) can reach the weights, verified-only:
+
+```
+Settings: approve a candidate (the only valve)  ->  EXPORT NEXUS STORE  ->  npx vite-node nexus-llm/exporter/export-cli.ts store.json --out OUT/export
+python3 nexus-llm/intake/owner_approved_producer.py --sft OUT/export/sft.jsonl --manifest OUT/export/manifest.json --out-dir OUT/traces
+python3 nexus-llm/traces-v1/real_block.py --dir OUT/traces        # dry-run: what a mix builder using load_real_block() would load
+```
+
+- **Accepts** only: owner-approved (`operator-signed`), `verified` evidence (widen deliberately with `--evidence`), at least one
+  non-Qwen tool step with an `ok` result, no credential-shaped string, no frozen-eval overlap, no duplicate.
+- **Refuses** (with a counted reason in `owner-approved-report.json`): self-converged or other admissions, direct answers, rows whose only
+  tool is Qwen-lineage (a model's own text is not evidence), failed tool results, synthetic rows.
+- **Output stays outside the repo** unless `--allow-in-repo`: these are the owner's conversations. The owner's approval is the privacy
+  filter; the script cannot tell whose chat a row was, so family or visitor content must be left unapproved.
+- **Nothing here trains, admits, or merges.** Accepted rows are candidates for a Run's mix; a Run's builder must list the file
+  (or call `load_real_block()`), and the weights change only when that Run trains and is graded against the frozen suites
+  (incumbent: Run 25). Verified on a synthetic store: one approved verified read became a row; a Qwen-only "verified" run and a
+  self-converged run were rejected (by the exporter's label check and by the exporter's converged filter respectively).
+- Tests: `python3 -B -m unittest discover -s nexus-llm/intake -p "test_*.py"` (40 pass; 17 are this producer's).
