@@ -78,17 +78,24 @@ def fit_text(text, count_tokens, budget):
     return text[:200] + marker, True
 
 
-def generate(stream, max_new_tokens, time_budget_s, clock=time.monotonic):
+def generate(stream, max_new_tokens, time_budget_s, clock=time.monotonic, stats=None):
     """Consume a llama.cpp completion stream with a wall-clock cap.
 
     Returns (text, tokens, seconds, stopped_by_time). `stream` yields llama.cpp chunks; each chunk is
     treated as one token. On timeout the partial answer is returned and flagged, never passed off as complete.
+
+    Measurement (owner-approved 2026-11-30, measurement only): when `stats` is a dict it receives
+    `prompt_read_s` (stream start to the first chunk: llama.cpp evaluates the whole prompt before it can
+    emit a token, so this is the prompt-reading time) and `answer_write_s` (first chunk to the end).
     """
     start = clock()
+    first_at = None
     parts = []
     tokens = 0
     stopped_by_time = False
     for chunk in stream:
+        if first_at is None:
+            first_at = clock()
         parts.append(chunk["choices"][0].get("text", ""))
         tokens += 1
         if tokens >= max_new_tokens:
@@ -96,7 +103,11 @@ def generate(stream, max_new_tokens, time_budget_s, clock=time.monotonic):
         if clock() - start >= time_budget_s:
             stopped_by_time = True
             break
-    return "".join(parts).strip(), tokens, round(clock() - start, 1), stopped_by_time
+    end = clock()
+    if stats is not None:
+        stats["prompt_read_s"] = round((first_at if first_at is not None else end) - start, 1)
+        stats["answer_write_s"] = round(end - first_at, 1) if first_at is not None else 0.0
+    return "".join(parts).strip(), tokens, round(end - start, 1), stopped_by_time
 
 
 def load_model(local_dir, hf_list_files, hf_download, llama_cls, repo=GGUF_REPO, quant=QUANT):

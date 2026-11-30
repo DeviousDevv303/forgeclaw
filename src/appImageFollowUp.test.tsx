@@ -80,9 +80,17 @@ describe('which tools a hosted turn is offered when the message asks for picture
     expect(offered(body)).not.toContain('generate_image')
   }, 30_000)
 
-  it('"photo" is a picture word: "make me a UFC photo" is offered generate_image', async () => {
-    const body = await send('make me a UFC photo of two fighters')
-    expect(offered(body)).toContain('generate_image')
+  it('"photo" is a picture word: "make me a UFC photo" goes straight to the image generator, like "make me a picture"', async () => {
+    // Since the 2026-11-30 detector widening, "photo" is an image noun for the router's direct-image step, so the
+    // turn dispatches generate-image.yml itself instead of asking the hosted model whether to (the rule "make me a
+    // picture of ..." already followed). The model is not consulted, so no Kimi body is sent for this turn.
+    const { default: App } = await import('./App')
+    render(<App />)
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: 'make me a UFC photo of two fighters' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/actions/workflows/generate-image.yml/dispatches'))).toBe(true), { timeout: 8000 })
+    expect(kimiBodies()).toHaveLength(0)
   }, 30_000)
 
   it('the model\'s generate_image call after the follow-up is run, not refused as "not offered for this request"', async () => {
