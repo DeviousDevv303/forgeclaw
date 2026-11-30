@@ -364,9 +364,27 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
     return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `bootstrap-research-${Date.now()}`, name: 'deep_research', input: { question, max_sources: 6 } }], stopReason: 'deterministic-deep-research' })
   }
   const research = isQwenProvider(selected) ? researchToolResult(request) : undefined
-  if (research && /^\s*\[(?:TOOL ERROR|GUARDIAN)/i.test(research.content)) {
-    // Without evidence, Qwen would answer a research question from memory and look sourced. Stop instead.
-    return { success: false, error: classifyError(new Error(`Deep research gathered no usable sources, so Qwen/Qwen3-8B was not asked to answer from memory. ${research.content.replace(/^\s*\[TOOL ERROR\]\s*/i, '').slice(0, 400)}`), selected) }
+  if (research && isFailure(research.content)) {
+    // A Guardian block is a verdict, not a retrieval miss: it stands, and no fallback routes around it.
+    if (/^\s*\[GUARDIAN/i.test(research.content)) {
+      return { success: false, error: classifyError(new Error(`Deep research gathered no usable sources, so Qwen/Qwen3-8B was not asked to answer from memory. ${research.content.replace(/^\s*\[TOOL ERROR\]\s*/i, '').slice(0, 400)}`), selected) }
+    }
+    // A retrieval miss is a finding, not a crash (owner hit this live, 2026-11-29: a research request
+    // died as "internal tool failed" when deep research found no readable sources). Degrade instead:
+    // one web_search fallback — its results are readable sources too and ride into Qwen's context as
+    // verified tool evidence like any other result. If the search also comes up empty, the turn ends
+    // with the miss reported as the result. What never happens on this path: Qwen answering a research
+    // question from memory and looking sourced.
+    const found = toolResultFor(request, 'web_search')
+    if (found === undefined && request.tools?.some(t => t.name === 'web_search')) {
+      return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `research-web-fallback-${Date.now()}`, name: 'web_search', input: { query: latestUserTask(request).slice(0, 500), count: 6 } }], stopReason: 'deterministic-research-web-fallback' })
+    }
+    if (found === undefined || isFailure(found) || /^\s*No results for\b/i.test(found)) {
+      const question = latestUserTask(request).slice(0, 300)
+      const searched = found === undefined ? 'Deep research found no readable sources' : 'Deep research and a web search both found no readable sources'
+      return success({ text: `${searched} for "${question}", so this question cannot be answered from sources right now — and it has not been answered from the model's memory instead. Try rephrasing the question, or ask about a narrower part of it.`, provider: selected, model: choice.model, stopReason: 'deterministic-research-no-sources' })
+    }
+    // The web search found sources: fall through and let Qwen reason over them.
   }
   if (!research && shouldBootstrapRepositoryEvidence(request, selected)) return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `bootstrap-repo-state-${Date.now()}`, name: 'github_repo_state', input: {} }], stopReason: 'deterministic-repository-evidence' })
   // Nexus Intelligence runs its own deterministic loop, mirroring nexus-llm/train/loop.py:
