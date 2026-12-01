@@ -11,21 +11,21 @@ export interface Counted { hits: number; n: number }
 export const NEXUS_MODEL_STATE = {
   id: NEXUS_MODEL_ID,
   label: NEXUS_MODEL_LABEL,
-  run: 25,
+  run: 38,
   sha256: NEXUS_CHECKPOINT_SHA256,
   parameters: '4.48M',
   contextTokens: 640,
   maxCalls: NEXUS_MAX_CALLS,
-  /** The record this checkpoint was graded in: nexus-llm/loop-state.json, verdicts.run25. */
+  /** The record this checkpoint was graded in: nexus-llm/loop-state.json, verdicts.run38. */
   graded: {
-    on: '2026-11-08',
-    verdict: 'Meets bar, does not surpass',
+    on: '2026-12-01',
+    verdict: 'PASS',
     gate: 'ELIGIBLE',
-    v1: { hits: 59, n: 84 } as Counted,
-    domains: { hits: 41, n: 47 } as Counted,
-    closedLoop: { hits: 16, n: 18 } as Counted,
+    v1: { hits: 65, n: 84 } as Counted,
+    domains: { hits: 42, n: 47 } as Counted,
+    closedLoop: { hits: 13, n: 18 } as Counted,
     fabrication: '0.0%',
-    source: 'nexus-llm/loop-state.json · run25',
+    source: 'nexus-llm/loop-state.json · run38',
   },
 } as const
 

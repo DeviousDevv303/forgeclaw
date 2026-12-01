@@ -32,7 +32,7 @@ describe('questions about a photo that was just analyzed', () => {
   })
 
   it('needs the latest reply to be a picture analysis of a sendable attachment', () => {
-    expect(photoFollowUpImage(thread({ model: 'nexus-run25' }), 'what color is the car?')).toBeUndefined()
+    expect(photoFollowUpImage(thread({ model: 'nexus-run38' }), 'what color is the car?')).toBeUndefined()
     expect(photoFollowUpImage([{ role: 'user', content: 'hi' }, { role: 'assistant', content: ANALYSIS, model: VISION_MODEL_LABEL }], 'what color is the car?')).toBeUndefined()
     expect(photoFollowUpImage([], 'what color is the car?')).toBeUndefined()
   })

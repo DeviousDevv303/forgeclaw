@@ -11,7 +11,7 @@ const mockedSend = vi.mocked(sendViaRouter)
 function okResponse() {
   return {
     success: true,
-    response: { text: 'child answer', provider: 'nexus-intelligence', model: 'nexus-run25', toolCalls: undefined, stopReason: 'nexus-synthesis-complete' },
+    response: { text: 'child answer', provider: 'nexus-intelligence', model: 'nexus-run38', toolCalls: undefined, stopReason: 'nexus-synthesis-complete' },
   } as unknown as Awaited<ReturnType<typeof sendViaRouter>>
 }
 
@@ -26,7 +26,7 @@ describe('callNexusViaRouter', () => {
     // ran on the bare task. The dispatch the router receives must carry the role.
     mockedSend.mockResolvedValue(okResponse())
     const messages: ChatMessage[] = [{ role: 'user', content: 'Find where the image warning is built.' }]
-    const result = await callNexusViaRouter('nexus-run25', 'You are a research agent. Cite file paths.', messages, '', {}, [])
+    const result = await callNexusViaRouter('nexus-run38', 'You are a research agent. Cite file paths.', messages, '', {}, [])
     expect(result.text).toBe('child answer')
     expect(mockedSend).toHaveBeenCalledTimes(1)
     const request = mockedSend.mock.calls[0][0]
@@ -39,7 +39,7 @@ describe('callNexusViaRouter', () => {
   it('leaves the child messages untouched when the spawn carries no system_prompt', async () => {
     mockedSend.mockResolvedValue(okResponse())
     const messages: ChatMessage[] = [{ role: 'user', content: 'Just the task.' }]
-    await callNexusViaRouter('nexus-run25', '  ', messages, '', {}, [])
+    await callNexusViaRouter('nexus-run38', '  ', messages, '', {}, [])
     const request = mockedSend.mock.calls[0][0]
     expect(request.messages[0].content).toBe('Just the task.')
   })

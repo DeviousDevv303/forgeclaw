@@ -442,7 +442,7 @@ export const FORGE_TOOLS: ToolDef[] = [
   },
   {
     name: 'nexus_reason',
-    description: 'One generation segment of Nexus Intelligence — the owner\'s trained Nexus model (Run 25 checkpoint) served ALONE by the repository-owned GitHub Actions workflow (provider id \'nexus-intelligence\'). No Qwen, no walk, no NEXUS guidance. The workflow runs the checkpoint\'s constrained decoder and returns the raw transcript segment; when the segment ends in a tool call, the provider router executes it through the normal tool path and re-dispatches with the result injected.',
+    description: 'One generation segment of Nexus Intelligence — the owner\'s trained Nexus model (Run 38 checkpoint) served ALONE by the repository-owned GitHub Actions workflow (provider id \'nexus-intelligence\'). No Qwen, no walk, no NEXUS guidance. The workflow runs the checkpoint\'s constrained decoder and returns the raw transcript segment; when the segment ends in a tool call, the provider router executes it through the normal tool path and re-dispatches with the result injected.',
     parameters: {
       type: 'object',
       properties: {
@@ -1643,9 +1643,9 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
         // metadata is a failed verification, not a best-effort attribution.
         if (completed.checkpointSha256 !== NEXUS_CHECKPOINT_SHA256) {
           const observed = completed.checkpointSha256 ? `sha256=${completed.checkpointSha256}` : 'checkpoint metadata unavailable'
-          return `[TOOL ERROR] Nexus Intelligence run ${completed.run.html_url} did not verify the Run 25 checkpoint (${observed}); no answer was accepted.`
+          return `[TOOL ERROR] Nexus Intelligence run ${completed.run.html_url} did not verify the Run 38 checkpoint (${observed}); no answer was accepted.`
         }
-        const checkpoint = `nexus-run25-sha256-${NEXUS_CHECKPOINT_SHA256.slice(0, 12)}`
+        const checkpoint = `nexus-run38-sha256-${NEXUS_CHECKPOINT_SHA256.slice(0, 12)}`
         const trim = completed.promptTrimmed ? '; prompt-trimmed=true' : ''
         const stages = `Stages: dispatch=accepted; run-discovery=correlated; run-poll=completed-successfully; result-retrieval=${completed.source}; result-extraction=complete; checkpoint=${checkpoint}${trim}.`
         return formatNexusResultText(invocationId, owner, repo, ref, stages, completed.run.html_url, completed.result)

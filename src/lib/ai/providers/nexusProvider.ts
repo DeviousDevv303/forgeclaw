@@ -10,8 +10,8 @@ export const nexusProvider: AIProvider = {
   label: 'Nexus Intelligence',
   requiresKey: false,
   models: [{
-    id: 'nexus-run25',
-    label: 'Nexus Intelligence · Run 25 checkpoint',
+    id: 'nexus-run38',
+    label: 'Nexus Intelligence · Run 38 checkpoint',
     contextK: 0.64,
     note: 'Your trained Nexus model alone (4.48M params, 640-token window); no Qwen, no walk',
   }],

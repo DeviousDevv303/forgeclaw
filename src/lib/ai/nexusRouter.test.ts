@@ -9,18 +9,18 @@ const CALL_SEGMENT = '<|route:tool|><|call|>{"name":"github_read_file","argument
 const ANSWER_SEGMENT = '<|ev:verified|><|answer|>The package is named forgeclaw.<|/answer|><|end|>'
 
 function nexusResult(segment: string, id = 'nexus-1'): string {
-  return `✓ Nexus Intelligence completed as ${id} on DeviousDevv303/forgeclaw@main.\nStages: dispatch=accepted; checkpoint=nexus-run25-sha256-c41852fb0ac1.\nRun: https://github.com/DeviousDevv303/forgeclaw/actions/runs/1\n\n${segment}`
+  return `✓ Nexus Intelligence completed as ${id} on DeviousDevv303/forgeclaw@main.\nStages: dispatch=accepted; checkpoint=nexus-run38-sha256-21d24937f5e8.\nRun: https://github.com/DeviousDevv303/forgeclaw/actions/runs/1\n\n${segment}`
 }
 
 describe('Nexus Intelligence router loop', () => {
   it('is registered as its own provider, distinct from the Qwen walk', async () => {
     expect(isNexusIntelligenceProvider('nexus-intelligence')).toBe(true)
     expect(isNexusIntelligenceProvider('qwen')).toBe(false)
-    await expect(getBestProvider('', 'nexus-intelligence')).resolves.toEqual({ providerId: 'nexus-intelligence', model: 'nexus-run25', level: 1 })
+    await expect(getBestProvider('', 'nexus-intelligence')).resolves.toEqual({ providerId: 'nexus-intelligence', model: 'nexus-run38', level: 1 })
   })
 
   it('bootstraps a nexus_reason dispatch for a fresh message', async () => {
-    const request: AIRequest = { model: 'nexus-run25', systemPrompt: '', messages: [{ role: 'user', content: 'github_read_file path="package.json"' }], tools: TOOLS }
+    const request: AIRequest = { model: 'nexus-run38', systemPrompt: '', messages: [{ role: 'user', content: 'github_read_file path="package.json"' }], tools: TOOLS }
     const result = await sendViaRouter(request, '', 'nexus-intelligence')
     expect(result).toMatchObject({ success: true, response: { provider: 'nexus-intelligence', stopReason: 'deterministic-nexus-reasoning' } })
     if (result.success) {
@@ -32,7 +32,7 @@ describe('Nexus Intelligence router loop', () => {
 
   it('refuses research requests instead of presenting an ungrounded Nexus answer as research', async () => {
     const request: AIRequest = {
-      model: 'nexus-run25', systemPrompt: '', tools: TOOLS,
+      model: 'nexus-run38', systemPrompt: '', tools: TOOLS,
       messages: [{ role: 'user', content: 'Lets do some research into that new human like AI from Nuance Labs' }],
     }
     const result = await sendViaRouter(request, '', 'nexus-intelligence')
@@ -45,7 +45,7 @@ describe('Nexus Intelligence router loop', () => {
 
   it('turns a call segment into a normal app tool call', async () => {
     const request: AIRequest = {
-      model: 'nexus-run25', systemPrompt: '', tools: TOOLS,
+      model: 'nexus-run38', systemPrompt: '', tools: TOOLS,
       messages: [
         { role: 'user', content: 'github_read_file path="package.json"' },
         { role: 'assistant', content: '', tool_calls: [{ id: 'b1', name: 'nexus_reason', input: { task: 'github_read_file path="package.json"' } }] },
@@ -79,7 +79,7 @@ describe('Nexus Intelligence router loop', () => {
       { role: 'assistant', content: '', tool_calls: [{ id: 'b4', name: 'nexus_reason', input: { task: 'check things in parallel' } }] },
       { role: 'tool', tool_call_id: 'b4', content: nexusResult(spawnSegment('subtask 4'), 'nexus-4') },
     )
-    const request: AIRequest = { model: 'nexus-run25', systemPrompt: '', tools: TOOLS, messages }
+    const request: AIRequest = { model: 'nexus-run38', systemPrompt: '', tools: TOOLS, messages }
     const result = await sendViaRouter(request, '', 'nexus-intelligence')
     expect(result).toMatchObject({ success: true, response: { provider: 'nexus-intelligence', stopReason: 'nexus-tool-call' } })
     if (result.success) {
@@ -91,7 +91,7 @@ describe('Nexus Intelligence router loop', () => {
 
   it('re-dispatches with the tool result injected into the transcript after the app runs the call', async () => {
     const request: AIRequest = {
-      model: 'nexus-run25', systemPrompt: '', tools: TOOLS,
+      model: 'nexus-run38', systemPrompt: '', tools: TOOLS,
       messages: [
         { role: 'user', content: 'github_read_file path="package.json"' },
         { role: 'assistant', content: '', tool_calls: [{ id: 'b1', name: 'nexus_reason', input: { task: 'github_read_file path="package.json"' } }] },
@@ -110,7 +110,7 @@ describe('Nexus Intelligence router loop', () => {
 
   it('returns the answer text when a continuation segment answers', async () => {
     const request: AIRequest = {
-      model: 'nexus-run25', systemPrompt: '', tools: TOOLS,
+      model: 'nexus-run38', systemPrompt: '', tools: TOOLS,
       messages: [
         { role: 'user', content: 'github_read_file path="package.json"' },
         { role: 'assistant', content: '', tool_calls: [{ id: 'b2', name: 'nexus_reason', input: { task: 'github_read_file path="package.json"' } }] },
@@ -125,7 +125,7 @@ describe('Nexus Intelligence router loop', () => {
 
   it('surfaces a failed nexus_reason dispatch as a terminal error', async () => {
     const request: AIRequest = {
-      model: 'nexus-run25', systemPrompt: '', tools: TOOLS,
+      model: 'nexus-run38', systemPrompt: '', tools: TOOLS,
       messages: [
         { role: 'user', content: 'hello' },
         { role: 'assistant', content: '', tool_calls: [{ id: 'b1', name: 'nexus_reason', input: { task: 'hello' } }] },
@@ -143,7 +143,7 @@ describe('Nexus Intelligence router loop', () => {
     // Building the request's tools from that same offering pins the two sides together.
     const offered = FORGE_TOOLS.filter(t => nexusDispatchToolNames('nexus-intelligence').includes(t.name))
     expect(offered.map(t => t.name)).toEqual(['nexus_reason'])
-    const request: AIRequest = { model: 'nexus-run25', systemPrompt: '', messages: [{ role: 'user', content: 'hello' }], tools: offered }
+    const request: AIRequest = { model: 'nexus-run38', systemPrompt: '', messages: [{ role: 'user', content: 'hello' }], tools: offered }
     const result = await sendViaRouter(request, '', 'nexus-intelligence')
     expect(result).toMatchObject({ success: true, response: { provider: 'nexus-intelligence', stopReason: 'deterministic-nexus-reasoning' } })
     if (result.success) expect(result.response.toolCalls?.[0]?.name).toBe('nexus_reason')
@@ -158,7 +158,7 @@ describe('Nexus Intelligence router loop', () => {
 
     it('sends a Nexus photo turn to the vision workflow instead of the text-only checkpoint', async () => {
       const request: AIRequest = {
-        model: 'nexus-run25', systemPrompt: '', tools: imageTools,
+        model: 'nexus-run38', systemPrompt: '', tools: imageTools,
         messages: [{ role: 'user', content: 'What is in this photo? Please give me feedback.', image_url: photo }],
       }
       const result = await sendViaRouter(request, '', 'nexus-intelligence')
@@ -171,7 +171,7 @@ describe('Nexus Intelligence router loop', () => {
 
     it('returns the actual vision result directly and never asks Nexus to rewrite it', async () => {
       const request: AIRequest = {
-        model: 'nexus-run25', systemPrompt: '', tools: imageTools,
+        model: 'nexus-run38', systemPrompt: '', tools: imageTools,
         messages: [
           { role: 'user', content: 'What is in this photo?', image_url: photo },
           { role: 'assistant', content: '', tool_calls: [{ id: 'vision-1', name: 'analyze_image', input: { image_url: 'attached' } }] },
@@ -189,7 +189,7 @@ describe('Nexus Intelligence router loop', () => {
 
     it('surfaces vision-workflow failures instead of falling back to a Nexus guess', async () => {
       const request: AIRequest = {
-        model: 'nexus-run25', systemPrompt: '', tools: imageTools,
+        model: 'nexus-run38', systemPrompt: '', tools: imageTools,
         messages: [
           { role: 'user', content: 'Describe this picture', image_url: photo },
           { role: 'assistant', content: '', tool_calls: [{ id: 'vision-1', name: 'analyze_image', input: { image_url: 'attached' } }] },
@@ -209,7 +209,7 @@ describe('Nexus Intelligence router loop', () => {
     // nexus_reason, the image request as the task). The retired behaviors: the refusal
     // ('nexus-image-not-served') and the silent direct-image intercept that dispatched
     // diffusion and attributed the turn to Nexus without Nexus deciding.
-    const request: AIRequest = { model: 'nexus-run25', systemPrompt: '', messages: [{ role: 'user', content: 'generate an image of a lighthouse' }], tools: TOOLS }
+    const request: AIRequest = { model: 'nexus-run38', systemPrompt: '', messages: [{ role: 'user', content: 'generate an image of a lighthouse' }], tools: TOOLS }
     const result = await sendViaRouter(request, '', 'nexus-intelligence')
     expect(result).toMatchObject({ success: true, response: { provider: 'nexus-intelligence', stopReason: 'deterministic-nexus-reasoning' } })
     if (result.success) {
@@ -222,7 +222,7 @@ describe('Nexus Intelligence router loop', () => {
   it('executes a generate_image segment through the nexus-tool-call route', async () => {
     const segment = '<|route:tool|><|call|>{"name":"generate_image","arguments":{"prompt":"a lighthouse at dusk"}}<|/call|>'
     const request: AIRequest = {
-      model: 'nexus-run25', systemPrompt: '', tools: TOOLS,
+      model: 'nexus-run38', systemPrompt: '', tools: TOOLS,
       messages: [
         { role: 'user', content: 'generate an image of a lighthouse' },
         { role: 'assistant', content: '', tool_calls: [{ id: 'b1', name: 'nexus_reason', input: { task: 'generate an image of a lighthouse' } }] },
@@ -245,7 +245,7 @@ describe('Nexus Intelligence router loop', () => {
   describe('the image guarantee', () => {
     const ask = 'generate an image of a lighthouse'
     const afterNexus = (segment: string): AIRequest => ({
-      model: 'nexus-run25', systemPrompt: '', tools: TOOLS,
+      model: 'nexus-run38', systemPrompt: '', tools: TOOLS,
       messages: [
         { role: 'user', content: ask },
         { role: 'assistant', content: '', tool_calls: [{ id: 'b1', name: 'nexus_reason', input: { task: ask } }] },
@@ -318,7 +318,7 @@ describe('Nexus Intelligence router loop', () => {
 
     it('leaves a non-image Nexus turn alone', async () => {
       const request: AIRequest = {
-        model: 'nexus-run25', systemPrompt: '', tools: TOOLS,
+        model: 'nexus-run38', systemPrompt: '', tools: TOOLS,
         messages: [
           { role: 'user', content: 'what is the package name?' },
           { role: 'assistant', content: '', tool_calls: [{ id: 'b1', name: 'nexus_reason', input: { task: 'what is the package name?' } }] },
@@ -338,7 +338,7 @@ describe('Nexus Intelligence router loop', () => {
   })
 
   it('refuses to pretend when the nexus_reason tool is unavailable', async () => {
-    const request: AIRequest = { model: 'nexus-run25', systemPrompt: '', messages: [{ role: 'user', content: 'hello' }], tools: [] }
+    const request: AIRequest = { model: 'nexus-run38', systemPrompt: '', messages: [{ role: 'user', content: 'hello' }], tools: [] }
     const result = await sendViaRouter(request, '', 'nexus-intelligence')
     expect(result.success).toBe(false)
     if (!result.success) expect(result.error.message).toContain('nexus-not-dispatched')
@@ -349,7 +349,7 @@ describe('Nexus Intelligence router loop', () => {
     // the answer up to the loop is kept, the loop is cut, and the marker says so.
     const looped = '<|ev:verified|><|answer|>the market is closed today the market is closed today the market is closed today the market is closed today<|/answer|><|end|>'
     const request: AIRequest = {
-      model: 'nexus-run25', systemPrompt: '', tools: TOOLS,
+      model: 'nexus-run38', systemPrompt: '', tools: TOOLS,
       messages: [
         { role: 'user', content: 'what is the package name?' },
         { role: 'assistant', content: '', tool_calls: [{ id: 'b1', name: 'nexus_reason', input: { task: 'what is the package name?' } }] },
@@ -379,7 +379,7 @@ describe('Nexus Intelligence router loop', () => {
       { role: 'assistant', content: '', tool_calls: [{ id: 'b7', name: 'nexus_reason', input: { task: 'propose a trade' } }] },
       { role: 'tool', tool_call_id: 'b7', content: nexusResult(capSegment, 'nexus-7') },
     )
-    const result = await sendViaRouter({ model: 'nexus-run25', systemPrompt: '', tools: TOOLS, messages }, '', 'nexus-intelligence')
+    const result = await sendViaRouter({ model: 'nexus-run38', systemPrompt: '', tools: TOOLS, messages }, '', 'nexus-intelligence')
     expect(result).toMatchObject({ success: true, response: { stopReason: 'nexus-call-cap' } })
     if (result.success) {
       expect(result.response.text).toContain('a call to `funds_propose` that was not run')

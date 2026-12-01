@@ -80,17 +80,17 @@ describe('Nexus Actions result integrity', () => {
     installNexusFetch({
       conclusion: 'success',
       result: '<|ev:verified|><|answer|>The Nexus workflow completed.<|/answer|><|end|>',
-      metadata: `model=Nexus Intelligence (Run 25 checkpoint)\ncheckpoint_sha256=${NEXUS_CHECKPOINT_SHA256}\n`,
+      metadata: `model=Nexus Intelligence (Run 38 checkpoint)\ncheckpoint_sha256=${NEXUS_CHECKPOINT_SHA256}\n`,
     })
 
     const output = await runNexus()
 
-    expect(output).toContain('checkpoint=nexus-run25-sha256-c41852fb0ac1')
+    expect(output).toContain('checkpoint=nexus-run38-sha256-21d24937f5e8')
     expect(output).toContain('The Nexus workflow completed.')
   })
 
   it.each([
-    ['missing', 'model=Nexus Intelligence (Run 25 checkpoint)\n'],
+    ['missing', 'model=Nexus Intelligence (Run 38 checkpoint)\n'],
     ['mismatched', 'checkpoint_sha256=deadbeef\n'],
   ])('withholds a result when checkpoint metadata is %s', async (_kind, metadata) => {
     installNexusFetch({
@@ -102,7 +102,7 @@ describe('Nexus Actions result integrity', () => {
     const output = await runNexus()
 
     expect(output).toContain('[TOOL ERROR]')
-    expect(output).toContain('did not verify the Run 25 checkpoint')
+    expect(output).toContain('did not verify the Run 38 checkpoint')
     expect(output).not.toContain('Unverified answer.')
   })
 
