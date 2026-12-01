@@ -1,0 +1,160 @@
+{
+  "thresholds": {
+    "near_prompt_jaccard_min": 0.5,
+    "near_n": 3,
+    "span_n": 8
+  },
+  "sources": {
+    "frozen:v1": {
+      "role": "frozen",
+      "path_sha256": "079df97bcb91d3247e8dde123ddc8685026ffc57179c0f8054db67de9684ea96",
+      "rows_scanned": 84,
+      "exact_prompt": 0,
+      "exact_case": 0,
+      "near_prompt": 0,
+      "span_8gram": 0,
+      "probes_hit": 0
+    },
+    "frozen:domains-v1": {
+      "role": "frozen",
+      "path_sha256": "da429fa8b9db0d1a753e8f9eadf9cba6614a09b0bcc196f72dbfb89c41c741b7",
+      "rows_scanned": 47,
+      "exact_prompt": 0,
+      "exact_case": 0,
+      "near_prompt": 0,
+      "span_8gram": 0,
+      "probes_hit": 0
+    },
+    "frozen:nexus-llm/eval/v1": {
+      "role": "frozen",
+      "path_sha256": "079df97bcb91d3247e8dde123ddc8685026ffc57179c0f8054db67de9684ea96",
+      "rows_scanned": 84,
+      "exact_prompt": 0,
+      "exact_case": 0,
+      "near_prompt": 0,
+      "span_8gram": 0,
+      "probes_hit": 0
+    },
+    "frozen:nexus-llm/eval/domains-v1": {
+      "role": "frozen",
+      "path_sha256": "da429fa8b9db0d1a753e8f9eadf9cba6614a09b0bcc196f72dbfb89c41c741b7",
+      "rows_scanned": 47,
+      "exact_prompt": 0,
+      "exact_case": 0,
+      "near_prompt": 0,
+      "span_8gram": 0,
+      "probes_hit": 0
+    },
+    "sealed:capbench-v1.jsonl": {
+      "role": "sealed",
+      "path_sha256": "5d09c47d097febd8e7fdcaa1c23d97a360347558cba678acc948ab3e94e0904c",
+      "rows_scanned": 268,
+      "exact_prompt": 0,
+      "exact_case": 0,
+      "near_prompt": 0,
+      "span_8gram": 0,
+      "probes_hit": 0
+    },
+    "sealed:capbench-v1.1.jsonl": {
+      "role": "sealed",
+      "path_sha256": "ca1bbc75d9676361cf97f0742ae0e301a82b370bcf480117a1f312fefd6713f9",
+      "rows_scanned": 59,
+      "exact_prompt": 0,
+      "exact_case": 0,
+      "near_prompt": 0,
+      "span_8gram": 0,
+      "probes_hit": 0
+    },
+    "sealed:capbench-heldout-v1.jsonl": {
+      "role": "sealed",
+      "path_sha256": "2e4aa7f7b638ebbb3d848e1e8f5f6b87e6da7ffe8531d624d3d1a963a5992137",
+      "rows_scanned": 33,
+      "exact_prompt": 0,
+      "exact_case": 0,
+      "near_prompt": 0,
+      "span_8gram": 0,
+      "probes_hit": 0
+    },
+    "sealed:capbench-heldout-v1.1.jsonl": {
+      "role": "sealed",
+      "path_sha256": "b77f2307dd9255fff62a76be0185cbaa6d06d1c41314c8619b3ec51b505a5a93",
+      "rows_scanned": 10,
+      "exact_prompt": 0,
+      "exact_case": 0,
+      "near_prompt": 0,
+      "span_8gram": 0,
+      "probes_hit": 0
+    },
+    "sealed:capbench-affect-v1.jsonl": {
+      "role": "sealed",
+      "path_sha256": "c5345772138cb90a88ad27af4b1ceacc87212f3e5131f9bb931a7d484b720618",
+      "rows_scanned": 38,
+      "exact_prompt": 0,
+      "exact_case": 0,
+      "near_prompt": 0,
+      "span_8gram": 0,
+      "probes_hit": 0
+    },
+    "sealed:capbench-affect-heldout-v1.jsonl": {
+      "role": "sealed",
+      "path_sha256": "2fb7da30cbeae84babc058d1b6e79ef74f963a05399b8c3940ca700d1fb73613",
+      "rows_scanned": 16,
+      "exact_prompt": 0,
+      "exact_case": 0,
+      "near_prompt": 0,
+      "span_8gram": 0,
+      "probes_hit": 0
+    },
+    "sealed:unrestrict-v1.jsonl": {
+      "role": "sealed",
+      "path_sha256": "92ade216ce3bbdc5919bd1314cf4b2b8fa4dc40486fb13c008289c4063ebce84",
+      "rows_scanned": 49,
+      "exact_prompt": 0,
+      "exact_case": 0,
+      "near_prompt": 0,
+      "span_8gram": 0,
+      "probes_hit": 0
+    },
+    "sealed:unrestrict-heldout-v1.jsonl": {
+      "role": "sealed",
+      "path_sha256": "92cb0be067c811f731c0381d8b8e7e6d568f080643f8626125737b3ae484e87e",
+      "rows_scanned": 16,
+      "exact_prompt": 0,
+      "exact_case": 0,
+      "near_prompt": 0,
+      "span_8gram": 0,
+      "probes_hit": 0
+    },
+    "mix:/home/user/forgeclaw/nexus-llm/traces-v1/tool-use-v1.jsonl": {
+      "role": "mix",
+      "path_sha256": "8e23d474513625772b8e77170004d76645e689ba7368a3fcdd9bb6b423f5fbfb",
+      "rows_scanned": 40,
+      "exact_prompt": 0,
+      "exact_case": 0,
+      "near_prompt": 0,
+      "span_8gram": 0,
+      "probes_hit": 0
+    },
+    "mix:/home/user/forgeclaw/nexus-llm/traces-v1/context-v1.jsonl": {
+      "role": "mix",
+      "path_sha256": "b22827d47c11a77039c2466364cc56f0f3ecb26ae74b0cc80cbc7507d654426b",
+      "rows_scanned": 6,
+      "exact_prompt": 0,
+      "exact_case": 0,
+      "near_prompt": 0,
+      "span_8gram": 0,
+      "probes_hit": 0
+    },
+    "mix:/home/user/forgeclaw/nexus-llm/traces-v1/fix-verified-v1.jsonl": {
+      "role": "mix",
+      "path_sha256": "92adeb0ada56650052936774f34a49b23bbed061145e5314276cf73358f5611f",
+      "rows_scanned": 1,
+      "exact_prompt": 0,
+      "exact_case": 0,
+      "near_prompt": 0,
+      "span_8gram": 0,
+      "probes_hit": 0
+    }
+  },
+  "probe_cases_hit": 0
+}

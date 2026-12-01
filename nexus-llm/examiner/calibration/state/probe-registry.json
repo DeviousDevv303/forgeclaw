@@ -1,0 +1,48 @@
+{
+  "sets": [
+    {
+      "set_id": "probe-run38-001",
+      "run": "run38",
+      "status": "active",
+      "created": "2026-12-01T13:08:54Z",
+      "manifest_path": "sets/probe-run38-001/MANIFEST.json",
+      "manifest_sha256": "0484658d16cdd25ed659cf494240d234b4c909113d6735911c8ae84614c2ccbb",
+      "fact_groups": [
+        "src/App.tsx::CORPUS_MAX",
+        "src/App.tsx::DEEPSEEK_RUN_KEY",
+        "src/components/ThroneRig.tsx::IMG_H",
+        "src/core/autonomyEngine.ts::GUARDIAN_LEDGER_KEY",
+        "src/lib/agentCore.ts::AGENT_CONFIDENCE_THRESHOLD",
+        "src/lib/ai/deepseekContext.ts::MAX_VERIFIED_TOOL_CHARS",
+        "src/lib/ai/deepseekSculpt.ts::DEEPSEEK_SCULPT_MAX_CHARS",
+        "src/lib/ai/nexusContext.ts::MAX_NEXUS_CONTEXT_TOKENS",
+        "src/lib/ai/providers/anthropicProvider.ts::ANTHROPIC_DEFAULT_MAX_TOKENS",
+        "src/lib/ai/providers/anthropicProvider.ts::ANTHROPIC_VERSION",
+        "src/lib/codeReview.ts::MAX_REVIEW_CODE_CHARS",
+        "src/lib/codeReview.ts::REVIEW_RESULT_BRANCH",
+        "src/lib/corpus.ts::CANDIDATE_PREFIX",
+        "src/lib/deepResearch.ts::RESEARCH_RESULT_MAX_CHARS",
+        "src/lib/deepseekArtifact.ts::DEEPSEEK_WORKFLOW_ID",
+        "src/lib/elapsed.ts::ELAPSED_NOTE_DELAY_MS",
+        "src/lib/githubAttribution.ts::FORGECLAW_ORCHESTRATOR_ID",
+        "src/lib/githubAuth.ts::LS_KEY",
+        "src/lib/githubPublish.ts::DEFAULT_PUBLISH_BRANCH",
+        "src/lib/githubPublish.ts::PUBLISH_MAX_TOTAL_BYTES",
+        "src/lib/imageInput.ts::MAX_IMAGE_EDGE",
+        "src/lib/kalshiMarkets.ts::KALSHI_RETRY_AFTER_CAP_MS",
+        "src/lib/mirofishSim.ts::SIM_RESULTS_BRANCH",
+        "src/lib/mirofishSim.ts::SIM_WORLD_MARKER",
+        "src/lib/mirofishSim.ts::STATUS_STAGE",
+        "src/lib/nexusHeuristics.ts::DECISIONS_KEY",
+        "src/lib/nexusIntake.ts::SIM_OUTCOME_KIND",
+        "src/lib/nexusTaste.ts::HIGH",
+        "src/lib/ownerScaffold.ts::KEY",
+        "src/lib/signature.ts::FORGECLAW_SIGNATURE"
+      ],
+      "cases": {
+        "v1": 252,
+        "domains": 141
+      }
+    }
+  ]
+}

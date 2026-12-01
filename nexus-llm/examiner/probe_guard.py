@@ -46,7 +46,10 @@ class ProbeGuard:
         with open(registry_path, encoding="utf-8") as fh:
             reg = json.load(fh)
         sets = []
+        base = os.path.dirname(os.path.abspath(registry_path))
         for s in reg.get("sets", []):
+            if not os.path.isabs(s["manifest_path"]):
+                s = {**s, "manifest_path": os.path.join(base, s["manifest_path"])}
             if verify:
                 mpath = s["manifest_path"]
                 if not os.path.exists(mpath):

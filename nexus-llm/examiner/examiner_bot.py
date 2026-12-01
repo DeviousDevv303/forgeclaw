@@ -114,9 +114,15 @@ class Registry:
         if os.path.exists(self.path):
             with open(self.path, encoding="utf-8") as fh:
                 self.data = json.load(fh)
+        # manifest paths are stored relative to the state dir (portable: a state dir can be copied to another lane's VM)
+        for s in self.data["sets"]:
+            if not os.path.isabs(s["manifest_path"]):
+                s["manifest_path"] = os.path.join(state, s["manifest_path"])
 
     def save(self) -> None:
-        write_json(self.path, self.data)
+        state = os.path.dirname(self.path)
+        out = {**self.data, "sets": [{**s, "manifest_path": os.path.relpath(s["manifest_path"], state)} for s in self.data["sets"]]}
+        write_json(self.path, out)
 
     def get(self, set_id: str) -> dict:
         for s in self.data["sets"]:

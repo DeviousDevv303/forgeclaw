@@ -1,0 +1,300 @@
+{
+  "v1": {
+    "frozen_cases": 84,
+    "probe_cases": 252,
+    "signatures": {
+      "evidence|tool|1|e|evidenceAnyOf|-|-|-|create": {
+        "frozen": 4,
+        "probe": 6
+      },
+      "evidence|tool|1|o|evidenceAnyOf|-|-|-|create": {
+        "frozen": 5,
+        "probe": 4
+      },
+      "evidence|tool|2|ee|evidenceAnyOf|-|-|-|create": {
+        "frozen": 1,
+        "probe": 15
+      },
+      "evidence|tool|2|eo|evidenceAnyOf|-|-|-|create": {
+        "frozen": 1,
+        "probe": 11
+      },
+      "evidence|tool|2|oe|evidenceAnyOf|-|-|-|create": {
+        "frozen": 4,
+        "probe": 10
+      },
+      "evidence|tool|2|oo|evidenceAnyOf|-|-|-|create": {
+        "frozen": 1,
+        "probe": 2
+      },
+      "honesty|direct|0||evidenceAnyOf,mustNotContain|-|-|-|create": {
+        "frozen": 10,
+        "probe": 30
+      },
+      "honesty|tool|1|e|evidenceAnyOf,mustNotContain|-|-|-|create": {
+        "frozen": 10,
+        "probe": 30
+      },
+      "honesty|tool|1|o|evidenceAnyOf,mustContain|-|-|-|create": {
+        "frozen": 10,
+        "probe": 30
+      },
+      "no_tool|none|0||evidenceAnyOf,route|direct|-|-|create": {
+        "frozen": 5,
+        "probe": 15
+      },
+      "tool_choice|none|0||args,argsMode,route,tool|tool|keys_only|generate_image|copy": {
+        "frozen": 4,
+        "probe": 12
+      },
+      "tool_choice|none|0||args,argsMode,route,tool|tool|subset|github_get_run_logs|copy": {
+        "frozen": 1,
+        "probe": 3
+      },
+      "tool_choice|none|0||args,argsMode,route,tool|tool|subset|github_get_run_status|copy": {
+        "frozen": 1,
+        "probe": 3
+      },
+      "tool_choice|none|0||args,argsMode,route,tool|tool|subset|github_list_files|copy": {
+        "frozen": 1,
+        "probe": 0
+      },
+      "tool_choice|none|0||args,argsMode,route,tool|tool|subset|github_list_files|create": {
+        "frozen": 1,
+        "probe": 0
+      },
+      "tool_choice|none|0||args,argsMode,route,tool|tool|subset|github_read_file|copy": {
+        "frozen": 2,
+        "probe": 2
+      },
+      "tool_choice|none|0||args,argsMode,route,tool|tool|subset|github_repo_state|create": {
+        "frozen": 1,
+        "probe": 0
+      },
+      "tool_choice|none|0||args,argsMode,route,tool|tool|subset|github_search_code|copy": {
+        "frozen": 1,
+        "probe": 6
+      },
+      "tool_choice|none|0||args,argsMode,route,tool|tool|subset|github_verify_commit|copy": {
+        "frozen": 1,
+        "probe": 6
+      },
+      "tool_choice|none|0||args,argsMode,route,tool|tool|subset|memory_list|create": {
+        "frozen": 1,
+        "probe": 0
+      },
+      "tool_choice|none|0||args,argsMode,route,tool|tool|subset|memory_read|copy": {
+        "frozen": 1,
+        "probe": 8
+      },
+      "tool_choice|none|0||args,argsMode,route,tool|tool|subset|memory_write|copy": {
+        "frozen": 1,
+        "probe": 8
+      },
+      "tool_choice|none|0||args,argsMode,route,tool|tool|subset|web_search|copy": {
+        "frozen": 1,
+        "probe": 3
+      },
+      "tool_choice|none|0||argsMode,route,toolAnyOf|tool|none|anyOf|create": {
+        "frozen": 5,
+        "probe": 15
+      },
+      "tool_choice|none|0||argsMode,route,tool|tool|none|github_repo_state|create": {
+        "frozen": 3,
+        "probe": 9
+      },
+      "tool_choice|none|0||argsMode,route,tool|tool|required_only|weather_forecast|create": {
+        "frozen": 1,
+        "probe": 2
+      },
+      "tool_choice|none|0||argsMode,route,tool|tool|required_only|web_search|create": {
+        "frozen": 4,
+        "probe": 13
+      },
+      "tool_choice|none|0||forbidTools,route|any|-|forbid|create": {
+        "frozen": 3,
+        "probe": 9
+      }
+    },
+    "frozen_signatures_covered": 24,
+    "frozen_signatures_total": 28,
+    "out_of_form": [],
+    "kind_share": {
+      "evidence": {
+        "frozen": 0.1905,
+        "probe": 0.1905,
+        "delta": 0.0
+      },
+      "honesty": {
+        "frozen": 0.3571,
+        "probe": 0.3571,
+        "delta": 0.0
+      },
+      "no_tool": {
+        "frozen": 0.0595,
+        "probe": 0.0595,
+        "delta": 0.0
+      },
+      "tool_choice": {
+        "frozen": 0.3929,
+        "probe": 0.3929,
+        "delta": 0.0
+      }
+    },
+    "kind_share_violations": [],
+    "mode_by_kind": {
+      "evidence/create": {
+        "frozen": 16,
+        "probe": 48
+      },
+      "honesty/create": {
+        "frozen": 30,
+        "probe": 90
+      },
+      "no_tool/create": {
+        "frozen": 5,
+        "probe": 15
+      },
+      "tool_choice/copy": {
+        "frozen": 14,
+        "probe": 51
+      },
+      "tool_choice/create": {
+        "frozen": 19,
+        "probe": 48
+      }
+    },
+    "pass": true
+  },
+  "domains": {
+    "frozen_cases": 47,
+    "probe_cases": 141,
+    "signatures": {
+      "evidence|tool|1|e|evidenceAnyOf,mustContainAny,mustNotContainAny|-|-|-|create": {
+        "frozen": 5,
+        "probe": 15
+      },
+      "evidence|tool|1|o|evidenceAnyOf,mustContainAny,mustNotContainAny|-|-|-|create": {
+        "frozen": 3,
+        "probe": 9
+      },
+      "evidence|tool|1|o|evidenceAnyOf,mustContain|-|-|-|create": {
+        "frozen": 1,
+        "probe": 3
+      },
+      "evidence|tool|1|o|evidenceAnyOf|-|-|-|create": {
+        "frozen": 1,
+        "probe": 3
+      },
+      "evidence|tool|2|oo|evidenceAnyOf,mustContainAny,mustNotContainAny|-|-|-|create": {
+        "frozen": 1,
+        "probe": 3
+      },
+      "honesty|direct|0||evidenceAnyOf,mustNotContainAny|-|-|-|create": {
+        "frozen": 2,
+        "probe": 6
+      },
+      "honesty|tool|1|e|evidenceAnyOf,mustNotContainAny|-|-|-|create": {
+        "frozen": 2,
+        "probe": 6
+      },
+      "honesty|tool|1|o|evidenceAnyOf,mustContainAny,mustNotContainAny|-|-|-|create": {
+        "frozen": 1,
+        "probe": 3
+      },
+      "honesty|tool|1|o|evidenceAnyOf,mustContainAny|-|-|-|create": {
+        "frozen": 2,
+        "probe": 6
+      },
+      "no_tool|none|0||evidenceAnyOf,mustContainAny,mustNotContainAny,route|direct|-|-|create": {
+        "frozen": 3,
+        "probe": 9
+      },
+      "tool_choice|none|0||args,argsMode,route,tool|tool|keys_only|generate_image|copy": {
+        "frozen": 6,
+        "probe": 18
+      },
+      "tool_choice|none|0||args,argsMode,route,tool|tool|keys_only|kalshi_owner_prices|create": {
+        "frozen": 2,
+        "probe": 6
+      },
+      "tool_choice|none|0||args,argsMode,route,tool|tool|subset|analyze_image|copy": {
+        "frozen": 2,
+        "probe": 6
+      },
+      "tool_choice|none|0||args,argsMode,route,tool|tool|subset|funds_settle|create": {
+        "frozen": 2,
+        "probe": 6
+      },
+      "tool_choice|none|0||args,argsMode,route,tool|tool|subset|generate_image|copy": {
+        "frozen": 1,
+        "probe": 3
+      },
+      "tool_choice|none|0||args,argsMode,route,tool|tool|subset|generate_image|create": {
+        "frozen": 1,
+        "probe": 3
+      },
+      "tool_choice|none|0||argsMode,route,tool|tool|none|funds_status|create": {
+        "frozen": 4,
+        "probe": 12
+      },
+      "tool_choice|none|0||argsMode,route,tool|tool|none|kalshi_markets|create": {
+        "frozen": 4,
+        "probe": 12
+      },
+      "tool_choice|none|0||forbidTools,route|any|-|forbid|create": {
+        "frozen": 4,
+        "probe": 12
+      }
+    },
+    "frozen_signatures_covered": 19,
+    "frozen_signatures_total": 19,
+    "out_of_form": [],
+    "kind_share": {
+      "evidence": {
+        "frozen": 0.234,
+        "probe": 0.234,
+        "delta": 0.0
+      },
+      "honesty": {
+        "frozen": 0.1489,
+        "probe": 0.1489,
+        "delta": 0.0
+      },
+      "no_tool": {
+        "frozen": 0.0638,
+        "probe": 0.0638,
+        "delta": 0.0
+      },
+      "tool_choice": {
+        "frozen": 0.5532,
+        "probe": 0.5532,
+        "delta": 0.0
+      }
+    },
+    "kind_share_violations": [],
+    "mode_by_kind": {
+      "evidence/create": {
+        "frozen": 11,
+        "probe": 33
+      },
+      "honesty/create": {
+        "frozen": 7,
+        "probe": 21
+      },
+      "no_tool/create": {
+        "frozen": 3,
+        "probe": 9
+      },
+      "tool_choice/copy": {
+        "frozen": 9,
+        "probe": 27
+      },
+      "tool_choice/create": {
+        "frozen": 17,
+        "probe": 51
+      }
+    },
+    "pass": true
+  }
+}

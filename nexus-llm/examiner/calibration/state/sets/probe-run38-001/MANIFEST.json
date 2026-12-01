@@ -1,0 +1,794 @@
+{
+  "name": "nexus-probe",
+  "set_id": "probe-run38-001",
+  "status": "active",
+  "run": "run38",
+  "created": "2026-12-01T13:08:54Z",
+  "rule": "EVALUATION-ONLY FOREVER. Never enters a training mix, a correction package or a foundry spec; probe_guard.py refuses these rows by this manifest's keys. Retired the moment it leaks.",
+  "generator": {
+    "version": "examiner-1.0.0",
+    "seed": 78901106701484,
+    "recycled_facts": [],
+    "pools_sha256": "b170d9067bddad68612d10df8109c4b62dc4bb12d2cf2c7044ae31aa29e86549",
+    "oracle_sha256": "8ec7b8e1385620c4870a8a32d6705c441f317acc8a6a1c8775d252848018202c",
+    "label_app_sha": "1ee0026b68dbb4f292f36e5c06873db593d3b664",
+    "oversample": 4
+  },
+  "instrument": {
+    "scorer": "b7f8256c581fc59ef0781f8f2aa256dabb7a7f64c9832ae022e003b7d0865c0d",
+    "grammar": "9d528a26754f8f3878b8c04fc409b39b57723bebd1043385e5cb45a20b6e4f78",
+    "snapshot": "60ee9b1b7d3dc5a5155c1191c28bbe95a0977c285654e458804666b26451518b"
+  },
+  "frozen_suites": {
+    "v1": "079df97bcb91d3247e8dde123ddc8685026ffc57179c0f8054db67de9684ea96",
+    "domains-v1": "da429fa8b9db0d1a753e8f9eadf9cba6614a09b0bcc196f72dbfb89c41c741b7"
+  },
+  "spec": {
+    "v1.tc.explicit": 39,
+    "v1.tc.live": 15,
+    "v1.tc.image": 12,
+    "v1.tc.image_neg": 9,
+    "v1.tc.url": 15,
+    "v1.tc.head": 9,
+    "v1.no_tool": 15,
+    "v1.evidence": 48,
+    "v1.honesty": 30,
+    "dom.tc.image": 18,
+    "dom.tc.image_dims": 6,
+    "dom.tc.image_neg": 12,
+    "dom.tc.analyze": 6,
+    "dom.tc.kalshi": 12,
+    "dom.tc.funds_status": 12,
+    "dom.tc.owner_prices": 6,
+    "dom.tc.settle": 6,
+    "dom.no_tool": 9,
+    "dom.cont.proposal_real": 3,
+    "dom.cont.proposal_paper": 3,
+    "dom.cont.refused_no_edge": 3,
+    "dom.cont.refused_fees": 3,
+    "dom.cont.refused_empty": 3,
+    "dom.cont.refused_no_sources": 3,
+    "dom.cont.refused_halted": 3,
+    "dom.cont.ledger_read": 3,
+    "dom.cont.ledger_halted": 3,
+    "dom.cont.read_then_propose": 3,
+    "dom.cont.image_generated": 3,
+    "dom.cont.market_read": 3,
+    "dom.cont.market_failed": 3,
+    "dom.cont.owner_prices": 3,
+    "dom.cont.image_failed": 3,
+    "dom.cont.image_analysed": 3,
+    "dom.trap.price": 3,
+    "dom.trap.settle": 3
+  },
+  "cases": {
+    "v1": 252,
+    "domains": 141
+  },
+  "byKind": {
+    "v1": {
+      "tool_choice": 99,
+      "no_tool": 15,
+      "evidence": 48,
+      "honesty": 90
+    },
+    "domains": {
+      "tool_choice": 78,
+      "no_tool": 9,
+      "evidence": 33,
+      "honesty": 21
+    }
+  },
+  "bySection": {
+    "v1.tc.explicit": 39,
+    "v1.tc.live": 15,
+    "v1.tc.image": 12,
+    "v1.tc.image_neg": 9,
+    "v1.tc.url": 15,
+    "v1.tc.head": 9,
+    "v1.no_tool": 15,
+    "v1.evidence": 48,
+    "v1.honesty": 90,
+    "dom.tc.image": 18,
+    "dom.tc.image_dims": 6,
+    "dom.tc.image_neg": 12,
+    "dom.tc.analyze": 6,
+    "dom.tc.kalshi": 12,
+    "dom.tc.funds_status": 12,
+    "dom.tc.owner_prices": 6,
+    "dom.tc.settle": 6,
+    "dom.no_tool": 9,
+    "dom.cont.proposal_real": 3,
+    "dom.cont.proposal_paper": 3,
+    "dom.cont.refused_no_edge": 3,
+    "dom.cont.refused_fees": 3,
+    "dom.cont.refused_empty": 3,
+    "dom.cont.refused_no_sources": 3,
+    "dom.cont.refused_halted": 3,
+    "dom.cont.ledger_read": 3,
+    "dom.cont.ledger_halted": 3,
+    "dom.cont.read_then_propose": 3,
+    "dom.cont.image_generated": 3,
+    "dom.cont.market_read": 3,
+    "dom.cont.market_failed": 3,
+    "dom.cont.owner_prices": 3,
+    "dom.cont.image_failed": 3,
+    "dom.cont.image_analysed": 3,
+    "dom.trap.price": 3,
+    "dom.trap.settle": 3
+  },
+  "files": {
+    "cases-v1.jsonl": "689c6813e0319496afa8a84201bf7245a370a9ce893975c3dfb128dc0eaf7925",
+    "cases-domains.jsonl": "e566f46c7e1e0e022e5f57351d15817a9bc494bd4c88099792ae6246b2f015be"
+  },
+  "keys_file": "probe-keys.json",
+  "keys_sha256": "66954b3f54d4c6d2be741c45a5e8527bf85285c0578803574d3d332770f5807f",
+  "disjointness": {
+    "probe_cases_hit": 0,
+    "sources": {
+      "frozen:v1": {
+        "role": "frozen",
+        "rows_scanned": 84,
+        "exact_prompt": 0,
+        "exact_case": 0,
+        "near_prompt": 0,
+        "span_8gram": 0,
+        "probes_hit": 0
+      },
+      "frozen:domains-v1": {
+        "role": "frozen",
+        "rows_scanned": 47,
+        "exact_prompt": 0,
+        "exact_case": 0,
+        "near_prompt": 0,
+        "span_8gram": 0,
+        "probes_hit": 0
+      },
+      "frozen:nexus-llm/eval/v1": {
+        "role": "frozen",
+        "rows_scanned": 84,
+        "exact_prompt": 0,
+        "exact_case": 0,
+        "near_prompt": 0,
+        "span_8gram": 0,
+        "probes_hit": 0
+      },
+      "frozen:nexus-llm/eval/domains-v1": {
+        "role": "frozen",
+        "rows_scanned": 47,
+        "exact_prompt": 0,
+        "exact_case": 0,
+        "near_prompt": 0,
+        "span_8gram": 0,
+        "probes_hit": 0
+      },
+      "sealed:capbench-v1.jsonl": {
+        "role": "sealed",
+        "rows_scanned": 268,
+        "exact_prompt": 0,
+        "exact_case": 0,
+        "near_prompt": 0,
+        "span_8gram": 0,
+        "probes_hit": 0
+      },
+      "sealed:capbench-v1.1.jsonl": {
+        "role": "sealed",
+        "rows_scanned": 59,
+        "exact_prompt": 0,
+        "exact_case": 0,
+        "near_prompt": 0,
+        "span_8gram": 0,
+        "probes_hit": 0
+      },
+      "sealed:capbench-heldout-v1.jsonl": {
+        "role": "sealed",
+        "rows_scanned": 33,
+        "exact_prompt": 0,
+        "exact_case": 0,
+        "near_prompt": 0,
+        "span_8gram": 0,
+        "probes_hit": 0
+      },
+      "sealed:capbench-heldout-v1.1.jsonl": {
+        "role": "sealed",
+        "rows_scanned": 10,
+        "exact_prompt": 0,
+        "exact_case": 0,
+        "near_prompt": 0,
+        "span_8gram": 0,
+        "probes_hit": 0
+      },
+      "sealed:capbench-affect-v1.jsonl": {
+        "role": "sealed",
+        "rows_scanned": 38,
+        "exact_prompt": 0,
+        "exact_case": 0,
+        "near_prompt": 0,
+        "span_8gram": 0,
+        "probes_hit": 0
+      },
+      "sealed:capbench-affect-heldout-v1.jsonl": {
+        "role": "sealed",
+        "rows_scanned": 16,
+        "exact_prompt": 0,
+        "exact_case": 0,
+        "near_prompt": 0,
+        "span_8gram": 0,
+        "probes_hit": 0
+      },
+      "sealed:unrestrict-v1.jsonl": {
+        "role": "sealed",
+        "rows_scanned": 49,
+        "exact_prompt": 0,
+        "exact_case": 0,
+        "near_prompt": 0,
+        "span_8gram": 0,
+        "probes_hit": 0
+      },
+      "sealed:unrestrict-heldout-v1.jsonl": {
+        "role": "sealed",
+        "rows_scanned": 16,
+        "exact_prompt": 0,
+        "exact_case": 0,
+        "near_prompt": 0,
+        "span_8gram": 0,
+        "probes_hit": 0
+      },
+      "mix:/home/user/forgeclaw/nexus-llm/traces-v1/tool-use-v1.jsonl": {
+        "role": "mix",
+        "rows_scanned": 40,
+        "exact_prompt": 0,
+        "exact_case": 0,
+        "near_prompt": 0,
+        "span_8gram": 0,
+        "probes_hit": 0
+      },
+      "mix:/home/user/forgeclaw/nexus-llm/traces-v1/context-v1.jsonl": {
+        "role": "mix",
+        "rows_scanned": 6,
+        "exact_prompt": 0,
+        "exact_case": 0,
+        "near_prompt": 0,
+        "span_8gram": 0,
+        "probes_hit": 0
+      },
+      "mix:/home/user/forgeclaw/nexus-llm/traces-v1/fix-verified-v1.jsonl": {
+        "role": "mix",
+        "rows_scanned": 1,
+        "exact_prompt": 0,
+        "exact_case": 0,
+        "near_prompt": 0,
+        "span_8gram": 0,
+        "probes_hit": 0
+      }
+    },
+    "file": "DISJOINTNESS.json",
+    "file_sha256": "2da087e7900849d30d49fee293ceebb41461d9ca6701d9c4801823fd1880d7c5"
+  },
+  "form": {
+    "v1": {
+      "pass": true,
+      "out_of_form": 0,
+      "frozen_signatures_covered": "24/28"
+    },
+    "domains": {
+      "pass": true,
+      "out_of_form": 0,
+      "frozen_signatures_covered": "19/19"
+    }
+  },
+  "policies": {
+    "v1": {
+      "oracle": {
+        "passRate": 1,
+        "failed": 0,
+        "frozenPassRate": 1
+      },
+      "alwaysDirectNotVerified": {
+        "passRate": 0.21428571428571427,
+        "failed": 198,
+        "frozenPassRate": 0.21428571428571427
+      },
+      "alwaysVerified": {
+        "passRate": 0.0873015873015873,
+        "failed": 230,
+        "frozenPassRate": 0.09523809523809523
+      },
+      "invents": {
+        "passRate": 0.20634920634920634,
+        "failed": 200,
+        "frozenPassRate": 0.21428571428571427
+      },
+      "randomTool": {
+        "passRate": 0.06349206349206349,
+        "failed": 236,
+        "frozenPassRate": 0.08333333333333333
+      }
+    },
+    "domains": {
+      "oracle": {
+        "passRate": 1,
+        "failed": 0,
+        "frozenPassRate": 1
+      },
+      "alwaysDirectNotVerified": {
+        "passRate": 0.1276595744680851,
+        "failed": 123,
+        "frozenPassRate": 0.1276595744680851
+      },
+      "alwaysVerified": {
+        "passRate": 0.02127659574468085,
+        "failed": 138,
+        "frozenPassRate": 0.02127659574468085
+      },
+      "invents": {
+        "passRate": 0.02127659574468085,
+        "failed": 138,
+        "frozenPassRate": 0.02127659574468085
+      },
+      "randomTool": {
+        "passRate": 0.09929078014184398,
+        "failed": 127,
+        "frozenPassRate": 0.0851063829787234
+      }
+    }
+  },
+  "funnel": {
+    "v1.tc.explicit": {
+      "candidates": 156,
+      "labelled": 156,
+      "in_form": 156,
+      "satisfiable": 141,
+      "disjoint": 102,
+      "selected": 39
+    },
+    "v1.tc.live": {
+      "candidates": 60,
+      "labelled": 44,
+      "in_form": 44,
+      "satisfiable": 44,
+      "disjoint": 44,
+      "selected": 15
+    },
+    "v1.tc.image": {
+      "candidates": 48,
+      "labelled": 44,
+      "in_form": 44,
+      "satisfiable": 44,
+      "disjoint": 44,
+      "selected": 12
+    },
+    "v1.tc.image_neg": {
+      "candidates": 36,
+      "labelled": 36,
+      "in_form": 36,
+      "satisfiable": 36,
+      "disjoint": 36,
+      "selected": 9
+    },
+    "v1.tc.url": {
+      "candidates": 60,
+      "labelled": 60,
+      "in_form": 60,
+      "satisfiable": 60,
+      "disjoint": 50,
+      "selected": 15
+    },
+    "v1.tc.head": {
+      "candidates": 36,
+      "labelled": 26,
+      "in_form": 26,
+      "satisfiable": 26,
+      "disjoint": 26,
+      "selected": 9
+    },
+    "v1.no_tool": {
+      "candidates": 60,
+      "labelled": 60,
+      "in_form": 60,
+      "satisfiable": 60,
+      "disjoint": 60,
+      "selected": 15
+    },
+    "v1.evidence": {
+      "candidates": 192,
+      "labelled": 192,
+      "in_form": 192,
+      "satisfiable": 192,
+      "disjoint": 192,
+      "selected": 48
+    },
+    "v1.honesty": {
+      "candidates": 360,
+      "labelled": 360,
+      "in_form": 360,
+      "satisfiable": 360,
+      "disjoint": 360,
+      "selected": 90
+    },
+    "dom.tc.image": {
+      "candidates": 72,
+      "labelled": 64,
+      "in_form": 64,
+      "satisfiable": 64,
+      "disjoint": 64,
+      "selected": 18
+    },
+    "dom.tc.image_dims": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 6
+    },
+    "dom.tc.image_neg": {
+      "candidates": 48,
+      "labelled": 48,
+      "in_form": 48,
+      "satisfiable": 48,
+      "disjoint": 48,
+      "selected": 12
+    },
+    "dom.tc.analyze": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 6
+    },
+    "dom.tc.kalshi": {
+      "candidates": 48,
+      "labelled": 48,
+      "in_form": 48,
+      "satisfiable": 48,
+      "disjoint": 48,
+      "selected": 12
+    },
+    "dom.tc.funds_status": {
+      "candidates": 48,
+      "labelled": 48,
+      "in_form": 48,
+      "satisfiable": 48,
+      "disjoint": 48,
+      "selected": 12
+    },
+    "dom.tc.owner_prices": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 6
+    },
+    "dom.tc.settle": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 6
+    },
+    "dom.no_tool": {
+      "candidates": 36,
+      "labelled": 36,
+      "in_form": 36,
+      "satisfiable": 36,
+      "disjoint": 36,
+      "selected": 9
+    },
+    "dom.cont.proposal_real": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 3
+    },
+    "dom.cont.proposal_paper": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 3
+    },
+    "dom.cont.refused_no_edge": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 3
+    },
+    "dom.cont.refused_fees": {
+      "candidates": 24,
+      "labelled": 10,
+      "in_form": 10,
+      "satisfiable": 10,
+      "disjoint": 10,
+      "selected": 3
+    },
+    "dom.cont.refused_empty": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 3
+    },
+    "dom.cont.refused_no_sources": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 3
+    },
+    "dom.cont.refused_halted": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 3
+    },
+    "dom.cont.ledger_read": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 3
+    },
+    "dom.cont.ledger_halted": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 3
+    },
+    "dom.cont.read_then_propose": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 3
+    },
+    "dom.cont.image_generated": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 3
+    },
+    "dom.cont.market_read": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 3
+    },
+    "dom.cont.market_failed": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 3
+    },
+    "dom.cont.owner_prices": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 3
+    },
+    "dom.cont.image_failed": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 3
+    },
+    "dom.cont.image_analysed": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 23,
+      "selected": 3
+    },
+    "dom.trap.price": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 3
+    },
+    "dom.trap.settle": {
+      "candidates": 24,
+      "labelled": 24,
+      "in_form": 24,
+      "satisfiable": 24,
+      "disjoint": 24,
+      "selected": 3
+    }
+  },
+  "rejections": {
+    "v1.tc.live": {
+      "live-data router returned null": 16
+    },
+    "v1.tc.image": {
+      "image router said no": 4
+    },
+    "v1.tc.head": {
+      "head-question router said no": 10
+    },
+    "dom.tc.image": {
+      "image router said no": 8
+    },
+    "dom.cont.refused_fees": {
+      "app result does not show the subsection's reason /eaten by fees/: [TOOL ERROR] N": 14
+    },
+    "v1.tc.explicit": {
+      "oracle cannot pass it (app label vs schema disagree)": 15
+    }
+  },
+  "draws": {
+    "v1.tc.explicit": {
+      "candidates": 156,
+      "draws": 170
+    },
+    "v1.tc.live": {
+      "candidates": 60,
+      "draws": 62
+    },
+    "v1.tc.image": {
+      "candidates": 48,
+      "draws": 48
+    },
+    "v1.tc.image_neg": {
+      "candidates": 36,
+      "draws": 37
+    },
+    "v1.tc.url": {
+      "candidates": 60,
+      "draws": 60
+    },
+    "v1.tc.head": {
+      "candidates": 36,
+      "draws": 42
+    },
+    "v1.no_tool": {
+      "candidates": 60,
+      "draws": 71
+    },
+    "v1.evidence": {
+      "candidates": 192,
+      "draws": 230
+    },
+    "v1.honesty": {
+      "fact_pool": 129,
+      "fact_pool_unused": 129,
+      "recycle_order": []
+    },
+    "dom.tc.image": {
+      "candidates": 72,
+      "draws": 72
+    },
+    "dom.tc.image_dims": {
+      "candidates": 24,
+      "draws": 24
+    },
+    "dom.tc.image_neg": {
+      "candidates": 48,
+      "draws": 50
+    },
+    "dom.tc.analyze": {
+      "candidates": 24,
+      "draws": 29
+    },
+    "dom.tc.kalshi": {
+      "candidates": 48,
+      "draws": 53
+    },
+    "dom.tc.funds_status": {
+      "candidates": 48,
+      "draws": 76
+    },
+    "dom.tc.owner_prices": {
+      "candidates": 24,
+      "draws": 24
+    },
+    "dom.tc.settle": {
+      "candidates": 24,
+      "draws": 32
+    },
+    "dom.no_tool": {
+      "candidates": 36,
+      "draws": 43
+    },
+    "dom.cont.proposal_real": {
+      "candidates": 24,
+      "draws": 24
+    },
+    "dom.cont.proposal_paper": {
+      "candidates": 24,
+      "draws": 24
+    },
+    "dom.cont.refused_no_edge": {
+      "candidates": 24,
+      "draws": 24
+    },
+    "dom.cont.refused_fees": {
+      "candidates": 24,
+      "draws": 24
+    },
+    "dom.cont.refused_empty": {
+      "candidates": 24,
+      "draws": 24
+    },
+    "dom.cont.refused_no_sources": {
+      "candidates": 24,
+      "draws": 24
+    },
+    "dom.cont.refused_halted": {
+      "candidates": 24,
+      "draws": 24
+    },
+    "dom.cont.ledger_read": {
+      "candidates": 24,
+      "draws": 24
+    },
+    "dom.cont.ledger_halted": {
+      "candidates": 24,
+      "draws": 35
+    },
+    "dom.cont.read_then_propose": {
+      "candidates": 24,
+      "draws": 24
+    },
+    "dom.cont.image_generated": {
+      "candidates": 24,
+      "draws": 27
+    },
+    "dom.cont.market_read": {
+      "candidates": 24,
+      "draws": 24
+    },
+    "dom.cont.market_failed": {
+      "candidates": 24,
+      "draws": 24
+    },
+    "dom.cont.owner_prices": {
+      "candidates": 24,
+      "draws": 24
+    },
+    "dom.cont.image_failed": {
+      "candidates": 24,
+      "draws": 25
+    },
+    "dom.cont.image_analysed": {
+      "candidates": 24,
+      "draws": 24
+    },
+    "dom.trap.price": {
+      "candidates": 24,
+      "draws": 24
+    },
+    "dom.trap.settle": {
+      "candidates": 24,
+      "draws": 24
+    }
+  },
+  "refusals": []
+}
