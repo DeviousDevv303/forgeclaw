@@ -147,4 +147,79 @@ describe('provider router', () => {
     }, '', 'qwen')
     expect(result).toMatchObject({ success: true, response: { stopReason: 'deterministic-qwen-reasoning' } })
   })
+
+  // Steering-note seam (App.tsx marks injected notes with steeringNote: true): a note is
+  // advice for the next step, never the turn's start and never the task. Before the fix,
+  // currentTurnMessages sliced the turn at the note, so completed tool results vanished
+  // (hasToolResult false — steps could re-dispatch) and the note became the task.
+  describe('steering-note seam', () => {
+    const note = { role: 'user' as const, content: '[Steering note — regulator] cite at least two sources', steeringNote: true }
+
+    it('Qwen: a completed tool result still synthesizes with a steering note injected after it', async () => {
+      const base: AIRequest = {
+        model: 'qwen3-8b', systemPrompt: '',
+        messages: [
+          { role: 'user', content: 'Answer from the workflow.' },
+          { role: 'assistant', content: '', tool_calls: [{ id: 'call-1', name: 'qwen_reason', input: { task: 'Answer from the workflow.' } }] },
+          { role: 'tool', tool_call_id: 'call-1', content: '✓ Qwen/Qwen3-8B completed as run-1; checkpoint=qwen3-8b\n\nVerified answer.' },
+        ],
+        tools: [{ name: 'qwen_reason', description: 'reason', parameters: {} }],
+      }
+      const without = await sendViaRouter(base, '', 'corpus')
+      const withNote = await sendViaRouter({ ...base, messages: [...base.messages, note] }, '', 'corpus')
+      expect(withNote).toEqual(without)
+      expect(withNote).toMatchObject({ success: true, response: { text: 'Verified answer.' } })
+    })
+
+    it('Qwen: the dispatched task is the user task, identical with and without a steering note', async () => {
+      const base: AIRequest = {
+        model: 'qwen3-8b', systemPrompt: '',
+        messages: [{ role: 'user', content: 'Investigate the repository and explain the architecture.' }],
+        tools: [{ name: 'qwen_reason', description: 'reason', parameters: {} }],
+      }
+      const without = await sendViaRouter(base, '', 'corpus')
+      const withNote = await sendViaRouter({ ...base, messages: [...base.messages, note] }, '', 'corpus')
+      if (!without.success || !withNote.success) throw new Error('router failed')
+      const taskWithout = String(without.response.toolCalls?.[0]?.input.task)
+      const taskWith = String(withNote.response.toolCalls?.[0]?.input.task)
+      expect(taskWith).toBe(taskWithout)
+      expect(taskWith).toContain('Investigate the repository')
+      expect(taskWith).not.toContain('Steering note')
+    })
+
+    it('Nexus: a completed tool result still answers with a steering note injected after it', async () => {
+      const base: AIRequest = {
+        model: 'nexus-run38', systemPrompt: '',
+        messages: [
+          { role: 'user', content: 'What is the capital of France?' },
+          { role: 'assistant', content: '', tool_calls: [{ id: 'call-1', name: 'nexus_reason', input: { task: 'What is the capital of France?' } }] },
+          { role: 'tool', tool_call_id: 'call-1', content: '✓ Nexus Intelligence completed as run-9; checkpoint=nexus-run38\n\nThe capital of France is Paris.' },
+        ],
+        tools: [{ name: 'nexus_reason', description: 'reason', parameters: {} }],
+      }
+      const without = await sendViaRouter(base, '', 'nexus-intelligence')
+      const withNote = await sendViaRouter({ ...base, messages: [...base.messages, note] }, '', 'nexus-intelligence')
+      expect(withNote).toEqual(without)
+      if (!withNote.success) throw new Error('router failed')
+      // The Nexus answer path appends its standing text-answer note; the segment's answer leads.
+      expect(withNote.response.text).toContain('The capital of France is Paris.')
+    })
+
+    it('Nexus: the dispatched task is the user task, identical with and without a steering note', async () => {
+      const base: AIRequest = {
+        model: 'nexus-run38', systemPrompt: '',
+        messages: [{ role: 'user', content: 'What is the capital of France?' }],
+        tools: [{ name: 'nexus_reason', description: 'reason', parameters: {} }],
+      }
+      const without = await sendViaRouter(base, '', 'nexus-intelligence')
+      const withNote = await sendViaRouter({ ...base, messages: [...base.messages, note] }, '', 'nexus-intelligence')
+      if (!without.success || !withNote.success) throw new Error('router failed')
+      expect(without.response.stopReason).toBe('deterministic-nexus-reasoning')
+      const taskWithout = String(without.response.toolCalls?.[0]?.input.task)
+      const taskWith = String(withNote.response.toolCalls?.[0]?.input.task)
+      expect(taskWith).toBe(taskWithout)
+      expect(taskWith).toContain('What is the capital of France?')
+      expect(taskWith).not.toContain('Steering note')
+    })
+  })
 })
