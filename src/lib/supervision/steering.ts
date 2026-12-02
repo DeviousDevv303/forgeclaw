@@ -34,10 +34,10 @@
  * importSteeringDirectives move pending directives as one JSON document
  *   { format: 'forgeclaw-steering-directives', version: 1,
  *     exportedAt: ISO string, directives: SteeringDirective[] }
- * HOW that JSON travels between the bot mesh and this page (file import,
- * paste, a future relay) is transport, deliberately not faked here —
- * it is the same next step as cancel + re-dispatch of an already-running
- * Actions step: documented in LIVE-SUPERVISION.md, out of scope for v1.
+ * Transport: that JSON travels through the live supervision pipe
+ * (lib/supervision/pipe.ts, PR #487) — a private GitHub repository the
+ * page polls for directives and pushes the step ledger to. This module
+ * stays transport-agnostic; the pipe is the carrier that feeds it.
  *
  * FAILURE-SILENCE: like the ledger, every function here wraps its whole
  * body. A broken channel reads as "no directive" — a turn is never

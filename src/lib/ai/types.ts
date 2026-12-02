@@ -25,6 +25,11 @@ export interface AIMessage {
   reasoning_content?: string
   /** OpenRouter reasoning blocks from the turn that made tool_calls, sent back as returned (signatures included). */
   reasoning_details?: unknown[]
+  /** Live-supervision steering note injected by the send loop (App.tsx), NOT a user task:
+   * the router must never treat it as the turn's start or the user's task (providerRouter
+   * skips marked messages when locating both). It still rides in the conversation so the
+   * model sees the advice. Set only by the steering seam; user input never carries it. */
+  steeringNote?: boolean
 }
 
 export interface AIToolDef {

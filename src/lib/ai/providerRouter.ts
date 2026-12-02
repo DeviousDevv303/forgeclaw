@@ -1,7 +1,7 @@
 // ForgeClaw — Qwen/Qwen3-8B via GitHub Actions (provider id 'qwen') is the canonical reasoning runtime.
 import { ATTACHED_IMAGE } from '../imageInput'
 import { VISION_MODEL_LABEL } from '../visionInput'
-import type { AIRequest, AIResponse, AIError } from './types'
+import type { AIRequest, AIResponse, AIError, AIMessage } from './types'
 import { classifyError } from './types'
 import { anthropicProvider } from './providers/anthropicProvider'
 import { moonshotProvider } from './providers/moonshotProvider'
@@ -58,7 +58,11 @@ async function sendLocalWithTimeout(request: AIRequest, apiKey: string): Promise
   finally { clearTimeout(timer); parentSignal?.removeEventListener('abort', onParentAbort) }
 }
 function success(response: AIResponse): { success: true; response: AIResponse } { return { success: true, response } }
-function currentTurnMessages(request: AIRequest) { let latestUserIndex = -1; request.messages.forEach((message, index) => { if (message.role === 'user') latestUserIndex = index }); return latestUserIndex >= 0 ? request.messages.slice(latestUserIndex) : request.messages }
+/** A user message that carries the turn's task. Steering notes (AIMessage.steeringNote) are
+ * injected mid-turn by the send loop: they are advice for the next step, never the turn's
+ * start and never the task — every lookup below that locates "the user's message" skips them. */
+function isTaskUserMessage(message: AIMessage): boolean { return message.role === 'user' && !message.steeringNote }
+function currentTurnMessages(request: AIRequest) { let latestUserIndex = -1; request.messages.forEach((message, index) => { if (isTaskUserMessage(message)) latestUserIndex = index }); return latestUserIndex >= 0 ? request.messages.slice(latestUserIndex) : request.messages }
 function hasToolResult(request: AIRequest, toolName: string): boolean {
   const turn = currentTurnMessages(request); const completed = new Set(turn.filter(m => m.role === 'tool' && typeof m.tool_call_id === 'string').map(m => m.tool_call_id))
   return turn.some(m => m.role === 'assistant' && m.tool_calls?.some(call => call.name === toolName && completed.has(call.id)))
@@ -124,7 +128,7 @@ function failedNexusToolResult(request: AIRequest): { content: string } | undefi
  */
 function buildNexusToolInput(request: AIRequest): { task: string; context?: string; mode: 'create' } {
   const turn = currentTurnMessages(request)
-  const task = [...turn].reverse().find(m => m.role === 'user')?.content || ''
+  const task = [...turn].reverse().find(m => isTaskUserMessage(m))?.content || ''
   const turnStart = request.messages.length - turn.length
   const prompt = buildNexusPrompt(request.messages.slice(0, turnStart), task)
   const { transcript } = buildNexusTranscript(turn)
@@ -133,14 +137,14 @@ function buildNexusToolInput(request: AIRequest): { task: string; context?: stri
 function qwenCheckpointLabel(content: string) { return content.match(/\bcheckpoint=([^\s;]+)/i)?.[1] || 'checkpoint metadata unavailable' }
 function shouldBootstrapRepositoryEvidence(request: AIRequest, providerId: ProviderId): boolean {
   if (!isQwenProvider(providerId) || !request.tools?.some(t => t.name === 'github_repo_state') || hasToolResult(request, 'github_repo_state')) return false
-  const text = [...request.messages].reverse().find(m => m.role === 'user')?.content ?? ''
+  const text = [...request.messages].reverse().find(m => isTaskUserMessage(m))?.content ?? ''
   return /repository evidence comes from github tools|\b(repo|repository|codebase|forgeclaw|source|file|branch|commit|github)\b/i.test(text)
 }
 /** Questions that need gathered sources, not model memory. */
 const RESEARCH_INTENT_RE = /\b(?:deep research|research|investigate|look into|find (?:me )?sources|literature review|what (?:do|does) (?:the )?(?:studies|evidence|research) say|compare (?:the )?(?:best|top|leading))\b/i
 
 function latestUserTask(request: AIRequest): string {
-  return extractOriginalQwenTask([...request.messages].reverse().find(m => m.role === 'user')?.content ?? '').trim()
+  return extractOriginalQwenTask([...request.messages].reverse().find(m => isTaskUserMessage(m))?.content ?? '').trim()
 }
 
 /** Qwen has no tool loop of its own, so the router gathers research evidence before it reasons. */
@@ -299,7 +303,7 @@ function shouldBootstrapQwenReasoning(request: AIRequest, providerId: ProviderId
   return !latest || latest.name !== 'qwen_reason'
 }
 function buildQwenToolInput(request: AIRequest): { task: string; context?: string } {
-  const turn = currentTurnMessages(request); const task = [...turn].reverse().find(m => m.role === 'user')?.content || ''; const names = new Map<string, string>()
+  const turn = currentTurnMessages(request); const task = [...turn].reverse().find(m => isTaskUserMessage(m))?.content || ''; const names = new Map<string, string>()
   for (const message of turn) if (message.role === 'assistant') for (const call of message.tool_calls ?? []) names.set(call.id, call.name)
   const verified = turn.filter(m => m.role === 'tool' && m.tool_call_id && !/^\s*(?:\[TOOL ERROR\]|\[GUARDIAN (?:BLOCKED?|REJECTED)\])/i.test(m.content)).map(m => `${names.get(m.tool_call_id!) || 'tool'} result:\n${m.content}`).join('\n\n')
   // The workflow never sees request.systemPrompt, so the selected UI language rides in the task.
@@ -312,7 +316,7 @@ function buildQwenToolInput(request: AIRequest): { task: string; context?: strin
 
 export async function sendViaRouter(request: AIRequest, apiKey: string, providerId: ProviderId = DEFAULT_PROVIDER): Promise<{ success: true; response: AIResponse } | { success: false; error: AIError }> {
   const choice = await getBestProvider(apiKey, providerId, request.model || ''); const selected = choice.providerId; const provider = providers[selected]
-  const lastUser = [...request.messages].reverse().find(m => m.role === 'user')
+  const lastUser = [...request.messages].reverse().find(m => isTaskUserMessage(m))
   // Nexus Intelligence is deliberately exempt from this intercept (owner's correction,
   // 2026-11-11: "Nexus has an image generator"). The generate-image workflow is part of Nexus
   // Intelligence (ForgeClaw is its body), so an image request under the Nexus provider falls

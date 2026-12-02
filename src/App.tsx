@@ -145,7 +145,7 @@ import { resolveMoonshotModel } from './lib/ai/providers/moonshotProvider'
 import { resolveMetaModel } from './lib/ai/providers/metaProvider'
 import { fetchOpenRouterModels, isOpenRouterModelId, resolveOpenRouterModel } from './lib/ai/providers/openrouterProvider'
 import { buildNexusStoreExport, corpusRepository } from './lib/corpus'
-import { beginStepTurn, classifyToolOutput, finishStepTurn, recordLedgerStep, recordLedgerSteering, recordLedgerToolOutcomes, type LedgerStep, type LedgerStepKind, type LedgerToolOutcomeClass } from './lib/supervision/stepLedger'
+import { beginStepTurn, classifyToolOutput, finishStepTurn, getStepTurn, recordLedgerStep, recordLedgerSteering, recordLedgerToolOutcomes, type LedgerStep, type LedgerStepKind, type LedgerToolOutcomeClass } from './lib/supervision/stepLedger'
 import { clearSteeringDirectives, takeSteeringDirective } from './lib/supervision/steering'
 import { DEFAULT_NEXUS_SEND_REPO, sendNexusStoreExport } from './lib/nexusStoreSend'
 import { DEFAULT_PIPE_REPO, startSupervisionPipe, type PipeStatus } from './lib/supervision/pipe'
@@ -2444,18 +2444,26 @@ function App() {
         // Steering never overrides Guardian: it can only stop the turn or advise the next step.
         const steeringDirective = takeSteeringDirective(runId)
         if (steeringDirective) {
+          // The ledger index of the step about to run under this directive (the next
+          // recorded step takes index = steps.length), captured before any retry of
+          // that step. Notes only: a halt runs no step under the directive. If the
+          // ledger turn cannot be read, the field is left out rather than faked —
+          // absence marks the record unindexed; a fabricated 0 would read as a real
+          // post-fix index. Records without this field are pre-fix by construction.
+          const nextLedgerStepIndex = steeringDirective.kind === 'note' ? getStepTurn(runId)?.steps.length : undefined
           recordLedgerSteering(runId, {
             directiveId: steeringDirective.id,
             kind: steeringDirective.kind,
             source: steeringDirective.office ? `${steeringDirective.source}:${steeringDirective.office}` : steeringDirective.source,
             note: steeringDirective.note,
             appliedAtStep: iter,
+            ...(nextLedgerStepIndex !== undefined ? { appliedAtLedgerStep: nextLedgerStepIndex } : {}),
           })
           if (steeringDirective.kind === 'halt') {
             steeredHalt = true
             break
           }
-          conversationMessages.push({ role: 'user', content: `[Steering note — ${steeringDirective.source}${steeringDirective.office ? `, ${steeringDirective.office}` : ''}] ${steeringDirective.note ?? ''}` })
+          conversationMessages.push({ role: 'user', content: `[Steering note — ${steeringDirective.source}${steeringDirective.office ? `, ${steeringDirective.office}` : ''}] ${steeringDirective.note ?? ''}`, steeringNote: true })
         }
         const isLastIter = iter === MAX_AGENT_ITERATIONS - 1
         emitForge({ type: 'PHASE_CHANGE', phase: 'EXECUTION' })
@@ -3788,28 +3796,31 @@ function App() {
                         </>
                       )}
                     </div>
-                    <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #222' }}>
-                      <label style={{ display: 'block', color: '#888', fontSize: '10px', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('settings.supervisionPipe')}</label>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#ccc', fontSize: '12px', cursor: 'pointer' }}>
-                        <input type="checkbox" checked={supervisionPipeEnabled} onChange={e => setSupervisionPipeEnabled(e.target.checked)} />
-                        {t('settings.supervisionPipeEnable')}
-                      </label>
-                      {supervisionPipeEnabled && (
-                        <>
-                          <label style={{ display: 'block', color: '#888', fontSize: '10px', margin: '10px 0 6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('settings.supervisionPipeRepo')}</label>
-                          <input type="text" value={supervisionPipeRepo} onChange={e => setSupervisionPipeRepo(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', background: '#0a0a0a', color: '#ccc', border: '1px solid #222', borderRadius: '4px', padding: '8px', fontSize: '12px', fontFamily: 'monospace', outline: 'none' }} />
-                          <div style={{ color: '#aaa', fontSize: '10px', marginTop: '6px', fontFamily: 'monospace' }}>
-                            {!ghToken ? t('corpus.sendNoToken')
-                              : supervisionPipeStatus.state === 'up' ? t('settings.supervisionPipeUp', { repo: supervisionPipeStatus.repoFullName, imported: supervisionPipeStatus.imported, refused: supervisionPipeStatus.refused })
-                              : supervisionPipeStatus.state === 'down' ? t('settings.supervisionPipeDown', { reason: supervisionPipeStatus.reason })
-                              : t('settings.supervisionPipeStarting')}
-                          </div>
-                        </>
-                      )}
-                    </div>
                   </div>
                 </div>
               )}
+              {/* Live supervision pipe settings: global (every provider), not Qwen-only —
+                  the pipe config is provider-independent state, so the block renders
+                  outside the Qwen provider section. Same storage keys, same default. */}
+              <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #222' }}>
+                <label style={{ display: 'block', color: '#888', fontSize: '10px', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('settings.supervisionPipe')}</label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#ccc', fontSize: '12px', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={supervisionPipeEnabled} onChange={e => setSupervisionPipeEnabled(e.target.checked)} />
+                  {t('settings.supervisionPipeEnable')}
+                </label>
+                {supervisionPipeEnabled && (
+                  <>
+                    <label style={{ display: 'block', color: '#888', fontSize: '10px', margin: '10px 0 6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('settings.supervisionPipeRepo')}</label>
+                    <input type="text" value={supervisionPipeRepo} onChange={e => setSupervisionPipeRepo(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', background: '#0a0a0a', color: '#ccc', border: '1px solid #222', borderRadius: '4px', padding: '8px', fontSize: '12px', fontFamily: 'monospace', outline: 'none' }} />
+                    <div style={{ color: '#aaa', fontSize: '10px', marginTop: '6px', fontFamily: 'monospace' }}>
+                      {!ghToken ? t('corpus.sendNoToken')
+                        : supervisionPipeStatus.state === 'up' ? t('settings.supervisionPipeUp', { repo: supervisionPipeStatus.repoFullName, imported: supervisionPipeStatus.imported, refused: supervisionPipeStatus.refused })
+                        : supervisionPipeStatus.state === 'down' ? t('settings.supervisionPipeDown', { reason: supervisionPipeStatus.reason })
+                        : t('settings.supervisionPipeStarting')}
+                    </div>
+                  </>
+                )}
+              </div>
 
 
               </SettingsSection>

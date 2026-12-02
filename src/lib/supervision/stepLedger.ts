@@ -90,6 +90,14 @@ export interface LedgerSteeringEvent {
   note?: string
   /** Send-loop iteration at which the directive was applied. */
   appliedAtStep: number
+  /** Ledger index (StepTurn.steps position) of the first step that ran under this
+   * directive, captured before that step ran. Present only on 'note' events recorded
+   * after the field was introduced; its ABSENCE marks a pre-fix record, whose
+   * appliedAtStep is an iteration count that can misalign with ledger indexes after
+   * a retry. Consumers use this field when present and treat records without it
+   * as pre-fix. (Added by the steering-note seam fix; appliedAtStep keeps its
+   * original iteration meaning so old and new records stay distinguishable.) */
+  appliedAtLedgerStep?: number
   at: string
 }
 

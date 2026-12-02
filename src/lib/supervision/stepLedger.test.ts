@@ -114,6 +114,20 @@ describe('step ledger — record shape', () => {
     }])
   })
 
+  it('carries appliedAtLedgerStep when recorded, and its absence marks a pre-fix record', () => {
+    beginStepTurn({ id: 'run-steer-idx', provider: 'nexus' })
+    recordLedgerSteering('run-steer-idx', {
+      directiveId: 'steer-2', kind: 'note', source: 'regulator', note: 'Cite two sources.', appliedAtStep: 1, appliedAtLedgerStep: 3, at: '2026-12-01T10:02:00.000Z',
+    })
+    recordLedgerSteering('run-steer-idx', {
+      directiveId: 'steer-3', kind: 'halt', source: 'owner', appliedAtStep: 2, at: '2026-12-01T10:03:00.000Z',
+    })
+    const turn = getStepTurn('run-steer-idx')
+    expect(turn?.steering[0]).toMatchObject({ directiveId: 'steer-2', appliedAtStep: 1, appliedAtLedgerStep: 3 })
+    expect(turn?.steering[1]).toMatchObject({ directiveId: 'steer-3', appliedAtStep: 2 })
+    expect(turn?.steering[1]).not.toHaveProperty('appliedAtLedgerStep')
+  })
+
   it('ignores records for turns that were never begun', () => {
     expect(recordLedgerStep('nope', stepInput())).toBeNull()
     recordLedgerToolOutcomes('nope', 0, [])
