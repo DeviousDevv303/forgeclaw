@@ -148,6 +148,7 @@ import { buildNexusStoreExport, corpusRepository } from './lib/corpus'
 import { beginStepTurn, classifyToolOutput, finishStepTurn, recordLedgerStep, recordLedgerSteering, recordLedgerToolOutcomes, type LedgerStep, type LedgerStepKind, type LedgerToolOutcomeClass } from './lib/supervision/stepLedger'
 import { clearSteeringDirectives, takeSteeringDirective } from './lib/supervision/steering'
 import { DEFAULT_NEXUS_SEND_REPO, sendNexusStoreExport } from './lib/nexusStoreSend'
+import { DEFAULT_PIPE_REPO, startSupervisionPipe, type PipeStatus } from './lib/supervision/pipe'
 import { parseManualToolCalls, toToolCalls, stripToolSyntax } from './lib/ai/manualToolMode'
 import { FORGE_TOOLS, executeTool, loadToolContext } from './lib/forgeTools'
 import { applyAttributionContract, FORGECLAW_AGENT_ID } from './lib/githubAttribution'
@@ -1070,6 +1071,9 @@ function App() {
   const [corpusExportStatus, setCorpusExportStatus] = useState('')
   const [nexusSendEnabled, setNexusSendEnabled] = useState(() => safeGetItem('fm_nexus_send_enabled') === '1')
   const [nexusSendRepo, setNexusSendRepo] = useState<string>(() => safeGetItem('fm_nexus_send_repo') || DEFAULT_NEXUS_SEND_REPO)
+  const [supervisionPipeEnabled, setSupervisionPipeEnabled] = useState(() => safeGetItem('fm_supervision_pipe_enabled') === '1')
+  const [supervisionPipeRepo, setSupervisionPipeRepo] = useState<string>(() => safeGetItem('fm_supervision_pipe_repo') || DEFAULT_PIPE_REPO)
+  const [supervisionPipeStatus, setSupervisionPipeStatus] = useState<PipeStatus>({ state: 'off' })
   const [corpusSendStatus, setCorpusSendStatus] = useState('')
   const [sendingNexusStore, setSendingNexusStore] = useState(false)
   const normalizedActiveModel = activeProvider === 'local' ? localModel : isQwenProvider(activeProvider) ? 'qwen3-8b' : activeProvider === 'nexus-intelligence' ? 'nexus-run38' : activeProvider === 'moonshot' ? moonshotModel : activeProvider === 'muse' ? metaModel : activeProvider === 'openrouter' ? openrouterModel.trim() : anthropicModel
@@ -1374,6 +1378,16 @@ function App() {
   useEffect(() => { safeSetItem('fm_corpus_webhook', corpusWebhookUrl) }, [corpusWebhookUrl])
   useEffect(() => { safeSetItem('fm_nexus_send_enabled', nexusSendEnabled ? '1' : '0') }, [nexusSendEnabled])
   useEffect(() => { safeSetItem('fm_nexus_send_repo', nexusSendRepo) }, [nexusSendRepo])
+  // Live supervision pipe (lib/supervision/pipe.ts): operator-enabled, off by default. It runs on its own timers,
+  // never inside the send loop; a pipe that is down means no steering in and no ledger out, nothing else.
+  useEffect(() => { safeSetItem('fm_supervision_pipe_enabled', supervisionPipeEnabled ? '1' : '0') }, [supervisionPipeEnabled])
+  useEffect(() => { safeSetItem('fm_supervision_pipe_repo', supervisionPipeRepo) }, [supervisionPipeRepo])
+  const supervisionPipeConfigRef = useRef<{ token: string; repoName: string } | null>(null)
+  supervisionPipeConfigRef.current = supervisionPipeEnabled && ghToken ? { token: ghToken, repoName: supervisionPipeRepo } : null
+  useEffect(() => {
+    if (!supervisionPipeEnabled) { setSupervisionPipeStatus({ state: 'off' }); return }
+    return startSupervisionPipe({ getConfig: () => supervisionPipeConfigRef.current, request: (url, init) => fetch(url, init), onStatus: setSupervisionPipeStatus })
+  }, [supervisionPipeEnabled])
   useEffect(() => {
     safeSetItem('fm_provider', activeProvider)
     setDiagnostics(prev => ({ ...prev, provider: activeProvider }))
@@ -3771,6 +3785,25 @@ function App() {
                             <div style={{ color: '#aaa', fontSize: '10px', marginTop: '6px', fontFamily: 'monospace' }}>{t('corpus.sendNoToken')}</div>
                           )}
                           {corpusSendStatus && <div style={{ color: '#aaa', fontSize: '10px', marginTop: '6px', fontFamily: 'monospace' }}>{corpusSendStatus}</div>}
+                        </>
+                      )}
+                    </div>
+                    <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #222' }}>
+                      <label style={{ display: 'block', color: '#888', fontSize: '10px', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('settings.supervisionPipe')}</label>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#ccc', fontSize: '12px', cursor: 'pointer' }}>
+                        <input type="checkbox" checked={supervisionPipeEnabled} onChange={e => setSupervisionPipeEnabled(e.target.checked)} />
+                        {t('settings.supervisionPipeEnable')}
+                      </label>
+                      {supervisionPipeEnabled && (
+                        <>
+                          <label style={{ display: 'block', color: '#888', fontSize: '10px', margin: '10px 0 6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('settings.supervisionPipeRepo')}</label>
+                          <input type="text" value={supervisionPipeRepo} onChange={e => setSupervisionPipeRepo(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', background: '#0a0a0a', color: '#ccc', border: '1px solid #222', borderRadius: '4px', padding: '8px', fontSize: '12px', fontFamily: 'monospace', outline: 'none' }} />
+                          <div style={{ color: '#aaa', fontSize: '10px', marginTop: '6px', fontFamily: 'monospace' }}>
+                            {!ghToken ? t('corpus.sendNoToken')
+                              : supervisionPipeStatus.state === 'up' ? t('settings.supervisionPipeUp', { repo: supervisionPipeStatus.repoFullName, imported: supervisionPipeStatus.imported, refused: supervisionPipeStatus.refused })
+                              : supervisionPipeStatus.state === 'down' ? t('settings.supervisionPipeDown', { reason: supervisionPipeStatus.reason })
+                              : t('settings.supervisionPipeStarting')}
+                          </div>
                         </>
                       )}
                     </div>
