@@ -1,0 +1,1 @@
+IMigración realiza escaneos faciales solo cuando una persona está bajo investigación.
