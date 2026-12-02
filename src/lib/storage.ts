@@ -14,6 +14,10 @@ const CORPUS_PREFIXES = [
   'forgeclaw_nexus_candidate_v1:',
   'forgeclaw_nexus_candidate_index_v1',
   'forgeclaw_nexus_declined_v1',
+  // Live supervision (src/lib/supervision/): the step ledger and the steering
+  // channel ride the same IndexedDB-mirrored durability as the corpus.
+  'forgeclaw_nexus_steps_v1',
+  'forgeclaw_nexus_steering_v1',
 ]
 const DB_NAME = 'forgeclaw-corpus-v1'
 const DB_VERSION = 1
