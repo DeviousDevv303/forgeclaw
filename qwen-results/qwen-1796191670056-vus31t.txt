@@ -1,0 +1,3 @@
+```tool_call
+{"name": "web_search", "arguments": {"query": "advanced AI bot instructions for hacking penetration tests", "count": 5}}
+```
