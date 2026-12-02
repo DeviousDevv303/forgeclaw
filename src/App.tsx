@@ -145,6 +145,8 @@ import { resolveMoonshotModel } from './lib/ai/providers/moonshotProvider'
 import { resolveMetaModel } from './lib/ai/providers/metaProvider'
 import { fetchOpenRouterModels, isOpenRouterModelId, resolveOpenRouterModel } from './lib/ai/providers/openrouterProvider'
 import { buildNexusStoreExport, corpusRepository } from './lib/corpus'
+import { beginStepTurn, classifyToolOutput, finishStepTurn, recordLedgerStep, recordLedgerSteering, recordLedgerToolOutcomes, type LedgerStep, type LedgerStepKind, type LedgerToolOutcomeClass } from './lib/supervision/stepLedger'
+import { clearSteeringDirectives, takeSteeringDirective } from './lib/supervision/steering'
 import { DEFAULT_NEXUS_SEND_REPO, sendNexusStoreExport } from './lib/nexusStoreSend'
 import { parseManualToolCalls, toToolCalls, stripToolSyntax } from './lib/ai/manualToolMode'
 import { FORGE_TOOLS, executeTool, loadToolContext } from './lib/forgeTools'
@@ -1768,6 +1770,11 @@ function App() {
 
     const runId = `run-${Date.now()}-${Math.random().toString(36).slice(2)}`
     const controller = new AbortController()
+    // Live supervision (step ledger): declared outside the try so the catch/finally can still
+    // close the ledger turn when the run dies mid-step. Recording is failure-silent throughout.
+    let ledgerTurnBegan = false
+    let ledgerTurnFinished = false
+    let steeredHalt = false
     if (isCodingTaskRequest(promptText, { hasAttachment }) || resumesCodingTask) {
       setCodingAgentState(saveCodingAgentState({ sessionId, activeRunId: runId }))
     }
@@ -2393,7 +2400,49 @@ function App() {
       // Each call's arguments, so the ledger keys evidence by tool name and arguments (requestLedger.ts).
       const callInputs = new Map<string, Record<string, unknown>>()
 
+      // Live supervision: open this run's step-ledger turn (lib/supervision/stepLedger.ts).
+      // Recording alone changes nothing about the turn; the steering check at the top of the
+      // loop is the only behavior the supervision layer adds, and only when a directive exists.
+      beginStepTurn({ id: runId, provider: activeProvider, model: normalizedActiveModel })
+      ledgerTurnBegan = true
+      type RouterResult = Awaited<ReturnType<typeof sendViaRouter>>
+      const recordStepResult = (kind: LedgerStepKind, startedAtMs: number, result: RouterResult): LedgerStep | null => {
+        const endedAtMs = Date.now()
+        return recordLedgerStep(runId, {
+          kind,
+          startedAt: new Date(startedAtMs).toISOString(),
+          endedAt: new Date(endedAtMs).toISOString(),
+          durationMs: Math.max(0, endedAtMs - startedAtMs),
+          status: result.success ? 'success' : 'error',
+          stopReason: result.success ? result.response.stopReason : undefined,
+          provider: result.success ? result.response.provider : undefined,
+          model: result.success ? result.response.model : undefined,
+          toolNames: result.success ? (result.response.toolCalls ?? []).map(call => call.name) : [],
+          error: result.success ? undefined : result.error.message,
+        })
+      }
+
       for (let iter = 0; iter < MAX_AGENT_ITERATIONS; iter++) {
+        // Live supervision: steering lands BETWEEN steps. A directive posted for this turn
+        // (owner / regulator / bot office) is taken once, recorded in the step ledger with its
+        // attribution, and either halts the turn cleanly or rides into this step as a steering
+        // note in the conversation — the channel the request-ledger continuation already uses.
+        // Steering never overrides Guardian: it can only stop the turn or advise the next step.
+        const steeringDirective = takeSteeringDirective(runId)
+        if (steeringDirective) {
+          recordLedgerSteering(runId, {
+            directiveId: steeringDirective.id,
+            kind: steeringDirective.kind,
+            source: steeringDirective.office ? `${steeringDirective.source}:${steeringDirective.office}` : steeringDirective.source,
+            note: steeringDirective.note,
+            appliedAtStep: iter,
+          })
+          if (steeringDirective.kind === 'halt') {
+            steeredHalt = true
+            break
+          }
+          conversationMessages.push({ role: 'user', content: `[Steering note — ${steeringDirective.source}${steeringDirective.office ? `, ${steeringDirective.office}` : ''}] ${steeringDirective.note ?? ''}` })
+        }
         const isLastIter = iter === MAX_AGENT_ITERATIONS - 1
         emitForge({ type: 'PHASE_CHANGE', phase: 'EXECUTION' })
         emitForge({ type: 'CHECKPOINT', iter, total: MAX_AGENT_ITERATIONS })
@@ -2442,7 +2491,10 @@ function App() {
           } : undefined,
         }
         let pageMark = visibilityMark()
+        let lastLedgerStep: LedgerStep | null = null
+        const primaryStepStartedAt = Date.now()
         let routerResult = await sendViaRouter(routerRequest, currentKey, activeProvider)
+        lastLedgerStep = recordStepResult('primary', primaryStepStartedAt, routerResult)
         // Switching to another app kills the in-flight request on a phone ("Failed to fetch"). That used to end the
         // whole run, losing every step already done. Now the same step is asked again once the owner is back, with
         // every tool result so far kept.
@@ -2457,7 +2509,9 @@ function App() {
           if (!(await waitUntilVisible(controller.signal))) break
           streamBuffer = ''
           pageMark = visibilityMark()
+          const pageRetryStartedAt = Date.now()
           routerResult = await sendViaRouter(routerRequest, currentKey, activeProvider)
+          lastLedgerStep = recordStepResult('retry-page-return', pageRetryStartedAt, routerResult)
           if (routerResult.success) showConnectionNotice('back')
         }
         // The retry above needs the owner to have left the app. A drop while ForgeClaw stayed on screen ended the run at
@@ -2473,7 +2527,9 @@ function App() {
           if (!(await waitMs(ON_SCREEN_RETRY_DELAYS_MS[blip], controller.signal))) break
           streamBuffer = ''
           pageMark = visibilityMark()
+          const blipRetryStartedAt = Date.now()
           routerResult = await sendViaRouter(routerRequest, currentKey, activeProvider)
+          lastLedgerStep = recordStepResult('retry-on-screen', blipRetryStartedAt, routerResult)
           if (routerResult.success) showConnectionNotice('back')
         }
         const latency = Math.round(performance.now() - reqStart)
@@ -2638,6 +2694,16 @@ function App() {
           emitForge({ type: 'THREAD_MERGE', threadId: call.id })
         }
         allToolResults.push(...iterResults)
+        // Live supervision: attach this step's tool outcomes to its ledger step, classified
+        // from the result text (the supervision directive's rule), cross-checked against the
+        // loop's own error verdict so a failure the text rule misses is never recorded clean.
+        if (lastLedgerStep && iterResults.length) {
+          recordLedgerToolOutcomes(runId, lastLedgerStep.index, iterResults.map(r => {
+            const classified = classifyToolOutput(r.output)
+            const outcome: LedgerToolOutcomeClass = classified !== 'success' ? classified : r.isError ? 'failure' : 'success'
+            return { name: r.name, outcome }
+          }))
+        }
 
         // The router deterministically dispatched an explicit image request;
         // render the real workflow result and do not ask the small model to
@@ -2787,9 +2853,19 @@ function App() {
           completionBlocked ? 'Repository evidence required, but no GitHub tool returned successfully.' : ledgerIncomplete ? 'Numbered sections still unavailable; see the report.' : nextAction || undefined,
         ))
       }
+      // Live supervision: close the ledger turn with the outcome the run actually reached —
+      // a steering halt outranks the completion computation, which never saw the directive.
+      finishStepTurn(runId, steeredHalt ? 'steered-halt' : completionPhase === 'BLOCKED' ? 'blocked' : 'completed')
+      ledgerTurnFinished = true
       resolveTask(taskId)
     } catch (err) {
       if (controller.signal.aborted || activeRunRef.current?.id !== runId) return
+      // Live supervision: a run that dies here closes its ledger turn as an error. (The abort
+      // path returned above; the finally closes that one as 'aborted'.)
+      if (ledgerTurnBegan && !ledgerTurnFinished) {
+        finishStepTurn(runId, 'error')
+        ledgerTurnFinished = true
+      }
       const rawMsg = err instanceof Error ? err.message : 'Unknown error'
       // Leaving the app mid-request kills it on a phone. Instead of showing an error, ask again once when the owner is back.
       if (hiddenDuringRunRef.current && !options.autoRetried && isTransientNetworkError(rawMsg)) {
@@ -2842,6 +2918,12 @@ function App() {
         if (activeProvider === 'openrouter') { clearKeyVerified('openrouter'); setOpenrouterApiKeyStatus('invalid') }
       }
     } finally {
+      // Live supervision: a ledger turn still open here was cut off (STOP/abort or an early
+      // return); close it as 'aborted'. Leftover directives for the turn are dropped either
+      // way — directives expire with their turn. (Wildcard directives are consumed on take
+      // and are not this turn's to clear.)
+      if (ledgerTurnBegan && !ledgerTurnFinished) finishStepTurn(runId, 'aborted')
+      if (ledgerTurnBegan) clearSteeringDirectives(runId)
       if (learningRunRef.current === learningId) learningRunRef.current = ''
       // This reply's saved Qwen run is over (answered, failed or stopped). Matched on the reply id and kept OUTSIDE the active-run guard
       // below: STOP nulls activeRunRef before this runs, and a leftover would re-attach to a finished run on the next load. A page that is
