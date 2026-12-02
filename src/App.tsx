@@ -1070,9 +1070,9 @@ function App() {
   const [nexusSendRepo, setNexusSendRepo] = useState<string>(() => safeGetItem('fm_nexus_send_repo') || DEFAULT_NEXUS_SEND_REPO)
   const [corpusSendStatus, setCorpusSendStatus] = useState('')
   const [sendingNexusStore, setSendingNexusStore] = useState(false)
-  const normalizedActiveModel = activeProvider === 'local' ? localModel : isQwenProvider(activeProvider) ? 'qwen3-8b' : activeProvider === 'nexus-intelligence' ? 'nexus-run25' : activeProvider === 'moonshot' ? moonshotModel : activeProvider === 'muse' ? metaModel : activeProvider === 'openrouter' ? openrouterModel.trim() : anthropicModel
+  const normalizedActiveModel = activeProvider === 'local' ? localModel : isQwenProvider(activeProvider) ? 'qwen3-8b' : activeProvider === 'nexus-intelligence' ? 'nexus-run38' : activeProvider === 'moonshot' ? moonshotModel : activeProvider === 'muse' ? metaModel : activeProvider === 'openrouter' ? openrouterModel.trim() : anthropicModel
   const activeModelLabel = activeProvider === 'nexus-intelligence'
-    ? 'Nexus Intelligence · Run 25 checkpoint'
+    ? 'Nexus Intelligence · Run 38 checkpoint'
     : isQwenProvider(activeProvider)
     ? corpusProvider.models[0]?.label ?? 'Qwen/Qwen3-8B · GitHub Actions'
     : activeProvider === 'local'
@@ -1516,11 +1516,11 @@ function App() {
     // Fail closed at the UI boundary too: the Nexus router guard should normally
     // reject research, but no Nexus tool/workflow may be dispatched for it.
     if (activeProvider === 'nexus-intelligence' && !imageUrl && isResearchRequest(promptText)) {
-      const explanation = 'Nexus Intelligence Run 25 is a small tool-call specialist, not a reliable research or web-search model. No research workflow was started and no findings are verified. Switch to Qwen or Kimi in Settings for sourced research.'
+      const explanation = 'Nexus Intelligence Run 38 is a small tool-call specialist, not a reliable research or web-search model. No research workflow was started and no findings are verified. Switch to Qwen or Kimi in Settings for sourced research.'
       const now = Date.now()
       setMessages(prev => [...prev,
         { id: (now - 1).toString(), role: 'user', content: promptText, timestamp: now },
-        { id: now.toString(), role: 'assistant', content: explanation, timestamp: now, provider: 'Nexus Intelligence', model: 'nexus-run25', agentPhase: 'BLOCKED' },
+        { id: now.toString(), role: 'assistant', content: explanation, timestamp: now, provider: 'Nexus Intelligence', model: 'nexus-run38', agentPhase: 'BLOCKED' },
       ])
       setRequestStatus('blocked')
       setLastRequestError(explanation)
@@ -3461,7 +3461,7 @@ function App() {
                 >
                   <option value="moonshot" style={{ background: '#111' }}>Moonshot · Kimi</option>
                   <option value="corpus" style={{ background: '#111' }}>Qwen/Qwen3-8B · GitHub Actions</option>
-                  <option value="nexus-intelligence" style={{ background: '#111' }}>Nexus Intelligence · Run 25 checkpoint (GitHub Actions)</option>
+                  <option value="nexus-intelligence" style={{ background: '#111' }}>Nexus Intelligence · Run 38 checkpoint (GitHub Actions)</option>
                   <option value="anthropic" style={{ background: '#111' }}>Anthropic (Claude)</option>
                   <option value="muse" style={{ background: '#111' }}>Muse · Meta</option>
                   <option value="openrouter" style={{ background: '#111' }}>OpenRouter</option>
@@ -3508,7 +3508,7 @@ function App() {
                 <div style={{ background: '#111', border: '1px solid #333', borderRadius: '4px', padding: '10px 12px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
                   <span style={{ width: '10px', height: '10px', borderRadius: '2px', background: '#f97316', display: 'inline-block' }} />
                   <span style={{ color: '#ccc', fontSize: '12px', fontWeight: 'bold', fontFamily: 'monospace' }}>Nexus Intelligence · GitHub Actions</span>
-                  <span style={{ color: '#555', fontSize: '10px', fontFamily: 'monospace' }}>Your trained Nexus model alone (Run 25 checkpoint, 4.48M params, 640-token window) — no Qwen, no walk. Answers take a few minutes; it is a tool-call specialist, not a general chat model.</span>
+                  <span style={{ color: '#555', fontSize: '10px', fontFamily: 'monospace' }}>Your trained Nexus model alone (Run 38 checkpoint, 4.48M params, 640-token window) — no Qwen, no walk. Answers take a few minutes; it is a tool-call specialist, not a general chat model.</span>
                 </div>
               )}
 

@@ -8,7 +8,7 @@ import { SIMULATION_UNAVAILABLE_NOTICE } from '../simulationRequest'
 import type { AIRequest } from './types'
 
 const TOOLS = [{ name: 'nexus_reason', description: 'reason', parameters: {} }]
-const ask = (content: string): AIRequest => ({ model: 'nexus-run25', systemPrompt: '', messages: [{ role: 'user', content }], tools: TOOLS })
+const ask = (content: string): AIRequest => ({ model: 'nexus-run38', systemPrompt: '', messages: [{ role: 'user', content }], tools: TOOLS })
 
 describe('Nexus router: a simulation request', () => {
   it('is answered with the deterministic notice, no tool call, and no checkpoint dispatch', async () => {
@@ -35,11 +35,11 @@ describe('Nexus router: a simulation request', () => {
 
   it('does not interrupt a turn already in progress: a later segment is still handled by the loop', async () => {
     const request: AIRequest = {
-      model: 'nexus-run25', systemPrompt: '', tools: TOOLS,
+      model: 'nexus-run38', systemPrompt: '', tools: TOOLS,
       messages: [
         { role: 'user', content: 'run a simulation of the card' },
         { role: 'assistant', content: '', tool_calls: [{ id: 'b1', name: 'nexus_reason', input: { task: 'run a simulation of the card' } }] },
-        { role: 'tool', tool_call_id: 'b1', content: '✓ Nexus Intelligence completed as nexus-1 on o/r@main.\nStages: dispatch=accepted; checkpoint=nexus-run25-sha256-c41852fb0ac1.\n\n<|ev:verified|><|answer|>ok<|/answer|><|end|>' },
+        { role: 'tool', tool_call_id: 'b1', content: '✓ Nexus Intelligence completed as nexus-1 on o/r@main.\nStages: dispatch=accepted; checkpoint=nexus-run38-sha256-21d24937f5e8.\n\n<|ev:verified|><|answer|>ok<|/answer|><|end|>' },
       ],
     }
     const result = await sendViaRouter(request, '', 'nexus-intelligence')

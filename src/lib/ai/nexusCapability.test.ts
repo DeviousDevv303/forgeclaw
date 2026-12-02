@@ -15,13 +15,13 @@ const SHELL_OK = ['Shell execution complete.', 'Run #12 (id: 99)', 'Invocation: 
 const SHELL_FAILED = '[TOOL ERROR] Shell execution failed.\nRun #12 (id: 99)\nInvocation: shell-1\nCommand: git status --short\nExit code: 1\nConclusion: failure'
 
 function nexusResult(segment: string, id = 'nexus-1'): string {
-  return `✓ Nexus Intelligence completed as ${id} on DeviousDevv303/forgeclaw@main.\nStages: dispatch=accepted; checkpoint=nexus-run25-sha256-c41852fb0ac1.\nRun: https://github.com/DeviousDevv303/forgeclaw/actions/runs/1\n\n${segment}`
+  return `✓ Nexus Intelligence completed as ${id} on DeviousDevv303/forgeclaw@main.\nStages: dispatch=accepted; checkpoint=nexus-run38-sha256-21d24937f5e8.\nRun: https://github.com/DeviousDevv303/forgeclaw/actions/runs/1\n\n${segment}`
 }
 
 describe('Area 1 — shell commands under Nexus', () => {
   it('turns a Nexus shell_exec segment into a normal app tool call, arguments verbatim', async () => {
     const request: AIRequest = {
-      model: 'nexus-run25', systemPrompt: '', tools: NEXUS_TOOLS,
+      model: 'nexus-run38', systemPrompt: '', tools: NEXUS_TOOLS,
       messages: [
         { role: 'user', content: 'run `git status --short` for me' },
         { role: 'assistant', content: '', tool_calls: [{ id: 'b1', name: 'nexus_reason', input: { task: 'run `git status --short` for me' } }] },
@@ -80,7 +80,7 @@ describe('Area 2 — self-sculpt under Nexus hands off to the Qwen chain', () =>
   const SCULPT_ASK = 'improve src/lib/elapsed.ts so it shows milliseconds under one second'
 
   it('fires the handoff: first step is the Qwen chain reading the file, attributed to Qwen', async () => {
-    const request: AIRequest = { model: 'nexus-run25', systemPrompt: '', tools: SCULPT_TOOLS, messages: [{ role: 'user', content: SCULPT_ASK }] }
+    const request: AIRequest = { model: 'nexus-run38', systemPrompt: '', tools: SCULPT_TOOLS, messages: [{ role: 'user', content: SCULPT_ASK }] }
     const result = await sendViaRouter(request, '', 'nexus-intelligence')
     expect(result).toMatchObject({ success: true, response: { provider: 'qwen', model: 'qwen3-8b', stopReason: 'deterministic-sculpt-read' } })
     if (result.success) {
@@ -91,7 +91,7 @@ describe('Area 2 — self-sculpt under Nexus hands off to the Qwen chain', () =>
 
   it('does not fire on a non-sculpt Nexus request, even with qwen_reason offered', async () => {
     const request: AIRequest = {
-      model: 'nexus-run25', systemPrompt: '',
+      model: 'nexus-run38', systemPrompt: '',
       tools: [...NEXUS_TOOLS, ...SCULPT_TOOLS],
       messages: [{ role: 'user', content: 'what is the package name?' }],
     }
@@ -102,7 +102,7 @@ describe('Area 2 — self-sculpt under Nexus hands off to the Qwen chain', () =>
 
   it('does not fire on sculpt intent with no repository file path', async () => {
     const request: AIRequest = {
-      model: 'nexus-run25', systemPrompt: '',
+      model: 'nexus-run38', systemPrompt: '',
       tools: [...NEXUS_TOOLS, ...SCULPT_TOOLS],
       messages: [{ role: 'user', content: 'improve yourself' }],
     }
@@ -113,7 +113,7 @@ describe('Area 2 — self-sculpt under Nexus hands off to the Qwen chain', () =>
   it('cannot fire when the app did not offer qwen_reason — the handoff is gated on the offering', async () => {
     // App.tsx offers qwen_reason (plus github_read_file/sculpt_self) exactly when it detects the
     // same handoff; this pins the router side of that seam: no offering, no chain, Nexus answers.
-    const request: AIRequest = { model: 'nexus-run25', systemPrompt: '', tools: NEXUS_TOOLS, messages: [{ role: 'user', content: SCULPT_ASK }] }
+    const request: AIRequest = { model: 'nexus-run38', systemPrompt: '', tools: NEXUS_TOOLS, messages: [{ role: 'user', content: SCULPT_ASK }] }
     const result = await sendViaRouter(request, '', 'nexus-intelligence')
     expect(result).toMatchObject({ success: true, response: { provider: 'nexus-intelligence', stopReason: 'deterministic-nexus-reasoning' } })
     if (result.success) expect(result.response.toolCalls?.[0]?.name).toBe('nexus_reason')
@@ -123,7 +123,7 @@ describe('Area 2 — self-sculpt under Nexus hands off to the Qwen chain', () =>
 describe('Area 4 — follow-up context under Nexus', () => {
   it('carries the prior topic and the prior answer into a follow-up dispatch', async () => {
     const request: AIRequest = {
-      model: 'nexus-run25', systemPrompt: '', tools: NEXUS_TOOLS,
+      model: 'nexus-run38', systemPrompt: '', tools: NEXUS_TOOLS,
       messages: [
         { role: 'user', content: "let's talk about UFC — what's the next fight?" },
         { role: 'assistant', content: '', tool_calls: [{ id: 'b1', name: 'nexus_reason', input: { task: "let's talk about UFC — what's the next fight?" } }] },

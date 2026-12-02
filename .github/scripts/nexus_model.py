@@ -1,10 +1,10 @@
-"""Nexus Intelligence (Run 25 checkpoint) as the trader agent's model.
+"""Nexus Intelligence (Run 38 checkpoint) as the trader agent's model.
 
 Owner order (2026-11-10): "Let's wire nexus to trade instead of Qwen then." This module loads
-the Run 25 checkpoint packaged under .github/nexus-runtime/ (base64 parts), verifies its
-sha256 against the hash recorded in run25/verdict.md BEFORE any generation, and serves
+the Run 38 checkpoint packaged under .github/nexus-runtime/ (base64 parts), verifies its
+sha256 against the hash recorded in run38/GRADE-REPORT.md BEFORE any generation, and serves
 constrained-decoding segments through the checkpoint's own graded code path (the same
-frame + ConstrainedDecoder that produced Run 25's frozen predictions and that
+frame + ConstrainedDecoder that produced Run 38's frozen predictions and that
 nexus_intelligence.py uses for the provider seat). A hash mismatch raises: the trader
 never runs on a different model under the Nexus name, and there is no fallback model.
 
@@ -18,8 +18,8 @@ import shutil
 import sys
 import tempfile
 
-EXPECTED_SHA256 = "c41852fb0ac11f47c3ce2fc7715e816e95ec2e844e25881637eabaaac87f69b6"
-MODEL_NAME = "nexus-run25"
+EXPECTED_SHA256 = "21d24937f5e8adc13236f3e863631505f3d9c617dfc781f66bdf673b4696624a"
+MODEL_NAME = "nexus-run38"
 MAX_NEW = 160
 
 GITHUB_DIR = pathlib.Path(__file__).resolve().parents[1]
@@ -31,7 +31,7 @@ class NexusLoadError(Exception):
 
 
 class NexusModel:
-    """The verified Run 25 checkpoint, loaded once and asked one segment at a time."""
+    """The verified Run 38 checkpoint, loaded once and asked one segment at a time."""
 
     def __init__(self, runtime_src=RUNTIME_SRC, work_dir=None):
         runtime_src = pathlib.Path(runtime_src)
