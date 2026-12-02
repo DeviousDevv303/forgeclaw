@@ -2444,17 +2444,20 @@ function App() {
         // Steering never overrides Guardian: it can only stop the turn or advise the next step.
         const steeringDirective = takeSteeringDirective(runId)
         if (steeringDirective) {
+          // The ledger index of the step about to run under this directive (the next
+          // recorded step takes index = steps.length), captured before any retry of
+          // that step. Notes only: a halt runs no step under the directive. If the
+          // ledger turn cannot be read, the field is left out rather than faked —
+          // absence marks the record unindexed; a fabricated 0 would read as a real
+          // post-fix index. Records without this field are pre-fix by construction.
+          const nextLedgerStepIndex = steeringDirective.kind === 'note' ? getStepTurn(runId)?.steps.length : undefined
           recordLedgerSteering(runId, {
             directiveId: steeringDirective.id,
             kind: steeringDirective.kind,
             source: steeringDirective.office ? `${steeringDirective.source}:${steeringDirective.office}` : steeringDirective.source,
             note: steeringDirective.note,
             appliedAtStep: iter,
-            // The ledger index of the step about to run under this directive (the next
-            // recorded step takes index = steps.length), captured before any retry of
-            // that step. Notes only: a halt runs no step under the directive. Records
-            // without this field are pre-fix by construction.
-            ...(steeringDirective.kind === 'note' ? { appliedAtLedgerStep: getStepTurn(runId)?.steps.length ?? 0 } : {}),
+            ...(nextLedgerStepIndex !== undefined ? { appliedAtLedgerStep: nextLedgerStepIndex } : {}),
           })
           if (steeringDirective.kind === 'halt') {
             steeredHalt = true
