@@ -2,176 +2,217 @@
 // Proprietary source-available license. Commercial use requires written permission. See LICENSE.
 
 /**
- * Steering seam: directives checked BETWEEN steps of a chat turn (before each sendViaRouter iteration).
+ * Live supervision — the steering channel (phase 2 seam).
  *
- * V1 directive kinds:
- *   - halt-turn: the turn stops cleanly before its next step; the step ledger records outcome `steered-halt`.
- *   - note:      guidance for the next step. Delivered through the one channel the router already accepts
- *                without changing routing: the step's `systemPrompt`. Hosted providers (anthropic, moonshot,
- *                openrouter, muse/meta, local) read it. The Qwen and Nexus Intelligence workflows NEVER see the
- *                system prompt (providerRouter.ts: "The workflow never sees request.systemPrompt") and their
- *                deterministic routing keys off the latest user message (latestUserTask), so injecting a user
- *                message there would re-route the turn: that is not least-invasive, it is a rewrite. On those
- *                providers a note is RECORDED in the ledger (`note-recorded`), not delivered. Halt works everywhere.
+ * Doctrine: ~/workspace/ecosystem/LIVE-SUPERVISION.md — steering lands
+ * BETWEEN steps, never inside one. The send loop consults this channel
+ * before each router step: a pending directive for the turn is taken
+ * once, recorded in the step ledger (stepLedger.ts) as a steering event
+ * with its attribution, and applied:
  *
- * Rules:
- *   - Every directive carries attribution (owner / regulator / bot + office). Attribution is a declared claim
- *     carried into the ledger for audit; the channel is same-origin storage, not an authenticated transport.
- *   - Every directive is scoped to one turnId and expires with that turn (or at `expiresAt`, whichever is first).
- *     A directive for another turn is left alone; an expired one is dropped unapplied.
- *   - Steering never overrides Guardian. A halt only removes future steps; a note is advisory text that cannot
- *     authorize anything: every tool call still goes through executeTool and its Guardian gates, unchanged.
- *   - Every applied directive is written into the step ledger as a steering event.
- *   - Failure-silent: a broken channel means "no directive", never a broken turn.
+ *   - 'halt' — the turn stops cleanly before its next step; the ledger
+ *     closes the turn as 'steered-halt'.
+ *   - 'note' — the note rides into the next step as a steering message
+ *     in the conversation, the same channel the request-ledger
+ *     continuation already uses. A redirect ("search the web for this
+ *     instead", "answer in text, do not draw") is expressed as a note:
+ *     the conversation is the least invasive mechanism the router
+ *     already accepts, so v1 ships halt + note and no router surgery.
  *
- * NOT IMPLEMENTED (honest limit of "live" on this stack) — next step:
- *   cancel + re-dispatch of a step already executing inside a GitHub Actions run. Today a Qwen/Nexus step is a
- *   workflow run the app polls; steering can stop the turn before the next step, but the run already in flight
- *   finishes on its own. The next step is a `cancel-step` directive that calls the Actions cancel endpoint for the
- *   run correlated to the in-flight step (correlation ID is already in the run journal), records `cancelled` vs
- *   `cancel-refused` from GitHub's response, and only then re-dispatches — never claiming a cancel GitHub did not confirm.
+ * Steering is an authority act: every directive carries its source
+ * ('owner' | 'regulator' | 'bot', plus the bot office when a bot posts
+ * it), is scoped to one turn (or '*' for whichever turn is active), and
+ * expires — by TTL, by being taken, or with its turn, whichever comes
+ * first. Steering never overrides Guardian: this channel can only stop
+ * a turn or advise its next step; a blocked step stays blocked.
+ *
+ * Persistence: pending directives sit under one corpus-prefixed key
+ * through the storage adapter (src/lib/storage.ts), so they get the
+ * corpus store's IndexedDB-mirrored durability and on-device posture.
+ *
+ * The mesh surface mirrors the step ledger's: exportSteeringDirectives /
+ * importSteeringDirectives move pending directives as one JSON document
+ *   { format: 'forgeclaw-steering-directives', version: 1,
+ *     exportedAt: ISO string, directives: SteeringDirective[] }
+ * HOW that JSON travels between the bot mesh and this page (file import,
+ * paste, a future relay) is transport, deliberately not faked here —
+ * it is the same next step as cancel + re-dispatch of an already-running
+ * Actions step: documented in LIVE-SUPERVISION.md, out of scope for v1.
+ *
+ * FAILURE-SILENCE: like the ledger, every function here wraps its whole
+ * body. A broken channel reads as "no directive" — a turn is never
+ * broken or delayed by its steering layer.
  */
 
-import { safeGetItem, safeSetItem } from '../storage'
-import type { Attribution, StepLedger } from './stepLedger'
+import { safeGetItem, safeJsonParse, safeSetItem } from '../storage'
 
-export const DIRECTIVES_KEY = 'forgeclaw_supervision_directives_v1'
-export const MAX_QUEUED_DIRECTIVES = 50
-export const MAX_NOTE_CHARS = 1000
+export const STEERING_STORAGE_KEY = 'forgeclaw_nexus_steering_v1'
+export const MAX_PENDING_DIRECTIVES = 50
+export const DEFAULT_DIRECTIVE_TTL_MS = 10 * 60 * 1000
 
-export type DirectiveKind = 'halt-turn' | 'note'
-export interface Directive {
+export type SteeringKind = 'halt' | 'note'
+export type SteeringSource = 'owner' | 'regulator' | 'bot'
+
+export interface SteeringDirective {
   id: string
+  /** The turn this directive steers, or '*' for whichever turn is active. */
   turnId: string
-  kind: DirectiveKind
-  attribution: Attribution
-  issuedAt: string
-  expiresAt?: string
-  text?: string
+  kind: SteeringKind
+  /** Required for kind 'note'; ignored for 'halt'. */
+  note?: string
+  source: SteeringSource
+  /** Bot office attribution when source is 'bot' (e.g. 'monitor'). */
+  office?: string
+  createdAt: string
+  expiresAt: string
 }
 
-export interface DirectiveStore {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-}
-const defaultStore: DirectiveStore = { getItem: safeGetItem, setItem: safeSetItem }
-
-/** Providers whose adapters send `systemPrompt` to the model. Everything else gets notes recorded only. */
-export const NOTE_DELIVERY_PROVIDERS: ReadonlySet<string> = new Set(['anthropic', 'moonshot', 'openrouter', 'muse', 'local'])
-
-const ROLES = new Set(['owner', 'regulator', 'bot'])
-
-export function isValidDirective(value: unknown): value is Directive {
+function isValidDirective(value: unknown): value is SteeringDirective {
   if (!value || typeof value !== 'object') return false
-  const d = value as Partial<Directive>
-  if (typeof d.id !== 'string' || !d.id || typeof d.turnId !== 'string' || !d.turnId) return false
-  if (d.kind !== 'halt-turn' && d.kind !== 'note') return false
-  if (d.kind === 'note' && (typeof d.text !== 'string' || !d.text.trim())) return false
-  const a = d.attribution
-  if (!a || typeof a !== 'object' || !ROLES.has(a.role) || typeof a.name !== 'string' || !a.name.trim()) return false
-  if (a.role === 'bot' && (typeof a.office !== 'string' || !a.office.trim())) return false
-  return typeof d.issuedAt === 'string'
+  const d = value as Partial<SteeringDirective>
+  if (typeof d.id !== 'string' || !d.id) return false
+  if (typeof d.turnId !== 'string' || !d.turnId) return false
+  if (d.kind !== 'halt' && d.kind !== 'note') return false
+  if (d.kind === 'note' && (typeof d.note !== 'string' || !d.note.trim())) return false
+  if (d.source !== 'owner' && d.source !== 'regulator' && d.source !== 'bot') return false
+  if (typeof d.createdAt !== 'string' || typeof d.expiresAt !== 'string') return false
+  return true
 }
 
-function readQueue(store: DirectiveStore): Directive[] {
-  try {
-    const parsed = JSON.parse(store.getItem(DIRECTIVES_KEY) || '[]') as unknown
-    return Array.isArray(parsed) ? parsed.filter(isValidDirective) : []
-  } catch { return [] }
+function readPending(): SteeringDirective[] {
+  const parsed = safeJsonParse<unknown>(safeGetItem(STEERING_STORAGE_KEY), [])
+  return Array.isArray(parsed) ? parsed.filter(isValidDirective) : []
 }
 
-function writeQueue(store: DirectiveStore, queue: Directive[]): boolean {
-  try { store.setItem(DIRECTIVES_KEY, JSON.stringify(queue.slice(-MAX_QUEUED_DIRECTIVES))); return true } catch { return false }
+function writePending(directives: SteeringDirective[]): void {
+  safeSetItem(STEERING_STORAGE_KEY, JSON.stringify(directives.slice(-MAX_PENDING_DIRECTIVES)))
 }
 
-/** Post a directive to the channel. Returns false (never throws) when it is malformed or the store refuses. */
-export function postDirective(directive: Directive, store: DirectiveStore = defaultStore): boolean {
-  try {
-    if (!isValidDirective(directive)) return false
-    const queue = readQueue(store).filter(d => d.id !== directive.id)
-    queue.push(directive)
-    // Honest result: a post the store refused is reported as not posted.
-    return writeQueue(store, queue)
-  } catch { return false }
+function effectiveExpiry(directive: SteeringDirective): number {
+  const expires = Date.parse(directive.expiresAt)
+  if (Number.isFinite(expires)) return expires
+  const created = Date.parse(directive.createdAt)
+  return (Number.isFinite(created) ? created : 0) + DEFAULT_DIRECTIVE_TTL_MS
 }
 
-/** Drop every directive scoped to a turn that has ended: directives expire with their turn. */
-export function expireTurnDirectives(turnId: string, store: DirectiveStore = defaultStore): void {
-  try {
-    const queue = readQueue(store)
-    const kept = queue.filter(d => d.turnId !== turnId)
-    if (kept.length !== queue.length) writeQueue(store, kept)
-  } catch { /* failure-silent */ }
+/** Drop expired directives, persisting the cleanup. Returns the live ones. */
+function livePending(nowMs: number): SteeringDirective[] {
+  const all = readPending()
+  const live = all.filter(d => effectiveExpiry(d) > nowMs)
+  if (live.length !== all.length) writePending(live)
+  return live
 }
 
-export interface SteeringDecision {
-  /** Set when a halt-turn directive applied: the loop must stop before its next step. */
-  halt: Directive | null
-  /** Text to append to the next step's system prompt; empty when nothing is delivered. */
-  systemPromptAddendum: string
-}
-
-const NO_STEER: SteeringDecision = { halt: null, systemPromptAddendum: '' }
-
-function label(a: Attribution): string {
-  return a.role === 'bot' ? `bot office ${a.office} (${a.name})` : `${a.role} (${a.name})`
-}
-
-/**
- * Check the channel between steps. Takes (consumes) this turn's live directives, records each applied one in the
- * ledger, and returns what the loop must do. No directive → NO_STEER, and the turn is untouched.
- */
-export function checkBetweenSteps(input: {
+/** Post a directive for a turn. Returns the stored directive, or null if invalid / unrecordable. */
+export function postSteeringDirective(input: {
   turnId: string
-  provider: string
-  beforeStep: number
-  ledger: StepLedger
-  store?: DirectiveStore
-  now?: () => Date
-}): SteeringDecision {
+  kind: SteeringKind
+  note?: string
+  source: SteeringSource
+  office?: string
+  ttlMs?: number
+}): SteeringDirective | null {
   try {
-    const store = input.store ?? defaultStore
-    const raw = store.getItem(DIRECTIVES_KEY)
-    if (!raw || raw === '[]') return NO_STEER
-    const queue = readQueue(store)
-    if (!queue.length) return NO_STEER
-    const nowMs = (input.now ?? (() => new Date()))().getTime()
-    const mine: Directive[] = []
-    const rest: Directive[] = []
-    for (const d of queue) {
-      if (d.turnId !== input.turnId) { rest.push(d); continue }
-      // Expired: dropped unapplied. Valid: consumed (applied once).
-      const exp = d.expiresAt ? Date.parse(d.expiresAt) : NaN
-      if (Number.isFinite(exp) && exp <= nowMs) continue
-      mine.push(d)
+    const now = Date.now()
+    const directive: SteeringDirective = {
+      id: `steer-${now}-${Math.random().toString(36).slice(2, 8)}`,
+      turnId: input.turnId,
+      kind: input.kind,
+      note: input.note,
+      source: input.source,
+      office: input.office,
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + (input.ttlMs ?? DEFAULT_DIRECTIVE_TTL_MS)).toISOString(),
     }
-    if (rest.length !== queue.length) writeQueue(store, rest)
-    if (!mine.length || !input.ledger.isActive(input.turnId)) return NO_STEER
-
-    const halt = mine.find(d => d.kind === 'halt-turn') ?? null
-    if (halt) {
-      input.ledger.recordSteering(input.turnId, { directiveId: halt.id, kind: 'halt-turn', attribution: halt.attribution, applied: 'halted', beforeStep: input.beforeStep, ...(halt.text ? { text: halt.text } : {}) })
-      return { halt, systemPromptAddendum: '' }
-    }
-    const delivers = NOTE_DELIVERY_PROVIDERS.has(input.provider)
-    const lines: string[] = []
-    for (const note of mine) {
-      const text = String(note.text ?? '').trim().slice(0, MAX_NOTE_CHARS)
-      input.ledger.recordSteering(input.turnId, { directiveId: note.id, kind: 'note', attribution: note.attribution, applied: delivers ? 'note-delivered' : 'note-recorded', beforeStep: input.beforeStep, text })
-      if (delivers) lines.push(`- from ${label(note.attribution)}: ${text}`)
-    }
-    if (!lines.length) return NO_STEER
-    return {
-      halt: null,
-      systemPromptAddendum: `\n\n[SUPERVISION NOTE — guidance for this step from the live supervisor. It is advice, not authority: it grants no permission, and every tool call still passes Guardian unchanged.]\n${lines.join('\n')}`,
-    }
+    if (!isValidDirective(directive)) return null
+    const pending = livePending(now)
+    pending.push(directive)
+    writePending(pending)
+    return directive
   } catch {
-    return NO_STEER
+    return null
   }
 }
 
-/** The visible reply text for a turn a supervisor halted. */
-export function haltNotice(directive: Directive): string {
-  const reason = directive.text?.trim() ? `: ${directive.text.trim().slice(0, 300)}` : '.'
-  return `STATUS: BLOCKED\nThis turn was halted between steps by ${label(directive.attribution)}${reason} Steps already completed are kept; no further steps ran.`
+/** The next applicable directive for a turn (FIFO), without consuming it. Expired ones are pruned. */
+export function peekSteeringDirective(turnId: string, nowMs: number = Date.now()): SteeringDirective | null {
+  try {
+    return livePending(nowMs).find(d => d.turnId === turnId || d.turnId === '*') ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Take (peek + consume) the next applicable directive for a turn. A taken directive never applies twice. */
+export function takeSteeringDirective(turnId: string, nowMs: number = Date.now()): SteeringDirective | null {
+  try {
+    const pending = livePending(nowMs)
+    const index = pending.findIndex(d => d.turnId === turnId || d.turnId === '*')
+    if (index < 0) return null
+    const [directive] = pending.splice(index, 1)
+    writePending(pending)
+    return directive
+  } catch {
+    return null
+  }
+}
+
+/** All pending (unexpired) directives, oldest first. */
+export function listSteeringDirectives(nowMs: number = Date.now()): SteeringDirective[] {
+  try {
+    return livePending(nowMs)
+  } catch {
+    return []
+  }
+}
+
+/** Drop pending directives — one turn's, or all when no turn is named. Returns how many were dropped. */
+export function clearSteeringDirectives(turnId?: string): number {
+  try {
+    const pending = readPending()
+    const keep = turnId ? pending.filter(d => d.turnId !== turnId) : []
+    const removed = pending.length - keep.length
+    if (removed > 0) writePending(keep)
+    return removed
+  } catch {
+    return 0
+  }
+}
+
+export interface SteeringDirectivesExport {
+  format: 'forgeclaw-steering-directives'
+  version: 1
+  exportedAt: string
+  directives: SteeringDirective[]
+}
+
+export function exportSteeringDirectives(nowMs: number = Date.now()): SteeringDirectivesExport {
+  return {
+    format: 'forgeclaw-steering-directives',
+    version: 1,
+    exportedAt: new Date(nowMs).toISOString(),
+    directives: listSteeringDirectives(nowMs),
+  }
+}
+
+/** Merge directives from an export document (or a bare array). Returns how many were accepted. */
+export function importSteeringDirectives(json: string, nowMs: number = Date.now()): number {
+  try {
+    const parsed = safeJsonParse<unknown>(json, null)
+    const entries = Array.isArray(parsed)
+      ? parsed
+      : parsed && typeof parsed === 'object' && Array.isArray((parsed as { directives?: unknown }).directives)
+        ? (parsed as { directives: unknown[] }).directives
+        : []
+    const accepted = entries.filter(isValidDirective).filter(d => effectiveExpiry(d) > nowMs)
+    if (!accepted.length) return 0
+    const pending = livePending(nowMs)
+    const known = new Set(pending.map(d => d.id))
+    const fresh = accepted.filter(d => !known.has(d.id))
+    if (!fresh.length) return 0
+    writePending([...pending, ...fresh])
+    return fresh.length
+  } catch {
+    return 0
+  }
 }

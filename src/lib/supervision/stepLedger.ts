@@ -2,273 +2,304 @@
 // Proprietary source-available license. Commercial use requires written permission. See LICENSE.
 
 /**
- * Step ledger: the observable record of every chat turn's deterministic steps, for live supervision
- * (observe → judge → steer between steps → record with attribution).
+ * Live supervision — per-turn step ledger (phase 1: observe; phase 2: the
+ * steering events the seam applies are recorded here too).
  *
- * One TurnRecord per send-loop run: provider, model, request intent flags, the ordered router steps
- * (each step's `stopReason`, the tools it called with their outcome classified from the tool text
- * alone, start/end timestamps), every steering event applied to the turn, and the final outcome.
+ * Doctrine: ~/workspace/ecosystem/LIVE-SUPERVISION.md — observe every
+ * provider turn's steps while the turn is in flight, judge against the
+ * owner's rules, steer BETWEEN steps, and record everything, attributable.
+ * This module is the record. The bot mesh reads it through the export
+ * surface below; corrections the skeleton makes live are later drawn from
+ * these entries as training pairs under the standing evidence rules.
  *
- * Persistence sits on the same `./storage` adapter the corpus ledger uses, under its OWN keys (not the
- * corpus prefixes, so a corpus wipe or the corpus IndexedDB mirror never touches it):
- *   - `forgeclaw_supervision_live_v1`   turns still running (small; rewritten on every step so a watcher sees them live)
- *   - `forgeclaw_supervision_turns_v1`  finished turns, newest last, capped at MAX_TURNS and MAX_STORED_CHARS
- *     (oldest pruned first, same self-pruning spirit as the corpus index cap).
+ * Persistence: alongside the corpus store, through the storage adapter
+ * (src/lib/storage.ts). The keys below carry a corpus-style prefix
+ * (`forgeclaw_nexus_steps_v1`), so the adapter mirrors them through
+ * IndexedDB (DB `forgeclaw-corpus-v1`) behind its in-memory cache — the
+ * same durability the corpus gets. A corpus wipe clears this store too;
+ * the ledger is Nexus supervision data and shares the corpus's privacy
+ * posture: on-device only, nothing transmitted anywhere new.
  *
- * FAILURE-SILENT: every public method is wrapped. A storage error, a quota error, a JSON error, or a
- * throwing store can never throw into the send loop and never awaits anything — recording is synchronous
- * and bounded. A failed write is counted in `droppedWrites` and otherwise ignored.
+ * Layout: one index key holding turn ids in chronological order, one
+ * record key per turn. Capped at MAX_STEP_TURNS finished turns; the
+ * oldest finished turns prune themselves on the next begin. A turn still
+ * open is never pruned.
  *
- * Privacy: no prompt text, no reply text, no tool arguments are stored. Each tool keeps only its name,
- * its classified outcome, and the first line of its output (≤160 chars) with credential-shaped strings
- * redacted. The export refuses to build if anything credential-shaped survives (fail-closed, like
- * corpus.buildNexusStoreExport).
+ * FAILURE-SILENCE IS THE CONTRACT: recording can never break, slow, or
+ * alter a turn. Every public function wraps its whole body; on any error
+ * it drops the record and returns null / nothing. The send loop calls
+ * these inline — if this module throws, the module is wrong, full stop.
  *
- * ── Export shape (`forgeclaw-step-ledger` v1; consumed by ecosystem supervision_bot.py) ──
- *   { format: 'forgeclaw-step-ledger', version: 1, exportedAt, origin,
- *     live: TurnRecord[],   finished: TurnRecord[] }
- *   TurnRecord = { turnId, provider, model, intent:{image,research}, startedAt, endedAt?,
- *     outcome?: completed|blocked|error|steered-halt|aborted, steps: StepRecord[], steering: SteeringEvent[], reply? }
- *   StepRecord = { index, stopReason, startedAt, endedAt, durationMs, tools:[{name,outcome:ok|error|blocked,head}] }
- *   SteeringEvent = { at, directiveId, kind: halt-turn|note, attribution:{role,name,office?}, applied, text? }
+ * Export shape (the bot mesh's read surface — keep stable):
+ *   {
+ *     format: 'forgeclaw-step-ledger', version: 1,
+ *     exportedAt: ISO string, turnCount: number,
+ *     turns: StepTurn[]            // chronological, oldest first
+ *   }
+ * A StepTurn carries its provider, the ordered steps (stopReason + tool
+ * names + per-step ISO start/end + durationMs + classified tool
+ * outcomes), any steering events applied to it, and its final outcome.
+ *
+ * NEXT STEP (documented, deliberately not built here): cancel +
+ * re-dispatch of a step already executing inside a GitHub Actions run.
+ * A running Actions step cannot be edited mid-flight; the steering seam
+ * (steering.ts) intervenes between steps only, and this ledger records
+ * what actually happened — it does not pretend a dispatched step was
+ * recalled. When cancel + re-dispatch lands, it records the cancelled
+ * step's outcome here and dispatches a corrected step as a new entry.
  */
 
-import { safeGetItem, safeSetItem } from '../storage'
+import { safeGetItem, safeJsonParse, safeRemoveItem, safeSetItem } from '../storage'
 
-export const LIVE_KEY = 'forgeclaw_supervision_live_v1'
-export const TURNS_KEY = 'forgeclaw_supervision_turns_v1'
-export const MAX_TURNS = 200
-export const MAX_STEPS_PER_TURN = 64
-export const MAX_STEERING_PER_TURN = 32
-export const MAX_STORED_CHARS = 1_500_000
-const HEAD_CHARS = 160
+export const STEP_LEDGER_INDEX_KEY = 'forgeclaw_nexus_steps_v1'
+export const STEP_LEDGER_RECORD_PREFIX = 'forgeclaw_nexus_steps_v1:'
+export const MAX_STEP_TURNS = 200
 
-export type ToolOutcome = 'ok' | 'error' | 'blocked'
-export type TurnOutcome = 'completed' | 'blocked' | 'error' | 'steered-halt' | 'aborted'
-export type AttributionRole = 'owner' | 'regulator' | 'bot'
+export type StepTurnOutcome = 'completed' | 'error' | 'blocked' | 'steered-halt' | 'aborted'
+export type LedgerStepKind = 'primary' | 'retry-page-return' | 'retry-on-screen'
+export type LedgerStepStatus = 'success' | 'error'
+export type LedgerToolOutcomeClass = 'success' | 'failure' | 'blocked'
 
-export interface Attribution { role: AttributionRole; name: string; office?: string }
-export interface StepTool { name: string; outcome: ToolOutcome; head: string }
-export interface StepRecord {
+export interface LedgerToolOutcome {
+  name: string
+  outcome: LedgerToolOutcomeClass
+}
+
+export interface LedgerStep {
   index: number
-  stopReason: string
+  kind: LedgerStepKind
   startedAt: string
   endedAt: string
   durationMs: number
-  tools: StepTool[]
+  status: LedgerStepStatus
+  stopReason?: string
+  provider?: string
+  model?: string
+  /** Tool names the router's response carried, in call order. */
+  toolNames: string[]
+  /** Classified outcomes of the tools this step dispatched, once executed. */
+  tools?: LedgerToolOutcome[]
+  error?: string
 }
-export interface SteeringEvent {
-  at: string
+
+export interface LedgerSteeringEvent {
   directiveId: string
-  kind: 'halt-turn' | 'note'
-  attribution: Attribution
-  /** halted: the turn stopped before this step. note-delivered: rode the next step's system prompt.
-   * note-recorded: the provider's workflow never reads the system prompt, so the note was recorded, not delivered. */
-  applied: 'halted' | 'note-delivered' | 'note-recorded'
-  beforeStep: number
-  text?: string
+  kind: 'halt' | 'note'
+  /** Attribution: 'owner' | 'regulator' | 'bot', with ':<office>' appended for bot offices. */
+  source: string
+  note?: string
+  /** Send-loop iteration at which the directive was applied. */
+  appliedAtStep: number
+  at: string
 }
-export interface TurnRecord {
-  turnId: string
+
+export interface StepTurn {
+  id: string
   provider: string
-  model: string
-  intent: { image: boolean; research: boolean }
+  model?: string
   startedAt: string
   endedAt?: string
-  outcome?: TurnOutcome
-  steps: StepRecord[]
-  steering: SteeringEvent[]
-  /** Shape of what the owner saw, never its text: length, whether a picture rendered, whether it fell back to "(empty response)". */
-  reply?: { chars: number; image: boolean; empty: boolean }
-}
-
-/** The subset of Web Storage the ledger needs; injectable so tests can hand it a throwing store. */
-export interface StepLedgerStore {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-}
-
-const defaultStore: StepLedgerStore = { getItem: safeGetItem, setItem: safeSetItem }
-
-// Same credential family the corpus export refuses (corpus.ts NEXUS_EXPORT_SECRET_PATTERN).
-const SECRET_PATTERN = /(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16})/g
-
-export function redact(text: string): string {
-  return text.replace(SECRET_PATTERN, '[REDACTED]')
-}
-
-/**
- * Classify a tool result from its text alone (the established contract): a `[GUARDIAN ...]` prefix is a
- * Guardian verdict (blocked), a `[TOOL ERROR]` prefix is a failure, anything else ran.
- */
-export function classifyToolText(output: string): ToolOutcome {
-  if (/^\s*\[GUARDIAN/i.test(output)) return 'blocked'
-  if (/^\s*\[TOOL ERROR\]/i.test(output)) return 'error'
-  return 'ok'
-}
-
-export function toolEntry(name: string, output: string): StepTool {
-  const first = (output.split('\n').find(line => line.trim()) ?? '').trim()
-  return { name, outcome: classifyToolText(output), head: redact(first).slice(0, HEAD_CHARS) }
-}
-
-function readJson<T>(store: StepLedgerStore, key: string, fallback: T): T {
-  try {
-    const raw = store.getItem(key)
-    if (!raw) return fallback
-    const parsed = JSON.parse(raw) as unknown
-    return Array.isArray(fallback) && !Array.isArray(parsed) ? fallback : (parsed as T)
-  } catch { return fallback }
-}
-
-export class StepLedger {
-  private readonly store: StepLedgerStore
-  private readonly now: () => Date
-  private readonly live = new Map<string, TurnRecord>()
-  private readonly stepStarts = new Map<string, number>()
-  /** Writes the store refused. Observability only; never surfaced as an error to the turn. */
-  droppedWrites = 0
-
-  constructor(options: { store?: StepLedgerStore; now?: () => Date } = {}) {
-    this.store = options.store ?? defaultStore
-    this.now = options.now ?? (() => new Date())
-  }
-
-  beginTurn(input: { turnId: string; provider: string; model: string; intent?: { image?: boolean; research?: boolean } }): void {
-    try {
-      this.live.set(input.turnId, {
-        turnId: input.turnId,
-        provider: input.provider,
-        model: input.model,
-        intent: { image: Boolean(input.intent?.image), research: Boolean(input.intent?.research) },
-        startedAt: this.now().toISOString(),
-        steps: [],
-        steering: [],
-      })
-      this.persistLive()
-    } catch { this.droppedWrites++ }
-  }
-
-  isActive(turnId: string): boolean {
-    try { return this.live.has(turnId) } catch { return false }
-  }
-
-  /** Mark the moment a router step begins (just before sendViaRouter). */
-  stepStarted(turnId: string): void {
-    try { if (this.live.has(turnId)) this.stepStarts.set(turnId, this.now().getTime()) } catch { /* failure-silent */ }
-  }
-
-  /** Record a completed router step: its stopReason and the tools it ran (outputs classified, never stored whole). */
-  recordStep(turnId: string, step: { stopReason?: string; tools?: Array<{ name: string; output: string }> }): void {
-    try {
-      const turn = this.live.get(turnId)
-      if (!turn || turn.steps.length >= MAX_STEPS_PER_TURN) return
-      const end = this.now().getTime()
-      const start = this.stepStarts.get(turnId) ?? end
-      this.stepStarts.delete(turnId)
-      turn.steps.push({
-        index: turn.steps.length,
-        stopReason: String(step.stopReason || 'model-step').slice(0, 80),
-        startedAt: new Date(start).toISOString(),
-        endedAt: new Date(end).toISOString(),
-        durationMs: Math.max(0, end - start),
-        tools: (step.tools ?? []).slice(0, 32).map(tool => toolEntry(tool.name, String(tool.output ?? ''))),
-      })
-      this.persistLive()
-    } catch { this.droppedWrites++ }
-  }
-
-  recordSteering(turnId: string, event: Omit<SteeringEvent, 'at'>): void {
-    try {
-      const turn = this.live.get(turnId)
-      if (!turn || turn.steering.length >= MAX_STEERING_PER_TURN) return
-      turn.steering.push({ ...event, at: this.now().toISOString(), ...(event.text ? { text: redact(event.text).slice(0, 500) } : {}) })
-      this.persistLive()
-    } catch { this.droppedWrites++ }
-  }
-
-  /** Close the turn. No-op for a turn that never began (or already ended). */
-  endTurn(turnId: string, outcome: TurnOutcome, reply?: TurnRecord['reply']): void {
-    try {
-      const turn = this.live.get(turnId)
-      if (!turn) return
-      this.live.delete(turnId)
-      this.stepStarts.delete(turnId)
-      turn.endedAt = this.now().toISOString()
-      turn.outcome = outcome
-      if (reply) turn.reply = reply
-      this.persistLive()
-      const finished = readJson<TurnRecord[]>(this.store, TURNS_KEY, [])
-      finished.push(turn)
-      this.persistFinished(finished)
-    } catch { this.droppedWrites++ }
-  }
-
-  liveTurns(): TurnRecord[] {
-    try { return [...this.live.values()].map(turn => structuredCloneSafe(turn)) } catch { return [] }
-  }
-
-  finishedTurns(): TurnRecord[] {
-    try { return readJson<TurnRecord[]>(this.store, TURNS_KEY, []) } catch { return [] }
-  }
-
-  private persistLive(): void {
-    try { this.store.setItem(LIVE_KEY, JSON.stringify([...this.live.values()])) } catch { this.droppedWrites++ }
-  }
-
-  /** Capped and self-pruning: oldest finished turns drop first, by count and then by stored size. */
-  private persistFinished(turns: TurnRecord[]): void {
-    let kept = turns.slice(-MAX_TURNS)
-    let json = JSON.stringify(kept)
-    while (json.length > MAX_STORED_CHARS && kept.length > 1) {
-      kept = kept.slice(Math.ceil(kept.length / 10))
-      json = JSON.stringify(kept)
-    }
-    try { this.store.setItem(TURNS_KEY, json) } catch { this.droppedWrites++ }
-  }
-}
-
-function structuredCloneSafe<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T
+  outcome?: StepTurnOutcome
+  steps: LedgerStep[]
+  steering: LedgerSteeringEvent[]
 }
 
 export interface StepLedgerExport {
   format: 'forgeclaw-step-ledger'
   version: 1
   exportedAt: string
-  origin: string
-  live: TurnRecord[]
-  finished: TurnRecord[]
+  turnCount: number
+  turns: StepTurn[]
 }
 
-export type StepLedgerExportResult =
-  | { ok: true; envelope: StepLedgerExport; json: string; turnCount: number }
-  | { ok: false; reason: 'credential' | 'unreadable' }
+/** Turns begun and not yet finished, kept in memory so per-step appends stay cheap. */
+const openTurns = new Map<string, StepTurn>()
+
+function readIndex(): string[] {
+  const parsed = safeJsonParse<unknown>(safeGetItem(STEP_LEDGER_INDEX_KEY), [])
+  return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+}
+
+function writeIndex(ids: string[]): void {
+  safeSetItem(STEP_LEDGER_INDEX_KEY, JSON.stringify(ids))
+}
+
+function loadTurn(id: string): StepTurn | null {
+  const parsed = safeJsonParse<StepTurn | null>(safeGetItem(STEP_LEDGER_RECORD_PREFIX + id), null)
+  return parsed && typeof parsed === 'object' && parsed.id === id && Array.isArray(parsed.steps) ? parsed : null
+}
+
+function saveTurn(turn: StepTurn): void {
+  safeSetItem(STEP_LEDGER_RECORD_PREFIX + turn.id, JSON.stringify(turn))
+}
+
+/** Drop the oldest finished turns until the index fits the cap. Open turns are never pruned. */
+function pruneFinishedTurns(): void {
+  const ids = readIndex()
+  if (ids.length <= MAX_STEP_TURNS) return
+  const keep = [...ids]
+  while (keep.length > MAX_STEP_TURNS) {
+    const victim = keep.find(id => !openTurns.has(id))
+    if (!victim) break
+    safeRemoveItem(STEP_LEDGER_RECORD_PREFIX + victim)
+    keep.splice(keep.indexOf(victim), 1)
+  }
+  if (keep.length !== ids.length) writeIndex(keep)
+}
+
+function writableTurn(turnId: string): StepTurn | null {
+  const open = openTurns.get(turnId)
+  if (open) return open
+  const loaded = loadTurn(turnId)
+  if (!loaded || loaded.outcome) return null
+  openTurns.set(turnId, loaded)
+  return loaded
+}
 
 /**
- * JSON export of the step ledger for the bot mesh (same fail-closed spirit as the corpus export): live turns
- * come from storage, so a second tab or a reload still sees them. Never throws.
+ * Classify a tool result from its text alone (the directive's rule):
+ * a `[GUARDIAN ...]` prefix is a block, a `[TOOL ERROR]` prefix is a
+ * failure, anything else is a success.
  */
-export function buildStepLedgerExport(store: StepLedgerStore = defaultStore, origin = 'forgeclaw', exportedAt: string = new Date().toISOString()): StepLedgerExportResult {
+export function classifyToolOutput(output: string): LedgerToolOutcomeClass {
   try {
-    // Strict reads: an unreadable store must not export as an empty ledger (that would be a silent failure).
-    const strict = (key: string): TurnRecord[] => {
-      const raw = store.getItem(key)
-      if (!raw) return []
-      const parsed = JSON.parse(raw) as unknown
-      if (!Array.isArray(parsed)) throw new Error('step_ledger_corrupt')
-      return parsed as TurnRecord[]
-    }
-    const live = strict(LIVE_KEY)
-    const finished = strict(TURNS_KEY)
-    const envelope: StepLedgerExport = { format: 'forgeclaw-step-ledger', version: 1, exportedAt, origin, live, finished }
-    const json = JSON.stringify(envelope)
-    if (new RegExp(SECRET_PATTERN.source).test(json)) return { ok: false, reason: 'credential' }
-    return { ok: true, envelope, json, turnCount: live.length + finished.length }
+    const head = output.trimStart().slice(0, 64)
+    if (/^\[GUARDIAN/i.test(head)) return 'blocked'
+    if (/^\[TOOL ERROR\]/i.test(head)) return 'failure'
+    return 'success'
   } catch {
-    return { ok: false, reason: 'unreadable' }
+    return 'success'
   }
 }
 
-/** The app's one ledger. Module-level so the send loop, steering, and the export share it. */
-export const stepLedger = new StepLedger()
+/** Open a turn in the ledger. Idempotent for an id that is already open. */
+export function beginStepTurn(input: { id: string; provider: string; model?: string; startedAt?: string }): StepTurn | null {
+  try {
+    if (!input.id) return null
+    const existing = openTurns.get(input.id)
+    if (existing) return existing
+    const turn: StepTurn = {
+      id: input.id,
+      provider: input.provider,
+      model: input.model,
+      startedAt: input.startedAt ?? new Date().toISOString(),
+      steps: [],
+      steering: [],
+    }
+    openTurns.set(turn.id, turn)
+    saveTurn(turn)
+    const ids = readIndex()
+    if (!ids.includes(turn.id)) {
+      ids.push(turn.id)
+      writeIndex(ids)
+    }
+    pruneFinishedTurns()
+    return turn
+  } catch {
+    return null
+  }
+}
+
+/** Append one router step (a single sendViaRouter call) to a turn. Returns the recorded step. */
+export function recordLedgerStep(turnId: string, step: Omit<LedgerStep, 'index'>): LedgerStep | null {
+  try {
+    const turn = writableTurn(turnId)
+    if (!turn) return null
+    const recorded: LedgerStep = { ...step, index: turn.steps.length }
+    turn.steps.push(recorded)
+    saveTurn(turn)
+    return recorded
+  } catch {
+    return null
+  }
+}
+
+/** Attach the classified outcomes of a step's tool executions to that step. */
+export function recordLedgerToolOutcomes(turnId: string, stepIndex: number, tools: LedgerToolOutcome[]): void {
+  try {
+    const turn = writableTurn(turnId)
+    if (!turn) return
+    const step = turn.steps[stepIndex]
+    if (!step) return
+    step.tools = tools
+    saveTurn(turn)
+  } catch {
+    /* failure-silent */
+  }
+}
+
+/** Record a steering directive the seam applied to this turn. */
+export function recordLedgerSteering(turnId: string, event: Omit<LedgerSteeringEvent, 'at'> & { at?: string }): void {
+  try {
+    const turn = writableTurn(turnId)
+    if (!turn) return
+    turn.steering.push({ ...event, at: event.at ?? new Date().toISOString() })
+    saveTurn(turn)
+  } catch {
+    /* failure-silent */
+  }
+}
+
+/** Close a turn with its final outcome. A turn already closed keeps its first outcome. */
+export function finishStepTurn(turnId: string, outcome: StepTurnOutcome): void {
+  try {
+    const turn = openTurns.get(turnId) ?? loadTurn(turnId)
+    if (!turn || turn.outcome) return
+    turn.outcome = outcome
+    turn.endedAt = new Date().toISOString()
+    saveTurn(turn)
+    openTurns.delete(turnId)
+  } catch {
+    /* failure-silent */
+  }
+}
+
+export function getStepTurn(turnId: string): StepTurn | null {
+  try {
+    return openTurns.get(turnId) ?? loadTurn(turnId)
+  } catch {
+    return null
+  }
+}
+
+/** All recorded turns, chronological (oldest first). */
+export function listStepTurns(): StepTurn[] {
+  try {
+    const turns: StepTurn[] = []
+    for (const id of readIndex()) {
+      const turn = openTurns.get(id) ?? loadTurn(id)
+      if (turn) turns.push(turn)
+    }
+    return turns
+  } catch {
+    return []
+  }
+}
+
+/** The bot mesh's read surface: the whole ledger as one JSON document. */
+export function exportStepLedger(): StepLedgerExport {
+  const turns = listStepTurns()
+  return {
+    format: 'forgeclaw-step-ledger',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    turnCount: turns.length,
+    turns,
+  }
+}
+
+/** Remove every recorded turn (a future settings wipe; tests). */
+export function clearStepLedger(): void {
+  try {
+    for (const id of readIndex()) safeRemoveItem(STEP_LEDGER_RECORD_PREFIX + id)
+    safeRemoveItem(STEP_LEDGER_INDEX_KEY)
+    openTurns.clear()
+  } catch {
+    /* failure-silent */
+  }
+}
+
+/** Test-only: drop the in-memory open-turn cache without touching storage. */
+export function resetStepLedgerForTests(): void {
+  openTurns.clear()
+}
