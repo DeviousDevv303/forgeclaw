@@ -186,6 +186,7 @@ import { ledgerContinuationLimit, ledgerContinuationPrompt, owedItems, parseRequ
 import { extractThinking, DEFAULT_GUARDIAN_POSTURE, type GuardianPosture } from './lib/guardianGate'
 import type { ToolCall, ToolResult } from './lib/forgeTools'
 import { takeGeneratedImage } from './lib/imageArtifact'
+import { imageDownloadName } from './lib/imageDownloadName'
 import { runSubAgent, toolsForCapability } from './lib/managedAgent'
 import { isSimulationRequest } from './lib/simulationRequest'
 import { runSimulationRequest } from './lib/simulationRunner'
@@ -4275,6 +4276,9 @@ function App() {
                   const msg = rawMsg.role === 'assistant' ? { ...rawMsg, content: displayContent } : rawMsg
                   const reasoningOpen = openReasoningIds.has(msg.id)
                   const reasoningTrace = buildMessageTrace(msg)
+                  const renderedImage = msg.imageUrl ? (
+                    <img src={msg.imageUrl} alt={msg.imageKind === 'sim-world' ? t('chat.simWorldAlt') : t('chat.uploadedAlt')} style={{ display: 'block', maxWidth: '100%', maxHeight: msg.imageKind === 'sim-world' ? 'none' : '260px', width: msg.imageKind === 'sim-world' ? '100%' : undefined, borderRadius: '6px', marginBottom: displayContent.trim() ? '8px' : 0, objectFit: 'contain' }} />
+                  ) : null
                   return (
                     <div key={msg.id} style={{ display: 'flex', flexDirection: 'column', alignItems: msg.role === 'user' ? 'flex-end' : 'flex-start', gap: '4px' }}>
                       {msg.role === 'assistant' && (
@@ -4289,9 +4293,9 @@ function App() {
                       )}
                       {/* Message bubble — clean response only */}
                       <div data-report-ledger={rawMsg.reportLedger ? JSON.stringify(rawMsg.reportLedger) : undefined} data-agent-phase={rawMsg.role === 'assistant' && !rawMsg.streaming ? rawMsg.agentPhase : undefined} style={{ maxWidth: '90%', padding: '12px 16px', borderRadius: '10px', background: msg.role === 'user' ? 'rgba(249, 115, 22, 0.9)' : 'rgba(18, 18, 18, 0.85)', color: msg.role === 'user' ? '#000' : '#ddd8cc', fontSize: msg.role === 'assistant' ? '15px' : '13px', lineHeight: '1.7', fontFamily: msg.role === 'assistant' ? "'Georgia', 'Times New Roman', serif" : 'inherit', fontStyle: msg.role === 'assistant' ? 'italic' : 'normal', border: msg.role === 'assistant' ? '1px solid rgba(40, 40, 40, 0.6)' : 'none', boxShadow: '0 2px 12px rgba(0,0,0,0.4)', width: msg.role === 'assistant' ? '100%' : undefined, minWidth: 0, boxSizing: 'border-box', overflowWrap: 'anywhere' }}>
-                        {msg.imageUrl && (
-                          <img src={msg.imageUrl} alt={msg.imageKind === 'sim-world' ? t('chat.simWorldAlt') : t('chat.uploadedAlt')} style={{ display: 'block', maxWidth: '100%', maxHeight: msg.imageKind === 'sim-world' ? 'none' : '260px', width: msg.imageKind === 'sim-world' ? '100%' : undefined, borderRadius: '6px', marginBottom: displayContent.trim() ? '8px' : 0, objectFit: 'contain' }} />
-                        )}
+                        {renderedImage && (msg.role === 'assistant' ? (
+                          <a href={msg.imageUrl} download={imageDownloadName(msg.id)} style={{ display: 'block' }}>{renderedImage}</a>
+                        ) : renderedImage)}
                         {msg.streaming ? (
                           <>
                             <span style={{ whiteSpace: 'pre-wrap' }}>{msg.content}<span style={{ animation: 'pulse 1s infinite', opacity: 0.7 }}>▋</span></span>
