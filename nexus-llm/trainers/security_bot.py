@@ -446,8 +446,9 @@ def ground_from_ledger(ledger_path: str | None) -> dict[str, Any]:
         if off == OFFICE["office"]:
             continue  # ground in what OTHER offices already recorded, not this office's own echoes
         text_fields = " ".join(str(r.get(f, "")) for f in ("event", "note", "body", "reason", "summary", "subject")).lower()
-        if "red-team" in off.lower() or "red team" in off.lower() or r.get("role") == "red-team" \
-                or "red-team" in text_fields or "red team" in text_fields:
+        # Detect the red-team office however it is spelled (office/role/text), e.g. office #31 named "red-team".
+        haystack = f"{off.lower()} {str(r.get('role', '')).lower()} {text_fields}"
+        if any(t in haystack for t in ("red-team", "red team", "redteam")):
             g["red_team_office"] = g["red_team_office"] or off or "(unnamed red-team record)"
         if "unrestrict" in text_fields:
             g["unrestriction"].append({"office": off, "event": r.get("event"), "ts": r.get("ts")})
