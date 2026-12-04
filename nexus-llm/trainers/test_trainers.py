@@ -14,8 +14,8 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import office_core as oc  # noqa: E402
 
-OFFICES = ["shell_bot"] + (["coding_bot"] if os.path.exists(os.path.join(os.path.dirname(__file__), "coding_bot.py"))
-                           else [])
+OFFICES = [name for name in ("shell_bot", "coding_bot", "security_bot")
+           if os.path.exists(os.path.join(os.path.dirname(__file__), name + ".py"))]
 
 
 class OfficeChecks(unittest.TestCase):

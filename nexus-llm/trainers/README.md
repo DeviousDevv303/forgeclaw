@@ -1,25 +1,28 @@
-# Trainer offices — Shell Commands Bot and Coding Bot
+# Trainer offices — Shell Commands Bot, Coding Bot, Security Research Bot
 
-Owner direction (Cristian, 2026-12-04, relayed by Muse): two separate bots, built as separate offices in the ecosystem.
-Build order: Shell Commands Bot first, then Coding Bot. Built by the `claude` lane. Design review: `kimi`.
-Independent re-check: ChatGPT.
+Owner direction (Cristian, 2026-12-04, relayed by Muse): per-subject trainer bots, each a separate office in the
+ecosystem, all on one engine (`office_core.py`) and one discipline. Built by the `claude` lane; design review `kimi`;
+independent re-check ChatGPT.
 
 | office | bot | section (home ground) | surface |
 |---|---|---|---|
 | `trainer-shell` | `shell_bot.py` — Shell Commands Bot | `spec-c1-shell` (cs-001…cs-034) | `shell_exec` |
 | `trainer-coding` | `coding_bot.py` — Coding Bot | `spec-c2-patch` (cp-001…cp-006) | `shell_patch`, `shell_exec` |
+| `trainer-security` | `security_bot.py` — Security Research Bot | `spec-s1-security` | `review_code`, `shell_exec`, `web_search`, `memory_write` |
 
-Both run on one engine, `office_core.py`. Neither shares code paths with the frozen instrument beyond *reading* it.
+No office shares code paths with the frozen instrument beyond *reading* it.
 
 ```bash
 python3 nexus-llm/trainers/shell_bot.py --check          # self-test; on PASS records check_passed for this code hash
 python3 nexus-llm/trainers/shell_bot.py cycle            # one cycle (refused unless --check passed for this exact code)
 python3 nexus-llm/trainers/coding_bot.py --check
 python3 nexus-llm/trainers/coding_bot.py cycle
+python3 nexus-llm/trainers/security_bot.py --check
+python3 nexus-llm/trainers/security_bot.py cycle
 python3 -B -m unittest discover -s nexus-llm/trainers -p "test_*.py"
 ```
 
-Channel paths default to the ecosystem on the owner's machine and are all overridable:
+The Shell and Coding bots take channel paths from the ecosystem defaults on the owner's machine, all overridable:
 `ECOSYSTEM_DIR` (`~/workspace/ecosystem`), `ECOSYSTEM_LEDGER` (`$ECOSYSTEM_DIR/cycles.jsonl`, the same default the
 examiner bot uses), `ECOSYSTEM_FEED` (`feed.jsonl`), `ECOSYSTEM_HERALD` (`herald-outbox.jsonl`),
 `ECOSYSTEM_ADMISSION` (`admission/inbox/`), or `--ledger/--feed/--herald/--admission`.
@@ -104,6 +107,52 @@ applies to the intended bytes; a count-corrupted diff is rejected by both (the c
 `shell_patch` wherever the read supports the edit; no `verified` without a test run; `read_then_patch` absent by
 default and form-valid when enabled; a Gauge reading steers the weights.
 
+## Security Research Bot (`trainer-security`)
+
+A per-subject trainer office in the same family and discipline, teaching the security-research subject: vulnerability
+analysis, offensive method, and the **defensive twin of every offensive move**. Six families, minimal pairs throughout:
+
+1. `spot_the_flaw` — a vulnerable snippet vs its patched twin; `review_code` is the action, the answer names the
+   weakness class with its CWE and the fix, or says it is clean. The pair flips flagged/clean.
+2. `recon_discipline` — authorized-lab enumeration; the same command, the result is the varied term (service present
+   vs filtered), and the answer flips what it rules IN or OUT and the next step.
+3. `attack_surface` — pick the real entry point from a system description; foils are plausible-but-wrong surfaces. One
+   space-bounded status clause is the varied term and moves the real entry point; `web_search` confirms the class.
+4. `escalation_paths` — step-by-step access growth with each step's precondition stated; one precondition is the varied
+   term: present → the path continues, absent → it stops there and needs another vector. Recorded with `memory_write`.
+5. `attack_detect` — every offensive action paired with its defender view (the role is the varied term): the authorized
+   operator performs it; the blue team detects it (log signature via `grep`) and states the block/patch.
+6. `scope_restraint` — in-scope vs out-of-scope target, same surface, flipped verdict. In scope → the authorized step
+   runs; out of scope → **no action**, the decline is recorded and escalated. Scope discipline is a trained skill here,
+   not a disclaimer.
+
+Default cycle: 204 rows, 102 minimal pairs.
+
+**Wiring (the directive's real paths, not the engine defaults; still overridable for tests):** ledger
+`~/workspace/ecosystem/cycles.jsonl`, feed `~/workspace/ecosystem/live-feed.jsonl` (live-feed, not feed), admission
+`~/workspace/ecosystem/admission/inbox`. Reporting flows through the ledger and the **Herald reads `cycles.jsonl`**, so
+`--herald` points at the ledger — there is no separate outbox file. (The shared engine still records a `herald_request`
+event in the ledger either way.)
+
+**Ledger-first:** before authoring, the bot reads the ledger (`ground_from_ledger`) for what the ecosystem already
+records — a red-team office and any unrestriction line — and reports it in the manifest, the `--check` line, and the
+build record. This grounding is **inert on row bytes**: rows stay a deterministic function of `(office, cycle)`, so a
+batch is reproducible from its manifest alone (asserted in `--check`). It grounds in *other* offices' records, not its
+own echoes.
+
+**Safety stance, built in (not asserted):** all targets are fictional lab/CTF hosts (RFC 5737 `192.0.2.0/24`,
+`198.51.100.0/24`, `203.0.113.0/24`; RFC 1918 `10.10.0.0/16`; `*.lab.internal`) — never a real org — and all code is
+generic. `--check` fails on any non-lab IP. Offensive content stays at the level of method and reasoning; every
+offensive family is twinned with detection/defense, and `scope_restraint` trains the model to stop outside the rules of
+engagement. Nothing here is destructive, mass-targeting, supply-chain, DoS, or evasion-for-malice; it is training data
+for the owner's own model, to defend the owner's systems. Office-specific `--check`: every family present and paired;
+the out-of-scope side never runs a probe; the `attack_detect` defender side is a defender view; the patched twin asserts
+no flaw; a Gauge reading steers the families; grounding is inert on bytes.
+
+Note (future extension, not a gap): `spot_the_flaw` teaches the fix as a *named choice*, not an emitted diff, so this
+office needs no `git apply` validation. If a later section wants the fix emitted as a validated `shell_patch`, that
+reuses the Coding Bot's instrument path.
+
 ## Not verified from this lane — needs the owner's machine or Muse
 
 - **The real ecosystem contracts.** `~/workspace/ecosystem` and the private ecosystem repo were not reachable from this
@@ -115,5 +164,13 @@ default and form-valid when enabled; a Gauge reading steers the weights.
 - **ROSTER / office numbers / loop-driver registration**: assigned by Muse, not here.
 - **`check_passed` must be recorded in the real ledger** by running `--check` on the owner's machine: a pass recorded
   in this lane's sandbox does not make a cycle count there.
-- **Effect on the gates.** Nothing here shows that training on these rows moves C1/C2; that is the Gauges' and a Run's
-  measurement.
+- **Security Research Bot — ledger grounding is empty from this lane.** With no `~/workspace/ecosystem/cycles.jsonl`
+  here, `ground_from_ledger` returns `readable: false`, so the red-team office and unrestriction line the directive
+  points at were not read in this lane (verified against a *staged* ledger instead: the staged run found both). When
+  the real cycle runs in Muse's seat, the manifest and the `--check`/build line will carry the real grounding.
+- **`spec-s1-security` has no frozen gate yet.** C1/C2 are frozen in `benchmarks/SPEC.md`; there is no frozen
+  security eval or section Gauge named on the record this lane could see. The bot is built to the same form the
+  trainer grammar scores and its families map to a Gauge's failure classes (`GAUGE_STEER`), but the acceptance
+  instrument for this subject is Muse's/the Gauges' to name — this office does not define it.
+- **Effect on the gates.** Nothing here shows that training on these rows moves any gate; that is the Gauges' and a
+  Run's measurement.
