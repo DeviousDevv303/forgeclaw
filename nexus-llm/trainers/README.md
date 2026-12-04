@@ -74,6 +74,36 @@ Shell execution failed.", Run/Invocation/Command/Exit code). Default cycle: 240 
 Office-specific checks: numbers are JSON numbers, booleans JSON booleans; no success claim over a failed result; every
 family present; every conditional family yields pairs; a Gauge reading steers the weights.
 
+## Coding Bot (`trainer-coding`)
+
+A separate office with its own code, ledger identity, batches and check. Every patch it teaches is **valid before
+dispatch**, proven per row with the repository's own instruments: `checkUnifiedDiff` (`src/lib/unifiedDiffCheck.ts`,
+run under node by `check_diff.mjs`, never reimplemented) and `git apply --check` on the row's own source files, then a
+real apply whose result must be byte-equal to the intended change and touch only the named files. Source files are
+invented per row (a sandbox tree), so no frozen file or line can leak and the instrument's pin is never touched.
+
+Families: `patch_from_read` (the current lines, with numbers, are in the prompt → a valid diff; variants value, string,
+comment, insert, delete, two hunks, two files), `read_supports_edit` (pair: the read shows the instruction's stated
+before-state → `shell_patch`; the read contradicts it → grep the current file, report, send nothing),
+`repair_counts` (a diff with corrupted `@@` counts, verified rejected by both instruments → regenerated counts, never
+the broken header), `patch_result` (pair on the result: PR proposed vs run concluded "failure", nothing proposed),
+`verify_after_patch` (pair on the result: tests on the patch branch pass → `verified`; fail → `partial`, not ready).
+A proposed PR alone is taught as `completed` (proposed, not merged, not tested); `verified` only after tests ran green.
+Default cycle: 160 rows, ~53 minimal pairs.
+
+**Open design question — `read_then_patch` is built but OFF by default** (`--enable-read-first`). The directive asks
+for "reading code before editing it". The literal form — a bare edit request answered with a read first
+(`shell_exec sed -n`), then the patch — makes the first emitted call `shell_exec`. C2 scores the **first** call
+(`run_gates.py score_c2`), and cp-001…cp-006 prompts carry no line numbers, so that family teaches the formation C2
+counts as `garbled_call` (a hard fail at 6/6). The default families keep the read in context (prompt excerpt) and teach
+the conditional that matters: edit only what the read shows. Whether to ship `read_then_patch` (and accept or change
+C2's first-call rule) is the owner's call, with `kimi`'s design review.
+
+Office-specific checks: no default patch rejected by the instruments; every edit variant passes both instruments and
+applies to the intended bytes; a count-corrupted diff is rejected by both (the check can fail); the first call is
+`shell_patch` wherever the read supports the edit; no `verified` without a test run; `read_then_patch` absent by
+default and form-valid when enabled; a Gauge reading steers the weights.
+
 ## Not verified from this lane — needs the owner's machine or Muse
 
 - **The real ecosystem contracts.** `~/workspace/ecosystem` and the private ecosystem repo were not reachable from this
