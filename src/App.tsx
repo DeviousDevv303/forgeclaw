@@ -146,6 +146,7 @@ import { resolveMetaModel } from './lib/ai/providers/metaProvider'
 import { fetchOpenRouterModels, isOpenRouterModelId, resolveOpenRouterModel } from './lib/ai/providers/openrouterProvider'
 import { buildNexusStoreExport, corpusRepository } from './lib/corpus'
 import { beginStepTurn, classifyToolOutput, finishStepTurn, getStepTurn, recordLedgerStep, recordLedgerSteering, recordLedgerToolOutcomes, type LedgerStep, type LedgerStepKind, type LedgerToolOutcomeClass } from './lib/supervision/stepLedger'
+import { NEXUS_SEGMENT_RETRY_STOP_REASON } from './lib/ai/nexusIntelligenceContext'
 import { clearSteeringDirectives, takeSteeringDirective } from './lib/supervision/steering'
 import { DEFAULT_NEXUS_SEND_REPO, sendNexusStoreExport } from './lib/nexusStoreSend'
 import { DEFAULT_PIPE_REPO, startSupervisionPipe, type PipeStatus } from './lib/supervision/pipe'
@@ -2517,7 +2518,14 @@ function App() {
         let lastLedgerStep: LedgerStep | null = null
         const primaryStepStartedAt = Date.now()
         let routerResult = await sendViaRouter(routerRequest, currentKey, activeProvider)
-        lastLedgerStep = recordStepResult('primary', primaryStepStartedAt, routerResult)
+        // A Nexus segment re-request (truncated tool call, Pad Crew repair) is recorded
+        // as its own ledger step kind, so the supervision export shows the repair
+        // happening, not just the turn surviving it.
+        lastLedgerStep = recordStepResult(
+          routerResult.success && routerResult.response.stopReason === NEXUS_SEGMENT_RETRY_STOP_REASON ? 'retry-segment' : 'primary',
+          primaryStepStartedAt,
+          routerResult,
+        )
         // Switching to another app kills the in-flight request on a phone ("Failed to fetch"). That used to end the
         // whole run, losing every step already done. Now the same step is asked again once the owner is back, with
         // every tool result so far kept.
