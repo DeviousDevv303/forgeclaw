@@ -10,7 +10,7 @@ import { openrouterProvider } from './providers/openrouterProvider'
 import { localInferenceProvider, DEFAULT_LOCAL_MODEL } from './providers/localInferenceProvider'
 import { corpusProvider } from './providers/corpusProvider'
 import { nexusProvider } from './providers/nexusProvider'
-import { buildNexusPrompt, buildNexusTranscript, parseNexusSegment, NEXUS_IMAGE_GENERATOR_NOTE, NEXUS_MAX_CALLS, NEXUS_MODEL_ID, NEXUS_TEXT_ANSWER_NOTE, NEXUS_TRIM_NOTE } from './nexusIntelligenceContext'
+import { buildNexusPrompt, buildNexusTranscript, parseNexusSegment, NEXUS_IMAGE_GENERATOR_NOTE, NEXUS_MAX_CALLS, NEXUS_MAX_SEGMENT_RETRIES, NEXUS_MODEL_ID, NEXUS_SEGMENT_RETRY_STOP_REASON, NEXUS_TEXT_ANSWER_NOTE, NEXUS_TRIM_NOTE } from './nexusIntelligenceContext'
 import { extractImagePrompt, inferImageStyle, isImageGenerationRequest } from '../imageRequest'
 import { imagePromptFromResearch, imageResearchQuery } from '../imageResearch'
 import { isSimulationRequest, SIMULATION_UNAVAILABLE_NOTICE } from '../simulationRequest'
@@ -115,6 +115,29 @@ export function isNexusIntelligenceProvider(providerId: string): boolean {
   return providerId === 'nexus-intelligence'
 }
 function isSuccessfulNexusToolResult(content: string) { return content.startsWith('✓ Nexus Intelligence completed as ') }
+/** The generation segment inside a nexus_reason tool result (the header line rides above it). */
+function nexusSegmentOf(content: string): string { return content.split('\n\n').slice(1).join('\n\n').trim() }
+/**
+ * How many of this turn's trailing nexus_reason segments were truncated tool calls,
+ * walking back from the latest result and stopping at the first result that is not
+ * one (a completed call's own tool result, a finished segment, the step boundary).
+ * This is the retry budget's memory: the router is stateless between dispatches,
+ * so the count is read off the turn itself. A truncation after other work counts
+ * fresh — it is a new step's segment, not this step's retry chain.
+ */
+function trailingTruncatedNexusSegments(request: AIRequest): number {
+  const turn = currentTurnMessages(request); const names = new Map<string, string>()
+  for (const message of turn) if (message.role === 'assistant') for (const call of message.tool_calls ?? []) names.set(call.id, call.name)
+  let count = 0
+  for (const message of [...turn].reverse()) {
+    if (message.role !== 'tool' || !message.tool_call_id) continue
+    if (names.get(message.tool_call_id) !== 'nexus_reason' || !isSuccessfulNexusToolResult(message.content)) break
+    const parsed = parseNexusSegment(nexusSegmentOf(message.content))
+    if (parsed.kind === 'failed' && parsed.truncatedCall) count++
+    else break
+  }
+  return count
+}
 function failedNexusToolResult(request: AIRequest): { content: string } | undefined {
   const turn = currentTurnMessages(request); const names = new Map<string, string>()
   for (const message of turn) if (message.role === 'assistant') for (const call of message.tool_calls ?? []) names.set(call.id, call.name)
@@ -411,7 +434,21 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
         const imagePrompt = extractImagePrompt(lastUser.content)
         return success({ text: '', provider: selected, model: NEXUS_MODEL_ID, toolCalls: [{ id: `${NEXUS_IMAGE_GUARANTEE_ID}${Date.now()}`, name: 'generate_image', input: { prompt: imagePrompt, style: inferImageStyle(imagePrompt), width: 512, height: 512 } }], stopReason: 'deterministic-nexus-image-generator' })
       }
-      if (parsed.kind === 'failed') return { success: false, error: classifyError(new Error(parsed.message), selected) }
+      if (parsed.kind === 'failed') {
+        // Truncated tool-call segment (Pad Crew repair spec): the partial call is
+        // discarded — a 'failed' parse yields no tool call, so it can never execute —
+        // and the segment is re-requested for the same step, bounded at
+        // NEXUS_MAX_SEGMENT_RETRIES. The re-dispatch rebuilds the same dispatch input
+        // (the transcript holds only completed calls, so nothing about the step
+        // changes), and its stopReason makes the send loop record the step as a
+        // `retry-segment` ledger step. Only exhausted retries close the step as
+        // `error`, with the original message.
+        if (parsed.truncatedCall && request.tools?.some(t => t.name === 'nexus_reason')
+          && trailingTruncatedNexusSegments(request) <= NEXUS_MAX_SEGMENT_RETRIES) {
+          return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `retry-nexus-${Date.now()}`, name: 'nexus_reason', input: buildNexusToolInput(request) }], stopReason: NEXUS_SEGMENT_RETRY_STOP_REASON })
+        }
+        return { success: false, error: classifyError(new Error(parsed.message), selected) }
+      }
       if (parsed.kind === 'call') {
         const { calls } = buildNexusTranscript(currentTurnMessages(request))
         if (calls < NEXUS_MAX_CALLS) {

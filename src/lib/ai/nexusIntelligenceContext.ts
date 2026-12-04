@@ -126,7 +126,20 @@ export function buildNexusTranscript(turn: ReadonlyArray<AIMessage>): { transcri
 export type NexusSegment =
   | { kind: 'call'; name: string; input: Record<string, unknown>; raw: string }
   | { kind: 'answer'; text: string; raw: string }
-  | { kind: 'failed'; message: string; raw: string }
+  | { kind: 'failed'; message: string; raw: string; truncatedCall?: boolean }
+
+/** The truncated-tool-call failure: a segment that ended mid-call. Its message is a
+ * stable contract (the Pad Crew spec pins the original text for the exhausted case). */
+export const NEXUS_TRUNCATED_CALL_MESSAGE = 'Nexus Intelligence produced a tool call that did not finish (its segment ended mid-call), so there is no answer to show.'
+/**
+ * Bounded re-requests of a truncated segment for the same step (Pad Crew repair spec,
+ * pad-repairs/truncated-tool-call-nkqgjswn1ri.md): the partial call is discarded, the
+ * segment is re-requested, and only when these are exhausted does the step close as
+ * `error` with NEXUS_TRUNCATED_CALL_MESSAGE. The router's re-dispatch carries this
+ * stopReason so the send loop records the step as a `retry-segment` ledger step.
+ */
+export const NEXUS_MAX_SEGMENT_RETRIES = 2
+export const NEXUS_SEGMENT_RETRY_STOP_REASON = 'deterministic-nexus-segment-retry'
 
 const SPECIAL_TOKEN_RE = /<\|\/?[a-z_]+(?::[a-z_]+)?\|>/g
 
@@ -165,7 +178,7 @@ export function parseNexusSegment(segment: string): NexusSegment {
   // that raw call JSON as the chat answer is the owner's "gibberish" — fail the segment
   // honestly instead of showing call grammar as prose.
   if (raw.includes('<|call|>')) {
-    return { kind: 'failed', message: 'Nexus Intelligence produced a tool call that did not finish (its segment ended mid-call), so there is no answer to show.', raw }
+    return { kind: 'failed', message: NEXUS_TRUNCATED_CALL_MESSAGE, raw, truncatedCall: true }
   }
   const answer = /<\|answer\|>([\s\S]*?)(?:<\|\/answer\|>|$)/.exec(raw)
   if (answer && answer[1].trim()) return { kind: 'answer', text: answer[1].trim(), raw }

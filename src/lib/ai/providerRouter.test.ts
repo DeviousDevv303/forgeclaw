@@ -222,4 +222,63 @@ describe('provider router', () => {
       expect(taskWith).not.toContain('Steering note')
     })
   })
+
+  describe('Nexus truncated tool-call segment retry (Pad Crew repair)', () => {
+    const task = 'Write a Python script that checks whether a word is a palindrome. Save it as palindrome.py, then run it on these words: racecar, hello, level, nexus. Show me the output for each word.'
+    // The diagnosed live shape: the call segment ends mid-arguments, no <|/call|>.
+    const truncatedSegment = '<|route:tool|><|call|>{"name":"write_file","arguments":{"path":"palindrome.py","content":"def is_palindrome(word):\\n    return word ='
+    const callSegment = '<|route:tool|><|call|>{"name":"write_file","arguments":{"path":"palindrome.py"}}<|/call|>'
+    const segmentResult = (segment: string, run: number) => `✓ Nexus Intelligence completed as run-${run}; checkpoint=nexus-run38\n\n${segment}`
+    const requestWithSegments = (segments: string[]): AIRequest => {
+      const messages: AIRequest['messages'] = [{ role: 'user', content: task }]
+      segments.forEach((segment, i) => {
+        messages.push({ role: 'assistant', content: '', tool_calls: [{ id: `call-${i + 1}`, name: 'nexus_reason', input: { task } }] })
+        messages.push({ role: 'tool', tool_call_id: `call-${i + 1}`, content: segmentResult(segment, i + 1) })
+      })
+      return { model: 'nexus-run38', systemPrompt: '', messages, tools: [{ name: 'nexus_reason', description: 'reason', parameters: {} }] }
+    }
+
+    it('re-requests the segment instead of erroring, and never executes the partial call', async () => {
+      const result = await sendViaRouter(requestWithSegments([truncatedSegment]), '', 'nexus-intelligence')
+      if (!result.success) throw new Error(`expected a segment retry, got error: ${result.error.message}`)
+      expect(result.response.stopReason).toBe('deterministic-nexus-segment-retry')
+      // The only dispatch is the nexus_reason re-request: the partial write_file
+      // call inside the truncated segment is discarded, never handed to the app.
+      expect(result.response.toolCalls).toHaveLength(1)
+      expect(result.response.toolCalls?.[0]?.name).toBe('nexus_reason')
+    })
+
+    it('completes the step when a later segment completes', async () => {
+      const result = await sendViaRouter(requestWithSegments([truncatedSegment, truncatedSegment, callSegment]), '', 'nexus-intelligence')
+      if (!result.success) throw new Error(`expected the step to complete, got error: ${result.error.message}`)
+      expect(result.response.stopReason).toBe('nexus-tool-call')
+      expect(result.response.toolCalls?.[0]?.name).toBe('write_file')
+    })
+
+    it('errors with the original message after exactly the bounded retries', async () => {
+      // Initial segment + 2 re-requests, all truncated: the step closes as error.
+      const result = await sendViaRouter(requestWithSegments([truncatedSegment, truncatedSegment, truncatedSegment]), '', 'nexus-intelligence')
+      expect(result.success).toBe(false)
+      if (!result.success) expect(result.error.message).toBe('Nexus Intelligence produced a tool call that did not finish (its segment ended mid-call), so there is no answer to show.')
+    })
+
+    it('does not retry a non-truncation failure', async () => {
+      const result = await sendViaRouter(requestWithSegments(['[NEXUS RUN FAILED] checkpoint sha256 mismatch']), '', 'nexus-intelligence')
+      expect(result.success).toBe(false)
+      if (!result.success) expect(result.error.message).toContain('checkpoint sha256 mismatch')
+    })
+
+    it('starts a fresh retry budget for a truncation after completed work', async () => {
+      const request = requestWithSegments([callSegment])
+      // The write_file call the first segment produced ran, then the next
+      // segment truncates: a new step's segment, not this step's retry chain.
+      request.messages.push({ role: 'assistant', content: '', tool_calls: [{ id: 'call-write', name: 'write_file', input: { path: 'palindrome.py' } }] })
+      request.messages.push({ role: 'tool', tool_call_id: 'call-write', content: 'Wrote palindrome.py' })
+      request.messages.push({ role: 'assistant', content: '', tool_calls: [{ id: 'call-next', name: 'nexus_reason', input: { task } }] })
+      request.messages.push({ role: 'tool', tool_call_id: 'call-next', content: segmentResult(truncatedSegment, 2) })
+      const result = await sendViaRouter(request, '', 'nexus-intelligence')
+      if (!result.success) throw new Error(`expected a segment retry, got error: ${result.error.message}`)
+      expect(result.response.stopReason).toBe('deterministic-nexus-segment-retry')
+    })
+  })
 })

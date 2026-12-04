@@ -86,6 +86,16 @@ describe('step ledger — record shape', () => {
     expect(stored?.steps[1]).toMatchObject({ kind: 'retry-on-screen', status: 'error', error: 'Failed to fetch' })
   })
 
+  it('records a retry-segment step (the truncated-call repair) in order', () => {
+    beginStepTurn({ id: 'run-retry-segment', provider: 'nexus-intelligence', model: 'nexus-run38' })
+    recordLedgerStep('run-retry-segment', stepInput({ stopReason: 'deterministic-nexus-segment-retry', toolNames: ['nexus_reason'] , kind: 'retry-segment' }))
+    recordLedgerStep('run-retry-segment', stepInput({ stopReason: 'nexus-tool-call', toolNames: ['write_file'] }))
+    finishStepTurn('run-retry-segment', 'completed')
+    const stored = getStepTurn('run-retry-segment')
+    expect(stored?.steps.map(s => s.kind)).toEqual(['retry-segment', 'primary'])
+    expect(stored?.steps[0]).toMatchObject({ stopReason: 'deterministic-nexus-segment-retry', toolNames: ['nexus_reason'] })
+  })
+
   it('persists across the in-memory cache: a fresh read comes from storage', () => {
     beginStepTurn({ id: 'run-persist', provider: 'qwen' })
     recordLedgerStep('run-persist', stepInput())

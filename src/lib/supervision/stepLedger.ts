@@ -56,7 +56,7 @@ export const STEP_LEDGER_RECORD_PREFIX = 'forgeclaw_nexus_steps_v1:'
 export const MAX_STEP_TURNS = 200
 
 export type StepTurnOutcome = 'completed' | 'error' | 'blocked' | 'steered-halt' | 'aborted'
-export type LedgerStepKind = 'primary' | 'retry-page-return' | 'retry-on-screen'
+export type LedgerStepKind = 'primary' | 'retry-page-return' | 'retry-on-screen' | 'retry-segment'
 export type LedgerStepStatus = 'success' | 'error'
 export type LedgerToolOutcomeClass = 'success' | 'failure' | 'blocked'
 

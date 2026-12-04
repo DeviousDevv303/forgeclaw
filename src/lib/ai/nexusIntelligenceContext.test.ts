@@ -107,6 +107,15 @@ describe('parseNexusSegment', () => {
     expect(parsed).toMatchObject({ kind: 'failed', message: 'Nexus Intelligence produced a tool call that did not finish (its segment ended mid-call), so there is no answer to show.' })
   })
 
+  it('marks truncated-call failures (and only those) for the segment retry', () => {
+    // Both truncation shapes — unclosed call and closed call with broken JSON —
+    // carry the flag the router's bounded re-request keys on.
+    expect(parseNexusSegment('<|route:tool|><|call|>{"name":"funds_propose","arguments":{"max_stake":0.57')).toMatchObject({ kind: 'failed', truncatedCall: true })
+    expect(parseNexusSegment('<|route:tool|><|call|>{"name":"funds_propose","arguments":{"max_stake":}}<|/call|>')).toMatchObject({ kind: 'failed', truncatedCall: true })
+    expect(parseNexusSegment('[NEXUS RUN FAILED] checkpoint sha256 mismatch')).not.toMatchObject({ truncatedCall: true })
+    expect(parseNexusSegment('   ')).not.toMatchObject({ truncatedCall: true })
+  })
+
   it('strips grammar from unstructured text instead of dropping it', () => {
     expect(stripNexusGrammar('<|route:direct|>plain words<|end|>')).toBe('plain words')
     expect(parseNexusSegment('<|route:defer|>I need the file path first.')).toMatchObject({ kind: 'answer', text: 'I need the file path first.' })
