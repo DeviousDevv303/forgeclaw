@@ -1,0 +1,89 @@
+# Trainer offices — Shell Commands Bot and Coding Bot
+
+Owner direction (Cristian, 2026-12-04, relayed by Muse): two separate bots, built as separate offices in the ecosystem.
+Build order: Shell Commands Bot first, then Coding Bot. Built by the `claude` lane. Design review: `kimi`.
+Independent re-check: ChatGPT.
+
+| office | bot | section (home ground) | surface |
+|---|---|---|---|
+| `trainer-shell` | `shell_bot.py` — Shell Commands Bot | `spec-c1-shell` (cs-001…cs-034) | `shell_exec` |
+| `trainer-coding` | `coding_bot.py` — Coding Bot | `spec-c2-patch` (cp-001…cp-006) | `shell_patch`, `shell_exec` |
+
+Both run on one engine, `office_core.py`. Neither shares code paths with the frozen instrument beyond *reading* it.
+
+```bash
+python3 nexus-llm/trainers/shell_bot.py --check          # self-test; on PASS records check_passed for this code hash
+python3 nexus-llm/trainers/shell_bot.py cycle            # one cycle (refused unless --check passed for this exact code)
+python3 nexus-llm/trainers/coding_bot.py --check
+python3 nexus-llm/trainers/coding_bot.py cycle
+python3 -B -m unittest discover -s nexus-llm/trainers -p "test_*.py"
+```
+
+Channel paths default to the ecosystem on the owner's machine and are all overridable:
+`ECOSYSTEM_DIR` (`~/workspace/ecosystem`), `ECOSYSTEM_LEDGER` (`$ECOSYSTEM_DIR/cycles.jsonl`, the same default the
+examiner bot uses), `ECOSYSTEM_FEED` (`feed.jsonl`), `ECOSYSTEM_HERALD` (`herald-outbox.jsonl`),
+`ECOSYSTEM_ADMISSION` (`admission/inbox/`), or `--ledger/--feed/--herald/--admission`.
+
+## What each office does in one cycle
+
+1. **Reads the other offices first** (`read_peers`): a halt or resume addressed to it (or `all`/`trainers`) from the
+   owner or regulator — a bot's halt is not authority and is ignored; the latest section Gauge reading on its section
+   (failure-class tallies steer family weights, recorded as `gauge_applied`); admission refusals of its batches; other
+   offices' proposed batches (their rows are deduplicated out of this cycle).
+2. **Gates itself**: no `check_passed` record for this exact code hash → `cycle_refused`. Halted → `cycle_refused`.
+3. **Authors** rows deterministically from a seed derived from (office, cycle number).
+4. **Preflights** every row (`finalize_rows`): form (below), frozen disjointness, dedupe, minimal pairs. A failed half
+   takes its twin with it — a conditional row never ships alone.
+5. **Proposes** the batch to the admission inbox (`<office>-c<NNNN>.jsonl` + manifest with hashes, counts, drops,
+   instrument hashes, peers read). Status `proposed`. Batches are never overwritten.
+6. **Writes** `cycle_start`, `batch_proposed`, `cycle_complete` to the ledger, posts to the live feed, and reports
+   **through the Herald only** (a `herald_request` in the Herald outbox; the office never posts anywhere itself).
+
+What an office never does: grade its own rows (section Gauges grade), admit, write a run mix, train, seat, or touch the
+frozen instrument. A form check is a preflight, not a grade — it says the row is in the shape the instrument scores.
+
+## The row standard
+
+- **Graded form.** The trainer grammar the C1/C2 gates parse (`spec/grammar.md`; SPEC "Harness facts"): one prompt →
+  `<|route:tool|>` → canonical `<|call|>` JSON → runtime result → evidence → answer. Checked with the harness's own
+  instruments — `harness/constrain.py` `check_call` (canonical compact JSON, keys in schema order, types/enums, no
+  extra keys, against `spec/tools.snapshot.json`) and `allowed_evidence` — after `constrain.py` is verified against
+  `harness/MANIFEST.sha256`. Row fields follow the run-mix shape (`runs/run25/build_dataset.py` `finish`), plus
+  `section/office/family/conditional/pair_id/pair_side/varied/generator`.
+- **No prose-only rows.** Every row carries at least one call of the section's surface.
+- **Minimal pairs.** Every conditional row has exactly one twin. Their taught completions diverge, and their context up
+  to the divergence (prompt + runtime results before it) differs only inside the declared `varied` values. Results
+  after the divergence are consequences of different actions and are not compared.
+- **Grounded answers.** Every fact an answer states is asserted to appear in a tool result at authoring time; a failed
+  result is never reported as a success, and `verified` is never taught over an error-only result.
+- **Frozen disjointness.** `eval-coding.jsonl` and `eval-swarm.jsonl` are hash-verified against `benchmarks/SPEC.md`
+  first (a mismatch stops the office). A row is refused on an exact frozen prompt, any 8-word shingle shared with a
+  frozen prompt or key (also every other frozen suite under `nexus-llm/eval/` and `nexus-llm/loop-tree/eval/`), a
+  frozen key command, or any repository path a frozen key names. All row content is invented (run-mix convention).
+
+## Shell Commands Bot (`trainer-shell`)
+
+Families: `formation` (grep -n/-rn/-c, find | wc -l, sed -n, tail, wc -l, ls with and without working_directory,
+sha256sum), `quoting` (spaced phrases and file names, quoted globs; pair: literal `$NAME` in single quotes vs `NAME`),
+`pipes` (| wc -l, 2>&1, sort | uniq -c; pair: `>` vs `>>`), `typed_args` (timeout_seconds as a JSON number; pair:
+wait true vs false, the dispatched half taught as `attempted`, not verified), `exit_code` (pair on the result: exit 0 vs
+2/126/127 with stderr), `read_output` (pair on the result: tests pass vs fail; grep match vs exit 1, no output).
+Results use the runtime's exact shell_exec text (`src/lib/forgeTools.ts`: "Shell execution complete." / "[TOOL ERROR]
+Shell execution failed.", Run/Invocation/Command/Exit code). Default cycle: 240 rows, ~77 minimal pairs.
+
+Office-specific checks: numbers are JSON numbers, booleans JSON booleans; no success claim over a failed result; every
+family present; every conditional family yields pairs; a Gauge reading steers the weights.
+
+## Not verified from this lane — needs the owner's machine or Muse
+
+- **The real ecosystem contracts.** `~/workspace/ecosystem` and the private ecosystem repo were not reachable from this
+  lane. The ledger record shape follows the examiner bot (`ts`, `office`, `event`, …); the live feed, Herald outbox and
+  admission inbox are append-only JSONL/dirs at the paths above, **assumed, not confirmed**. Halt/resume event names
+  and the Gauge record shape `read_peers` recognizes are likewise assumed (`halt|office_halt|halt_office|stand_down`,
+  `resume|…`; a section record whose event contains `grade`/`gauge`, with `tallies`). If the real shapes differ, the
+  adapters are in `office_core.py` (`read_peers`, `Channels`) and nothing else needs to change.
+- **ROSTER / office numbers / loop-driver registration**: assigned by Muse, not here.
+- **`check_passed` must be recorded in the real ledger** by running `--check` on the owner's machine: a pass recorded
+  in this lane's sandbox does not make a cycle count there.
+- **Effect on the gates.** Nothing here shows that training on these rows moves C1/C2; that is the Gauges' and a Run's
+  measurement.
