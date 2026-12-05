@@ -82,8 +82,9 @@ jobs:
             ~/.cache/huggingface/hub/models--runwayml--stable-diffusion-v1-5
             ~/.cache/huggingface/hub/models--stabilityai--sd-turbo
             ~/.cache/huggingface/hub/models--stabilityai--sdxl-turbo
-          key: image-models-v2-${{ hashFiles('.github/scripts/generate_image.py', '.github/requirements-image.txt') }}
+          key: image-models-v2-${{ runner.os }}-${{ inputs.model || 'auto' }}-${{ hashFiles('.github/scripts/generate_image.py', '.github/requirements-image.txt') }}
           restore-keys: |
+            image-models-v2-${{ runner.os }}-${{ inputs.model || 'auto' }}-
             image-models-v2-
       - name: Install CPU dependencies
         run: |
