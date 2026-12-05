@@ -68,11 +68,23 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: .github/requirements-image.txt
+      # Cache only the models that read the shared HF cache. flux2-klein-4b is
+      # excluded on purpose: its staged loader gives each phase a temp HF_HOME
+      # and downloads fresh (see generate_image_py), so restoring the shared
+      # cache on klein runs was pure cost — 2m 6s of run #120's 5m 14s.
       - name: Cache model files
+        if: inputs.model != 'flux2-klein-4b'
         uses: actions/cache@v4
         with:
-          path: ~/.cache/huggingface
-          key: image-models-${{ runner.os }}-${{ inputs.model || 'auto' }}-${{ hashFiles('.github/workflows/generate-image.yml', '.github/scripts/generate_image.py', '.github/requirements-image.txt') }}
+        path: |
+          ~/.cache/huggingface/hub/models--runwayml--stable-diffusion-v1-5
+          ~/.cache/huggingface/hub/models--stabilityai--sd-turbo
+          ~/.cache/huggingface/hub/models--stabilityai--sdxl-turbo
+        key: image-models-v2-${{ runner.os }}-${{ inputs.model || 'auto' }}-${{ hashFiles('.github/scripts/generate_image_py', '.github/requirements-image.txt') }}
+        restore-keys: |
+          image-models-v2-${{ runner.os }}-${{ inputs.model || 'auto' }}-
       - name: Install CPU dependencies
         run: |
           python -m pip install --upgrade pip
