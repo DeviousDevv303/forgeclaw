@@ -1,4 +1,5 @@
-"""Mix planner: the feedback step. Reads the last run's per-lane scores (grade.lane), turns each lane's error into a
+"""Mix planner: the feedback step. Under the rotation schedule it also picks whose turn the next run is: the
+worst-graded bot that has not had its turn this rotation. Reads the last run's per-lane scores (grade.lane), turns each lane's error into a
 per-bot error through lane_owners / suite_owners in ecosystem.json, and plans the next mix with plan_mix(errors=...):
 a bot whose lanes failed more gets proportionally more of the next mix. Publishes mix.plan."""
 import os
@@ -31,11 +32,17 @@ def latest_scores(messages):
     return run, scores
 
 
+def turn_history(bus):
+    """(rotation, turn) of every earlier plan on the bus, oldest first (rotation schedule)."""
+    plans, _ = bus.read('mix_planner', topics=['mix.plan'])
+    return [(m['body']['rotation'], m['body']['turn']) for m in plans if m['body'].get('turn')]
+
+
 def plan(bus, cfg, graph, since=0):
     msgs, cursor = bus.read('mix_planner', since=since, topics=['grade.lane'])
     run, scores = latest_scores(msgs)
     errors = bot_errors(scores, graph)
-    p = check_bots.plan_mix(cfg, errors=errors)
+    p = check_bots.plan_mix(cfg, errors=errors, history=turn_history(bus))
     p['from_run'] = run
     p['bot_errors'] = errors
     bus.publish('mix_planner', 'mix.plan', p, run_id=run)

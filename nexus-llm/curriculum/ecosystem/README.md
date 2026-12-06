@@ -25,7 +25,7 @@ bus they talk through.
 | `format_doctor` | checks every row as the trainer reads it; repairs call-JSON formatting; sends anything else back to its author (`rows.repair`) |
 | `coverage_scout` | counts calls per tool across all pools; tells the owning bot when a tool is under-taught (`coverage.gap`) |
 | `error_miner` | reads graded predictions; turns misses into patterns (expected vs chosen tool or route), sent to the bots that can fix them (`grade.failure`). Sends patterns, never exam prompts |
-| `mix_planner` | turns each lane's error into a per-bot error and plans the next mix with it (`mix.plan`): weight × (1 + error_gain × error) |
+| `mix_planner` | turns each lane's error into a per-bot error and plans the next run with it (`mix.plan`). Under **mix** (default: every bot in every run): weight × (1 + error_gain × error) for every bot. Under the optional **rotation** schedule it picks whose turn the run is: the worst-graded bot that has not had its turn this rotation gets 70% of the bot rows, the rest rehearse |
 
 **Trainer fleet (VM, Muse's lane):** orchestrator, curator, strategist, mutator (the only one that changes weights),
 eval_gate, safety_gate. Declared in the wiring so their messages are part of the same system.

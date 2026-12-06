@@ -118,6 +118,7 @@ class CheckBotsTest(unittest.TestCase):
 
     def test_cap_holds_under_boost(self):
         cfg = copy.deepcopy(self.cfg)
+        cfg['trainer']['schedule'] = 'mix'   # the cap shapes the combined mix; a rotation turn takes turn_share by design
         cfg['steering']['max_bot_weight'] = 0.35
         cfg['steering']['failed_lane_boost'] = 3
         plan = cb.plan_mix(cfg, ['shell'])
