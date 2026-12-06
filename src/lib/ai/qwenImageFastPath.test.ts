@@ -24,6 +24,19 @@ describe('Qwen path: image requests skip the Qwen run', () => {
     })
   }
 
+  it('passes explicit wide and tall aspect ratios through to the image renderer', async () => {
+    for (const [prompt, dimensions] of [
+      ['generate a cinematic 16:9 image of a mountain', { width: 512, height: 288 }],
+      ['make a 9:16 story image of a lighthouse', { width: 288, height: 512 }],
+    ] as const) {
+      vi.stubGlobal('fetch', vi.fn())
+      const result = await sendViaRouter(ask(prompt), '', 'qwen')
+      expect(result.success).toBe(true)
+      if (result.success) expect(result.response.toolCalls?.[0].input).toMatchObject(dimensions)
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('an ordinary question still goes to Qwen', async () => {
     vi.stubGlobal('fetch', vi.fn())
     const result = await sendViaRouter(ask('draw conclusions from the last build log'), '', 'qwen')

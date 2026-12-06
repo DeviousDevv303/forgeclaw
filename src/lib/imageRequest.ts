@@ -39,3 +39,40 @@ export function inferImageStyle(text: string): string {
   const match = styles.find(style => new RegExp(`\\b${style.replace(' ', '\\s+')}\\b`, 'i').test(text))
   return match ?? 'realistic'
 }
+
+export interface ImageDimensions {
+  width: number
+  height: number
+}
+
+/**
+ * Infer a composition ratio from an explicit ratio or common framing language.
+ * Keep the longest side at 512px so the default FLUX.2 klein path stays within
+ * its runner-verified budget; dimensions are rounded to the model's multiple of 8.
+ */
+export function inferImageDimensions(text: string): ImageDimensions {
+  const explicitRatio = /(?:aspect\s*(?:ratio)?\s*)?(\d{1,2})\s*:\s*(\d{1,2})/i.exec(text)
+  if (explicitRatio) {
+    const first = Number(explicitRatio[1])
+    const second = Number(explicitRatio[2])
+    if (first > 0 && second > 0 && first / second >= 0.5 && first / second <= 2) {
+      return dimensionsForRatio(first, second)
+    }
+  }
+
+  if (/\b(?:square|1\s*:\s*1|avatar|profile\s+picture)\b/i.test(text)) return { width: 512, height: 512 }
+  if (/\b(?:story|reel|tiktok|9\s*:\s*16)\b/i.test(text)) return dimensionsForRatio(9, 16)
+  if (/\b(?:widescreen|cinematic\s+frame|16\s*:\s*9)\b/i.test(text)) return dimensionsForRatio(16, 9)
+  if (/\b(?:banner|wide\s+banner|2\s*:\s*1)\b/i.test(text)) return dimensionsForRatio(2, 1)
+  if (/\b(?:portrait|vertical|book\s+cover|full[- ]body)\b/i.test(text)) return dimensionsForRatio(2, 3)
+  if (/\b(?:landscape|horizontal|wide\s+shot|3\s*:\s*2)\b/i.test(text)) return dimensionsForRatio(3, 2)
+  return { width: 512, height: 512 }
+}
+
+function dimensionsForRatio(widthRatio: number, heightRatio: number): ImageDimensions {
+  const longest = Math.max(widthRatio, heightRatio)
+  const shortSide = Math.max(256, Math.round((512 * Math.min(widthRatio, heightRatio) / longest) / 8) * 8)
+  return widthRatio >= heightRatio
+    ? { width: 512, height: shortSide }
+    : { width: shortSide, height: 512 }
+}
