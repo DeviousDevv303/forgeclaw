@@ -23,6 +23,13 @@ describe('user-facing chat response boundary', () => {
     expect(output).not.toContain('30000ms')
   })
 
+  it('never reports a loop block as an approval wait', () => {
+    const output = formatUserFacingError('[GUARDIAN BLOCKED] Detected repeated tool call loop. Task paused to prevent infinite loop.')
+
+    expect(output).toMatch(/infinite loop/)
+    expect(output).not.toMatch(/Guardian Gate|required approval/)
+  })
+
   it('keeps auth guidance concise and avoids duplicating raw provider errors', () => {
     const output = formatUserFacingError('GitHub workflow dispatch failed: 401 Unauthorized')
 
