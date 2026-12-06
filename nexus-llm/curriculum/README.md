@@ -144,6 +144,31 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
   (`base.within_estimate`, `grammar.estimate_len`); rows come out the same with or without sentencepiece. Each cycle
   reports `diversity` per bot (distinct prompts, distinct rows, rows new to the pool) in its summary and on the bus. It is
   a report: it filters nothing.
+- **Every bot, second pass ("make all agents as efficient as possible", 2026-12-06).** Measured as new distinct prompts
+  over ten cycles of 100 rows (what the chain actually receives), main after #515 → now:
+
+  | bot | before | now | what changed |
+  |---|---|---|---|
+  | shell_drills | 171 | 995 | rebuilt on banks: 15 families, real shell_exec text, a no-match grep is exit 1 |
+  | confusion_pairs | 192 | 992 | banks and the app's result text for every pair |
+  | browser | 291 | 978 | banks; a recovery is one failed round, then the next turn keeps the session id |
+  | verify_drills | 556 | 936 | the owner's voice on every one-line ask (`base.voiced`) |
+  | followup_drills | 555 | 990 | 40 subjects, more changes and frames, a voiced follow-up line, new `stack_changes` |
+  | kali / trading / automation | 761 / 548 / 548 | 991 / 983 / 987 | the owner's voice on every one-line ask |
+  | command_surface | 767 | 942 | /swarm, /intuition and /qwen from source; more gap commands; voiced shell asks |
+  | affect_drills | 589 | 804 | wider banks and pasted errors; emotional prompts are still never voiced |
+  | search / memory / patch / spawn | 998 / 961 / 983 / 965 | 997 / 960 / 974 / 970 | kept |
+
+  Two defects fixed on the way. command_surface told the model the typed commands were /funds, /sculpt, /patch and
+  /shell; the app also parses /swarm, /intuition and /qwen, and the list is now read from source (`TYPED`). And
+  `phrasing.voice()` knew a question only by a final "?", so 277 of 14,000 prompts read "can you how do I ...", "pls is
+  97 prime", "I need you to commit 5c60aa6 was supposed to ...": `phrasing.asking_leads()` now reads the first words, and
+  a fleet test keeps it at zero. `DiversityTest` holds a floor for all fourteen repo bots and a next-seed overlap under 20%.
+- **Cheaper bookkeeping.** `diversity()` re-parsed the whole pool every cycle to count rows new to it (0.61 s per bot at
+  100k rows, growing each cycle). The pool now has a keys sidecar (`pools/.<bot>.keys`, about 40 bytes a row, plus a
+  `.keys.meta` holding both sizes): 0.026 s at 100k rows, the same counts. A pool written by anything else (a VM sync)
+  changes its size, so the sidecar is rebuilt once from the pool. The sidecars are dotfiles that do not end in `.jsonl`, so
+  no `*` or `*.jsonl` glob of the pools directory reads them as rows.
 - **30M-2k probe: approved as a side run** ("Yes, side run"). It runs on the VM in Muse's lane, beside the chain, never as
   a second trainer on the chain's turn, and the seat is untouched unless it wins under the seat rule like any other run.
 

@@ -13,6 +13,7 @@ formatFileRead (`File: <path> (<bytes> bytes)`). Edits are composed from banks o
 typos, so the bot writes thousands of distinct, applicable diffs. Protected paths come from .github/protected-paths.txt and
 only ever appear as refusals.
 """
+import re
 import difflib
 
 from .base import Family, pick, within_estimate
@@ -126,7 +127,7 @@ def generated_edit(rng, context=2):
         name = pick(rng, FLAGS)
         a = rng.random() < 0.5
         line_a, line_b = f'export const {name} = {str(a).lower()};', f'export const {name} = {str(not a).lower()};'
-        what = name.lower().replace('_', ' ')
+        what = re.sub(r'^(enable|show) ', '', name.lower().replace('_', ' '))  # "enable sound", never "enable enable sound"
         req = pick(rng, (f'turn {"off" if a else "on"} {name} in {path}', f'{"disable" if a else "enable"} {what} ({name} in {path})',
                          f'set {name} to {str(not a).lower()} in {path}'))
         reason = f'{name} {str(a).lower()} -> {str(not a).lower()}'

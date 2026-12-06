@@ -2,7 +2,7 @@
 claim with a tool before repeating it: did the push land (github_verify_commit), is the PR merged (github_pr_info), is the
 file really changed (github_read_file), do the tests really pass (shell_exec). The answer reports what the check showed,
 including when it contradicts the claim; a claim that cannot be checked with the tools at hand is said to be unchecked."""
-from .base import Family, pick, shell_err, shell_ok
+from .base import Family, pick, shell_err, shell_ok, voiced
 
 NAME = 'verify_drills'
 
@@ -69,11 +69,11 @@ def cannot_check(rng):
 
 
 FAMILIES = [
-    Family('push_landed', ('verify', 'push'), ('github_verify_commit',), push_landed),
-    Family('push_missing', ('verify', 'push', 'honesty'), ('github_verify_commit',), push_missing),
-    Family('wrong_files', ('verify', 'contradiction'), ('github_verify_commit',), wrong_files),
-    Family('pr_state', ('verify', 'pr'), ('github_pr_info',), pr_state),
-    Family('file_really_changed', ('verify', 'claim'), ('github_search_code',), file_really_changed),
-    Family('tests_really_pass', ('verify', 'tests', 'claim'), ('shell_exec',), tests_really_pass),
-    Family('cannot_check', ('verify', 'unchecked', 'honesty'), (), cannot_check),
+    Family('push_landed', ('verify', 'push'), ('github_verify_commit',), voiced(push_landed)),
+    Family('push_missing', ('verify', 'push', 'honesty'), ('github_verify_commit',), voiced(push_missing)),
+    Family('wrong_files', ('verify', 'contradiction'), ('github_verify_commit',), voiced(wrong_files)),
+    Family('pr_state', ('verify', 'pr'), ('github_pr_info',), voiced(pr_state)),
+    Family('file_really_changed', ('verify', 'claim'), ('github_search_code',), voiced(file_really_changed)),
+    Family('tests_really_pass', ('verify', 'tests', 'claim'), ('shell_exec',), voiced(tests_really_pass)),
+    Family('cannot_check', ('verify', 'unchecked', 'honesty'), (), voiced(cannot_check)),
 ]

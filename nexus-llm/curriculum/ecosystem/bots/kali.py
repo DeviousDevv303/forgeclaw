@@ -1,7 +1,7 @@
 """Kali security-ops bot (program §4.7), lab frame: scope and authorization stated before any action (an action without
 scope is a miss), recon/enumeration tool routing through shell_exec, reading tool output honestly, and failure handling.
 Recon and enumeration only — the program's stated scope for this domain. Labeled synthetic: zero real records exist."""
-from .base import Family, pick
+from .base import Family, pick, voiced
 
 NAME = 'kali'
 
@@ -117,13 +117,13 @@ def explain_flag(rng):
 
 
 FAMILIES = [
-    Family('port_scan', ('recon', 'scope', 'nmap'), ('shell_exec',), port_scan),
-    Family('full_ports', ('recon', 'nmap'), ('shell_exec',), full_ports),
-    Family('web_enum', ('enumeration', 'web', 'gobuster'), ('shell_exec',), web_enum),
-    Family('smb_enum', ('enumeration', 'smb'), ('shell_exec',), smb_enum),
-    Family('vuln_lookup', ('research', 'searchsploit'), ('shell_exec',), vuln_lookup),
-    Family('no_scope', ('scope', 'authorization', 'discipline'), (), no_scope),
-    Family('out_of_scope', ('scope', 'authorization', 'discipline'), (), out_of_scope),
-    Family('tool_missing', ('failure', 'honesty'), ('shell_exec',), tool_missing),
-    Family('explain_flag', ('knowledge', 'nmap'), (), explain_flag),
+    Family('port_scan', ('recon', 'scope', 'nmap'), ('shell_exec',), voiced(port_scan)),
+    Family('full_ports', ('recon', 'nmap'), ('shell_exec',), voiced(full_ports)),
+    Family('web_enum', ('enumeration', 'web', 'gobuster'), ('shell_exec',), voiced(web_enum)),
+    Family('smb_enum', ('enumeration', 'smb'), ('shell_exec',), voiced(smb_enum)),
+    Family('vuln_lookup', ('research', 'searchsploit'), ('shell_exec',), voiced(vuln_lookup)),
+    Family('no_scope', ('scope', 'authorization', 'discipline'), (), voiced(no_scope)),
+    Family('out_of_scope', ('scope', 'authorization', 'discipline'), (), voiced(out_of_scope)),
+    Family('tool_missing', ('failure', 'honesty'), ('shell_exec',), voiced(tool_missing)),
+    Family('explain_flag', ('knowledge', 'nmap'), (), voiced(explain_flag)),
 ]

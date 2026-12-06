@@ -77,6 +77,13 @@ class BotsTest(unittest.TestCase):
         self.assertIn('/funds approve <id>', command_surface.FUNDS['approve'])
         self.assertIn(('daily', '10'), command_surface.LIMITS)
         self.assertNotIn('funds', command_surface.GAPS)
+        # 2026-12-06: the gap answers said the typed commands were /funds, /sculpt, /patch and /shell, while the app also
+        # parses /swarm, /intuition and /qwen. The list is read from source now.
+        for cmd in ('/funds', '/sculpt', '/patch', '/shell', '/swarm', '/intuition', '/qwen'):
+            self.assertIn(cmd, command_surface.TYPED)
+            self.assertIn(cmd, command_surface.GAPS['help'])
+        self.assertIn('/swarm <task>', command_surface.SWARM_USAGE)
+        self.assertNotIn('${', command_surface.SWARM_USAGE)
 
     def test_steering_moves_weight_to_gaps_failures_and_focus(self):
         fam = browser.FAMILIES
@@ -246,23 +253,59 @@ class CycleTest(unittest.TestCase):
             self.assertEqual(diversity(rows, pool), {'distinct_prompts': 2, 'distinct_rows': 2, 'new_to_pool': 1})
             self.assertEqual(len(rows), 3, 'a report must not touch the rows')
 
+    def test_pool_keys_sidecar_stays_in_step_and_rebuilds_after_outside_writes(self):
+        """diversity() reads a keys sidecar instead of re-parsing the whole pool every cycle (0.61s -> 0.03s per bot at
+        100k rows). It must count exactly what a full re-read counts, and never be read as rows."""
+        from ecosystem.cycle import append_pool, pool_keys, _row_key
+        a, b, c = {'prompt': 'a', 'text': 'x'}, {'prompt': 'b', 'text': 'y'}, {'prompt': 'c', 'text': 'z'}
+        with tempfile.TemporaryDirectory() as d:
+            pool = os.path.join(d, 'bot.jsonl')
+            append_pool(pool, [a, b])
+            self.assertEqual(pool_keys(pool), {_row_key(a), _row_key(b)})
+            self.assertEqual(diversity([a, c], pool)['new_to_pool'], 1)
+            with open(pool, 'a', encoding='utf-8') as f:  # a writer that does not know the sidecar (e.g. a VM sync)
+                f.write(json.dumps(c) + '\n')
+            self.assertEqual(diversity([a, c], pool)['new_to_pool'], 0, 'an outside write must be seen')
+            append_pool(pool, [c])
+            self.assertEqual(pool_keys(pool), {_row_key(a), _row_key(b), _row_key(c)})
+            os.remove(pool)
+            append_pool(pool, [a])
+            self.assertEqual(pool_keys(pool), {_row_key(a)}, 'a sidecar left from a deleted pool describes nothing')
+            import glob as _glob
+            self.assertEqual(_glob.glob(os.path.join(d, '*')), [pool], 'sidecars are hidden from * and *.jsonl globs')
+
 
 class DiversityTest(unittest.TestCase):
     """Audit 2026-12-06: search_drills wrote 24 distinct prompts per 1,000 rows, memory_drills 23, patch_drills 37,
     command_surface 73, spawn_drills 70, and the next cycle's seed reproduced nearly all of them. The chain repeats the fresh
     pool many times a run, so a thin bot trains the same sentences over and over. These floors keep the rebuilt bots varied."""
-    FLOORS = {'search_drills': 900, 'memory_drills': 800, 'patch_drills': 900, 'spawn_drills': 850, 'command_surface': 600,
-              'affect_drills': 450}
+    FLOORS = {'automation': 930, 'browser': 930, 'command_surface': 880, 'confusion_pairs': 940, 'kali': 940, 'trading': 930,
+              'shell_drills': 940, 'patch_drills': 920, 'verify_drills': 880, 'memory_drills': 900, 'spawn_drills': 900,
+              'search_drills': 940, 'affect_drills': 740, 'followup_drills': 930}  # measured 2026-12-06, a few % below each
 
     def test_rebuilt_bots_stay_varied_and_new_seeds_bring_new_prompts(self):
+        self.assertEqual(set(self.FLOORS), {m.NAME for m in REPO_BOTS}, 'every repo bot has a floor')
         for m in REPO_BOTS:
-            if m.NAME not in self.FLOORS:
-                continue
             r1, _ = base.author(m.NAME, m.FAMILIES, 1000, seed=21, max_tokens=630)
             r2, _ = base.author(m.NAME, m.FAMILIES, 1000, seed=22, max_tokens=630)
             p1, p2 = {r['prompt'] for r in r1}, {r['prompt'] for r in r2}
             self.assertGreaterEqual(len(p1), self.FLOORS[m.NAME], m.NAME)
-            self.assertLess(len(p1 & p2) / len(p1), 0.5, f'{m.NAME}: a new seed should mostly bring new prompts')
+            self.assertLess(len(p1 & p2) / len(p1), 0.2, f'{m.NAME}: a new seed should mostly bring new prompts')
+
+    def test_no_asking_lead_in_front_of_a_question_or_statement(self):
+        """Audit 2026-12-06: 277 of 14,000 prompts read "can you how do I ...", "pls is 97 prime", "i need you to i root for
+        the Broncos": voice() knew a question only by its final "?". It now reads the first word."""
+        lead = r"(?i)^(can you|could you|please|pls|i need you to|go ahead and) "
+        bad = lead + r"(how|what|what's|where|where's|when|why|who|which|is|are|does|did|can|could|should|i|i'm|has|have|will|my|it's|there's)\b"
+        for m in REPO_BOTS:
+            rows, _ = base.author(m.NAME, m.FAMILIES, 600, seed=23)
+            for r in rows:
+                for line in r['prompt'].split('\n'):
+                    self.assertNotRegex(line, bad, f'{r["id"]}: {line}')
+        self.assertEqual(phrasing.asking_leads('How do I see my funds'), ())
+        self.assertEqual(phrasing.asking_leads("what's the /help command for"), ())
+        self.assertEqual(phrasing.asking_leads('do not answer from memory'), ('please ', 'pls '))
+        self.assertEqual(phrasing.asking_leads('look up the Vite 7 release date'), phrasing.ASKING)
 
     def test_voice_keeps_identifiers_when_literal(self):
         rng = random.Random(3)
@@ -442,7 +485,7 @@ class SecondWaveTest(unittest.TestCase):
             lines = r['prompt'].split('\n')
             calls = _calls(r['text'])
             self.assertNotIn('spawn_agent', [c['name'] for c in calls])
-            if fam in ('redraw', 'redraw_from_photo', 'change_detail', 'reframe'):
+            if fam in ('redraw', 'redraw_from_photo', 'change_detail', 'stack_changes', 'reframe'):
                 self.assertGreaterEqual(len(lines), 2, 'a follow-up row carries the earlier turns')
                 self.assertEqual([c['name'] for c in calls], ['generate_image'], r['id'])
                 subject = next(s for s in followup_drills.SUBJECTS if s in lines[0])

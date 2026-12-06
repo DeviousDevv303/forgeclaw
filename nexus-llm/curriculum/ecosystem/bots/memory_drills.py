@@ -78,7 +78,7 @@ FACTS = (
      ('my dog\'s name is {v}', 'the dog is called {v}', 'my dog is {v}'),
      ('What\'s my dog\'s name?',), 'your dog is {v}'),
     ('parking_spot', _clean(('level 3, spot 42', 'P2 by the elevator', 'row F, space 17', 'the north lot, row 9')),
-     ('I parked on {v}', 'the car is at {v}', 'remember where I parked: {v}'),
+     ('I parked on {v}', 'the car is at {v}', 'my car is parked at {v}'),
      ('Where did I park?',), 'you parked at {v}'),
     ('editor', _clean(('VS Code', 'Neovim', 'Cursor', 'JetBrains WebStorm', 'Zed', 'Sublime Text')),
      ('my editor is {v}', 'I code in {v}', 'I use {v} for editing'),

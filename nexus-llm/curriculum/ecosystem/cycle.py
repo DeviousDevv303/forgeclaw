@@ -30,18 +30,77 @@ def _row_key(r):
     return hashlib.sha1((r['prompt'] + '\x00' + r['text']).encode('utf-8')).hexdigest()
 
 
+def _keys_paths(pool):
+    """Hidden files beside the pool (`.<bot>.keys`, `.<bot>.keys.meta`): no `*` or `*.jsonl` glob of the pools directory,
+    here or on the VM, ever reads them as rows."""
+    d, base_name = os.path.split(pool)
+    stem = base_name[:-len('.jsonl')] if base_name.endswith('.jsonl') else base_name
+    return os.path.join(d, f'.{stem}.keys'), os.path.join(d, f'.{stem}.keys.meta')
+
+
+def _in_step(pool):
+    """True while the sidecar's meta records the pool's and the sidecar's current sizes (nothing else wrote either)."""
+    keys_path, meta_path = _keys_paths(pool)
+    try:
+        with open(meta_path, encoding='utf-8') as f:
+            meta = json.load(f)
+        return meta.get('pool_bytes') == os.path.getsize(pool) and meta.get('keys_bytes') == os.path.getsize(keys_path)
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def _write_meta(pool):
+    keys_path, meta_path = _keys_paths(pool)
+    with open(meta_path, 'w', encoding='utf-8') as f:
+        json.dump({'pool_bytes': os.path.getsize(pool), 'keys_bytes': os.path.getsize(keys_path)}, f)
+
+
+def _rebuild_keys(pool):
+    keys = []
+    with open(pool, encoding='utf-8') as f:
+        for line in f:
+            try:
+                keys.append(_row_key(json.loads(line)))
+            except (ValueError, KeyError, TypeError):
+                continue
+    with open(_keys_paths(pool)[0], 'w', encoding='utf-8') as f:
+        f.write(''.join(k + '\n' for k in keys))
+    _write_meta(pool)
+    return keys
+
+
+def pool_keys(pool):
+    """The row keys a pool holds. Read from a sidecar of keys (about 40 bytes a row, no JSON to parse) while it is in step
+    with the pool; rebuilt from the pool once when it is not (first run, or something other than append_pool wrote the
+    pool, e.g. a VM sync). The per-cycle cost stays small as the pool grows."""
+    if not os.path.exists(pool):
+        return set()
+    if _in_step(pool):
+        with open(_keys_paths(pool)[0], encoding='utf-8') as f:
+            return {line.strip() for line in f if line.strip()}
+    return set(_rebuild_keys(pool))
+
+
+def append_pool(pool, rows):
+    """Append rows to the pool and their keys to its sidecar, keeping the two in step."""
+    keys_path = _keys_paths(pool)[0]
+    if not os.path.exists(pool):
+        open(keys_path, 'w').close()  # a sidecar left from a deleted pool describes nothing
+    elif not _in_step(pool):
+        _rebuild_keys(pool)
+    with open(pool, 'a', encoding='utf-8') as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=False) + '\n')
+    with open(keys_path, 'a', encoding='utf-8') as f:
+        f.write(''.join(_row_key(r) + '\n' for r in rows))
+    _write_meta(pool)
+
+
 def diversity(rows, pool):
     """How varied this cycle's rows are, and how many the pool did not already hold. A report only: the owner's NO LIMITS
     ruling (2026-12-06) stands, so nothing is dropped here or at admission. It makes a thin bot visible (the audit that
     day found 23-37 distinct prompts per 1,000 rows in three bots) so the fix goes where it belongs, into the bot."""
-    seen = set()
-    if os.path.exists(pool):
-        with open(pool, encoding='utf-8') as f:
-            for line in f:
-                try:
-                    seen.add(_row_key(json.loads(line)))
-                except (ValueError, KeyError, TypeError):
-                    continue
+    seen = pool_keys(pool)
     keys = {_row_key(r) for r in rows}
     return {'distinct_prompts': len({r['prompt'] for r in rows}), 'distinct_rows': len(keys), 'new_to_pool': len(keys - seen)}
 
@@ -85,9 +144,7 @@ def run_cycle(out, cfg_path=check_bots.DEFAULT_CONFIG, seed=None, extra_pools=()
         format_doctor.report(bus, name, bounced, run_id=cycle_id)
         pool = os.path.join(pools, f'{name}.jsonl')
         variety = diversity(good, pool)
-        with open(pool, 'a', encoding='utf-8') as f:
-            for r in good:
-                f.write(json.dumps(r, ensure_ascii=False) + '\n')
+        append_pool(pool, good)
         bus.publish(name, 'rows.authored', {'count': len(good), 'pool': pool, 'by_family': stats['by_family'],
                                             'over_max_tokens': stats['over_max_tokens'], 'tokens_exact': stats['exact_tokens'],
                                             'inbox_used': len(inbox), 'config_sha256': cfg_sha, 'diversity': variety}, run_id=cycle_id)

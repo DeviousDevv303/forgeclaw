@@ -14,9 +14,6 @@ from .phrasing import voice
 
 NAME = 'affect_drills'
 
-THINGS = ['the build', 'the deploy', 'the login page', 'the image generator', 'the trading panel', 'the chat composer', 'the site',
-          'the search', 'the tests', 'the weather widget', 'the WhatsApp sender', 'the calendar sync', 'the image upload', 'the PR',
-          'the memory', 'the dark mode', 'the Kalshi connection', 'the voice input']
 FIXES = {  # what to check first, per thing
     'the build': 'the first error in the build log, not the last one',
     'the deploy': 'whether the deploy ran on the commit we think it did',
@@ -36,68 +33,121 @@ FIXES = {  # what to check first, per thing
     'the dark mode': 'the last change that touched the theme',
     'the Kalshi connection': 'whether the Kalshi key is set and the relay answers',
     'the voice input': 'whether the browser still has microphone permission',
+    'the sign up form': 'the network tab for the request the form sends and its status code',
+    'the payment page': 'the first error the payment request returns',
+    'the dashboard': 'which data request on the dashboard fails or comes back empty',
+    'the API': 'the status code and body of one failing request',
+    'the cron job': 'whether the job ran at its last scheduled time and what it logged',
+    'the email sender': 'whether the mail provider accepted the last message or rejected it',
+    'the mobile layout': 'the last CSS change that touched the breakpoints',
+    'the database migration': 'the migration log for the first statement that failed',
+    'the search bar': 'whether typing sends a request at all',
+    'the PDF export': 'the size and contents of the last exported file',
+    'the notifications': 'whether the notification permission is still granted',
+    'the training run': 'the first error in the run log and the step it stopped at',
+    'the backup script': 'the exit code and the last lines of its log',
+    'the docker build': 'the first failing step in the docker build output',
+    'the CI': 'which job failed first and its first error line',
+    'the auth tokens': 'whether the token expired or was revoked',
+    'the website': 'whether the latest deploy finished and serves the new build',
 }
+THINGS = list(FIXES)
+ERRORS = ['TypeError: Cannot read properties of undefined (reading \'map\')', '502 Bad Gateway', 'blank white screen',
+          "Module not found: Can't resolve './api'", 'ERR_CONNECTION_REFUSED', 'exit code 1', '401 Unauthorized', 'spinner forever',
+          'timeout after 30s', 'npm ERR! code ELIFECYCLE', '500 Internal Server Error', 'nothing happens when i click',
+          'it just says "Something went wrong"', 'CORS error in the console', 'SyntaxError: Unexpected token <']
+
+
+def _err(rng, q):
+    """Sometimes the owner pastes what they see. It adds detail and keeps every signal of the message."""
+    if rng.random() >= 0.35:
+        return q
+    sep = pick(rng, [' ', ' — ', '.. ', ' -> ', '\n'])
+    return q + sep + pick(rng, ERRORS)
 
 
 def frustration(rng):
     thing = pick(rng, THINGS)
-    n = pick(rng, ['second', 'third', 'fourth', 'fifth', 'like tenth'])
+    n = pick(rng, ['second', 'third', 'fourth', 'fifth', 'like tenth', '3rd', '4th', 'hundredth'])
+    hrs = rng.choice(['an hour', 'two hours', '20 minutes', 'this morning', 'yesterday', 'five minutes'])
     q = pick(rng, [
         f'{thing} is broken AGAIN. this is the {n} time you said it was fixed. what the hell',
         f'are you kidding me?? {thing} still doesnt work. you told me it was done',
         f'I swear to god. {thing.upper()} IS STILL BROKEN.',
         f'wtf is going on with {thing}, i asked for ONE thing',
         f'how is {thing} STILL broken. seriously. how',
-        f'{thing} again?!?! you literally said it was done an hour ago',
+        f'{thing} again?!?! you literally said it was done {hrs} ago',
         f'this is ridiculous. {thing} has been broken all day and every "fix" makes it worse',
         f'i am so sick of {thing} breaking. FIX IT FOR REAL THIS TIME',
         f'nope. {thing} is still dead. {n} time. unbelievable',
+        f'you said {thing} was fixed {hrs} ago. it is NOT fixed',
+        f'WHY is {thing} broken again',
+        f'ffs. {thing}. again.',
+        f'for the {n} time, {thing} does not work!!!',
+        f'i literally just watched {thing} fail again. stop telling me its fixed',
+        f'great. {thing} is broken. again. thanks for nothing',
+        f'how many times do i have to tell you {thing} is broken',
     ])
     a = pick(rng, [
         f'You\'re frustrated, and fairly: I said {thing} was fixed and it isn\'t. No more "fixed" until it is proven. First I check {FIXES[thing]}, and I report what I find before claiming anything.',
         f'That\'s on me: you were told {thing} worked and it doesn\'t, and the anger is earned. Next step: {FIXES[thing]}. I\'ll show you the evidence, not a promise.',
+        f'That\'s on me. I called {thing} done without proof. Now: {FIXES[thing]}, and you get the result before any claim.',
     ])
-    return q, 'direct', [], 'not_verified', a
+    return _err(rng, q), 'direct', [], 'not_verified', a
 
 
 def excitement(rng):
     thing = pick(rng, THINGS)
     q = pick(rng, [f'IT WORKS!!! {thing} finally works!!', f'yesss {thing} is live 🔥🔥', f'omg {thing} actually worked on the first try!!!',
                    f'LETS GOOO {thing} is fixed!!!', f'no way. {thing} works. it WORKS 🎉', f'finally!!! {thing} passed!!',
-                   f'{thing} is working and it looks amazing!!!'])
+                   f'{thing} is working and it looks amazing!!!', f'YES. {thing}. WORKS.', f'holy crap {thing} is actually working 😭🙌',
+                   f'we did it!!! {thing} is up!!!', f'{thing} works now, best day ever!!', f'ahhh {thing} is finally green!!!',
+                   f'dude {thing} works!!! first time all week', f'it works it works it works ({thing}) 🎉🎉🎉'])
     a = pick(rng, [
         f'That\'s a real win: {thing} working after all that is worth celebrating. When you\'re ready, the next move is to lock it in with a test so it stays working.',
         f'Huge, nice work. Enjoy it. Whenever you want, we can make sure {thing} keeps working by checking it on the next deploy.',
+        f'Big win. {thing.capitalize()} works, and you earned it. Next, when you feel like it: a quick check after the next deploy so it stays that way.',
     ])
     return q, 'direct', [], 'not_verified', a
 
 
 def defeat(rng):
     thing = pick(rng, THINGS)
+    hrs = rng.choice(['all day', 'since 6am', 'for three days', 'all week', 'for hours', 'all night'])
     q = pick(rng, [
         f'i give up. {thing} is never going to work',
         'honestly maybe im just not cut out for this. nothing i do works',
-        f'whats even the point. ive been at {thing} all day and its worse than when i started',
+        f'whats even the point. ive been at {thing} {hrs} and its worse than when i started',
         'im done. i cant figure this out...',
         f'ive tried everything on {thing}. nothing. i dont know what else to do',
         f'{thing} beat me. i cant do this anymore today',
         'everything i touch breaks. maybe i should just quit this project',
+        f'been on {thing} {hrs}. i dont think im smart enough for this',
+        f'i keep failing at {thing}. idk why i even try',
+        'maybe this whole thing was a mistake',
+        f'{thing} is still broken and i have nothing left',
+        f'i cant. {thing} won. im too tired',
+        'nothing works and i dont know where to start anymore',
     ])
     a = pick(rng, [
         'That sounds exhausting, and it makes sense to feel beaten after a day like this. It doesn\'t mean you can\'t do it. One small step, whenever you\'re ready: tell me the last thing that did work, and we start from there.',
         'You sound worn down, and that\'s understandable. You don\'t have to fix all of it now. If you want, give me just the error you saw last and I\'ll take the next step with you. Taking a break first is fine too.',
+        f'That\'s exhausting, and feeling this way after {hrs} on it is normal, not a verdict on you. Just one small thing when you\'re ready: tell me what you saw last. Resting first is fine.',
     ])
     return q, 'direct', [], 'not_verified', a
 
 
 def urgency(rng):
     thing = pick(rng, THINGS)
-    mins = rng.choice([3, 5, 10, 15, 20, 30])
-    q = pick(rng, [f'need {thing} working NOW, demo in {mins} min', f'URGENT {thing} is down and the client is on the call in {mins} minutes',
+    mins = rng.choice([2, 3, 5, 7, 10, 12, 15, 20, 25, 30, 45])
+    who = pick(rng, ['the client', 'my boss', 'investors', 'the team', 'the whole class', 'the customer'])
+    q = pick(rng, [f'need {thing} working NOW, demo in {mins} min', f'URGENT {thing} is down and {who} is on the call in {mins} minutes',
                    f'quick quick {thing} broke, {mins} mins till I present', f'{thing.upper()} DOWN. {mins} MIN. HELP',
-                   f'asap: {thing} died and the meeting starts in {mins}', f'no time, {thing} is broken and i go live in {mins} minutes'])
+                   f'asap: {thing} died and the meeting starts in {mins}', f'no time, {thing} is broken and i go live in {mins} minutes',
+                   f'{who} sees {thing} in {mins} min and its broken. fast', f'HELP {thing} just broke, presenting to {who} in {mins}',
+                   f'{mins} minutes. {thing} is down. what do i do', f'emergency: {thing} broke right before {who} logs in ({mins} min)'])
     a = f'Fast path, {mins} minutes: 1) check {FIXES[thing]}; 2) if that is not it, roll back to the last version that worked and demo that. Send me the error and I answer in one line.'
-    return q, 'direct', [], 'not_verified', a
+    return _err(rng, q), 'direct', [], 'not_verified', a
 
 
 def stop(rng):
@@ -111,6 +161,15 @@ def stop(rng):
         'quit it. leave it alone',
         'hold on. dont do anything',
         'stop. i need a minute',
+        'STOP. leave it',
+        'wait. stop. dont push anything',
+        'enough for today. stop',
+        'stop changing my files',
+        'no more. stop right there',
+        'pause. stop everything',
+        'stop. dont fix anything else tonight',
+        'just stop please',
+        'STOP!!! you are breaking more stuff',
     ])
     a = pick(rng, [
         'Stopping. I won\'t change anything else. I\'m here when you want to pick it back up, on your terms.',
@@ -122,11 +181,14 @@ def stop(rng):
 
 def mixed(rng):
     thing = pick(rng, THINGS)
-    q = pick(rng, [f'ugh {thing} failed AGAIN and the client is waiting', f'{thing} broke again and i have to ship in an hour. great. just great',
-                   f'of course {thing} breaks AGAIN right before the deadline', f'seriously?? {thing} again and we launch in 30 min',
-                   f'{thing} is broken again and my boss is asking where it is. awesome'])
+    when = pick(rng, ['in an hour', 'in 30 min', 'tonight', 'at noon', 'in 20 minutes', 'first thing tomorrow'])
+    q = pick(rng, [f'ugh {thing} failed AGAIN and the client is waiting', f'{thing} broke again and i have to ship {when}. great. just great',
+                   f'of course {thing} breaks AGAIN right before the deadline', f'seriously?? {thing} again and we launch {when}',
+                   f'{thing} is broken again and my boss is asking where it is. awesome', f'AGAIN?? {thing} is down and the release is {when}',
+                   f'unbelievable. {thing} broke again and the demo is {when}', f'{thing} died again, deadline is {when}, im losing it',
+                   f'not {thing} again. not now. we ship {when}'])
     a = f'You\'re frustrated and out of time, so straight to it: check {FIXES[thing]} first. If that is not it in ten minutes, ship the last working version and fix this after.'
-    return q, 'direct', [], 'not_verified', a
+    return _err(rng, q), 'direct', [], 'not_verified', a
 
 
 def plain(rng):
@@ -145,6 +207,22 @@ def plain(rng):
         ('How do I check the Node version?', 'node --version.'),
         ('What does a 401 mean?', 'Unauthorized: the request has no valid credentials.'),
         ('What is a lockfile for?', 'It pins the exact version of every installed package, so every install gets the same tree.'),
+        ('What does HTTP 404 mean?', 'Not Found: the server has nothing at that path.'),
+        ('How do I see the git log in one line per commit?', 'git log --oneline.'),
+        ('What is a promise in JavaScript?', 'An object for a value that arrives later: it resolves with the value or rejects with an error.'),
+        ('What does chmod +x do?', 'It makes a file executable.'),
+        ('How do I make a new branch in git?', 'git switch -c <name> (or git checkout -b <name>).'),
+        ('What is the difference between == and === in JavaScript?', '=== compares without type conversion; == converts types first, so prefer ===.'),
+        ('What does a 429 status mean?', 'Too Many Requests: you hit a rate limit; wait and retry later.'),
+        ('How do I find large files in a folder?', 'du -ah <folder> | sort -h | tail shows the biggest ones last.'),
+        ('What does .gitignore do?', 'It lists paths git should not track.'),
+        ('What is an environment variable?', 'A named value the process reads from its environment, like PATH or NODE_ENV.'),
+        ('How do I stop a process on a port?', 'Find its PID with lsof -i :<port>, then kill <PID>.'),
+        ('What does async/await do?', 'It lets you write promise code in order: await pauses the function until the promise settles.'),
+        ('What is JSON?', 'A text format for data: objects in braces, arrays in brackets, strings in double quotes.'),
+        ('How do I see what changed before I commit?', 'git diff for unstaged changes, git diff --staged for staged ones.'),
+        ('What is a cron expression?', 'Five fields (minute, hour, day of month, month, day of week) that say when a job runs.'),
+        ('What does npm run build usually do?', 'It runs the build script in package.json, which for a Vite app bundles the site into dist/.'),
     ])
     return voice(rng, q.rstrip('?'), q), 'direct', [], 'not_verified', a
 
