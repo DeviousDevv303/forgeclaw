@@ -3,15 +3,14 @@
 
   Seat whatever improves. Never seat what doesn't. Whatever doesn't improve gets adjusted and fixed so the next one does.
 
-"Improves" is decided on the SEAT SET (bench-v2), per the owner's rulings of 2026-12-05 20:14 CST and 2026-12-06:
+"Improves" is decided on the SEAT SET (bench-v2), per the owner's ruling of 2026-12-05 20:14 CST:
   1. Sealed: the seat instrument never trains. No seat-set item may be in the candidate's training mix. Everything else
      trains (the exam guard stays off); only the 200 seat items are held back, so the grade that seats a model is a
      measurement, not memorization.
-  2. Any improvement seats: the candidate must beat the then-seated baseline on the same items by at least seat.min_gain
-     items (1 by the owner's order of 2026-12-06, which replaced the +6 margin: against Run 38's 52/200 the bar is 53), with
-     fabrication at or below seat.max_fabrication (0.0%).
+  2. Noise margin: the candidate must beat the then-seated baseline on the same items by at least seat.min_gain items
+     (6: against Run 38's 52/200 the bar is 58), with fabrication at or below seat.max_fabrication (0.0%).
   Optional, off by the ruling (seat.alpha = 1.0): a one-sided paired exact (McNemar) test at seat.alpha. The p-value is
-  always reported, so the owner and the ledger can see how much of a gain could be noise.
+  always reported, so the owner can see how much of a gain is churn.
 
   python3 nexus-llm/curriculum/seat_check.py --seat-set <bench-v2 cases.jsonl> --baseline <run38 per-item results.jsonl> \\
       --candidate <runN per-item results.jsonl> --mix <runN data.jsonl>

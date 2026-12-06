@@ -9,9 +9,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_bots  # noqa: E402
 import seat_check as sc  # noqa: E402
 
-SEAT = {'min_gain': 1, 'alpha': 1.0, 'max_fabrication': 0.0}   # owner order 2026-12-06: any improvement seats, fabrication 0
-SEAT6 = dict(SEAT, min_gain=6)                                   # the earlier +6 margin, still expressible in bots.json
-SEAT_SIG = dict(SEAT6, alpha=0.05)                               # the optional significance test, switched on
+SEAT = {'min_gain': 6, 'alpha': 1.0, 'max_fabrication': 0.0}   # the owner's ruling: +6 items, fabrication 0, no p-test
+SEAT_SIG = dict(SEAT, alpha=0.05)                                # the optional significance test, switched on
 
 
 def cases(n=200):
@@ -31,27 +30,24 @@ class SeatCheckTest(unittest.TestCase):
         self.assertEqual(v['verdict'], 'SEAT', v['reasons'])
         self.assertEqual((v['gain'], v['fixed'], v['broke']), (18, 18, 0))
 
-    def test_any_improvement_seats_the_bar_is_53_against_52(self):
+    def test_one_more_question_is_noise(self):
         v = sc.decide(cases(), BASE, results(set(range(53))), [], SEAT)
-        self.assertEqual((v['verdict'], v['gain']), ('SEAT', 1), v['reasons'])
-        self.assertIn('p_value', v)
-        v = sc.decide(cases(), BASE, results(set(range(52))), [], SEAT)
         self.assertEqual(v['verdict'], 'HOLD')
-        self.assertTrue(any('below the 1-item minimum' in r for r in v['reasons']))
+        self.assertTrue(any('below the 6-item minimum' in r for r in v['reasons']))
 
-    def test_a_margin_is_still_settable(self):
-        self.assertEqual(sc.decide(cases(), BASE, results(set(range(57))), [], SEAT6)['verdict'], 'HOLD')
-        self.assertEqual(sc.decide(cases(), BASE, results(set(range(58))), [], SEAT6)['verdict'], 'SEAT')
+    def test_the_bar_is_58_against_52(self):
+        self.assertEqual(sc.decide(cases(), BASE, results(set(range(57))), [], SEAT)['verdict'], 'HOLD')
+        self.assertEqual(sc.decide(cases(), BASE, results(set(range(58))), [], SEAT)['verdict'], 'SEAT')
 
     def test_committed_config_matches_the_ruling(self):
         seat = check_bots.load_config()['seat']
         self.assertEqual((seat['seat_set'], seat['sealed'], seat['min_gain'], seat['alpha'], seat['max_fabrication']),
-                         ('bench-v2', True, 1, 1.0, 0.0))
+                         ('bench-v2', True, 6, 1.0, 0.0))
         plan = check_bots.plan_mix(check_bots.load_config())
         self.assertEqual(plan['held_out'], {'seat_set': 'bench-v2', 'seat_set_sha256': None, 'sealed': True})
 
     def test_churn_seats_under_the_ruling_but_the_p_value_is_reported(self):
-        # +6 net by fixing 16 and breaking 10: seats under the owner's rule; the optional test would hold it
+        # +6 net by fixing 16 and breaking 10: seats under the owner's margin rule; the optional test would hold it
         cand = results((set(range(52)) - set(range(10))) | set(range(100, 116)))
         v = sc.decide(cases(), BASE, cand, [], SEAT)
         self.assertEqual((v['gain'], v['verdict'], v['fixed'], v['broke']), (6, 'SEAT', 16, 10))
@@ -107,8 +103,7 @@ class SeatCheckTest(unittest.TestCase):
                 return p
             args = ['--seat-set', w('c.jsonl', cases()), '--baseline', w('b.jsonl', BASE), '--mix', w('m.jsonl', [{'prompt': 'x'}])]
             self.assertEqual(sc.main(args + ['--candidate', w('good.jsonl', results(set(range(70))))]), 0)
-            self.assertEqual(sc.main(args + ['--candidate', w('plus1.jsonl', results(set(range(53))))]), 0)
-            self.assertEqual(sc.main(args + ['--candidate', w('flat.jsonl', results(set(range(52))))]), 2)
+            self.assertEqual(sc.main(args + ['--candidate', w('flat.jsonl', results(set(range(53))))]), 2)
             self.assertEqual(sc.main(args + ['--candidate', w('short.jsonl', results(set(range(70)))[:10])]), 1)
             cfg = check_bots.load_config()
             cfg['seat']['seat_set_sha256'] = '0' * 64

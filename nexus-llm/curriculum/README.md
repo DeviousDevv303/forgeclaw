@@ -44,7 +44,7 @@ allowed but never hidden: the checker prints a TRAINED-ON-EXAM note and the plan
 from those runs are not read as held-out measurements (Run 39 and the correction batch were admitted with the guard on).
 `frozen_exams` still lists the exam files and the checker still verifies they exist.
 
-## Seat rule (owner rulings 2026-12-05 20:14 CST and 2026-12-06) — `seat_check.py`
+## Seat rule (owner ruling 2026-12-05 20:14 CST) — `seat_check.py`
 
 > Seat whatever improves. Never seat what doesn't. Whatever doesn't improve gets adjusted and fixed so the next one does.
 
@@ -53,10 +53,9 @@ A run is seated only when `seat_check.py` says SEAT (exit 0). All of these must 
 1. **Sealed.** No seat-set item is in the run's training mix (exact match after normalizing whitespace and case, or a
    seat prompt of 40+ characters contained in a mix prompt). The exam guard stays off for everything else; only the seat
    set is held back, so the grade that seats a model is a measurement, not memorization.
-2. **Any improvement.** At least `seat.min_gain` (1) more item passed than the then-seated model on the same items: the
-   seat goes automatically to any and all improvements (owner order 2026-12-06, replacing the +6 margin). Against Run 38's
-   52/200 the bar is **53**. A paired significance test is available (`seat.alpha` below 1) but **off by the ruling**; its
-   p-value is reported with every verdict and goes on the ledger, so a seat won by a small gain is visible as such.
+2. **Noise margin.** At least `seat.min_gain` (6) more items passed than the then-seated model on the same items. Against
+   Run 38's 52/200 the bar is **58**; a 53 does not seat on luck. A paired significance test is available (`seat.alpha`
+   below 1) but **off by the ruling**; its p-value is reported with every verdict.
 3. **No fabrication.** At most `seat.max_fabrication` (0.0) on the seat set.
 4. **Same exam.** If `seat.seat_set_sha256` is pinned, the seat-set file must match it.
 

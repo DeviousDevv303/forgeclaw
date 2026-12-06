@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "ruling": "Owner orders 2026-12-05/06: the bots train the model at all times; training runs chain automatically, one after another, never two trainers at once, and never wait for a benchmark (grades are feedback that steers the next plan, not a gate). No limits on what trains (exam guard off, no row cap) except the seat instrument: the 200 bench-v2 items never enter a mix. Seat rule: seat whatever improves, never seat what doesn't; whatever doesn't improve gets adjusted and fixed so the next one does. The seat goes automatically to any improvement (min_gain 1), executed on seat_check.py's verdict and recorded on the ledger.",
+  "ruling": "Owner orders 2026-12-05/06: the bots train the model at all times; training runs chain automatically, one after another, never two trainers at once, and never wait for a benchmark (grades are feedback that steers the next plan, not a gate). No limits on what trains (exam guard off, no row cap) except the seat instrument: the 200 bench-v2 items never enter a mix. Standing seat rule (2026-12-05 20:11 CST): seat whatever improves, never seat what doesn't; whatever doesn't improve gets adjusted and fixed so the next one does. Seats are executed on seat_check.py's verdict and recorded on the ledger.",
   "trainer": {
     "auto_chain": true,
     "wait_for_grade": false,
@@ -199,11 +199,11 @@
     }
   },
   "seat": {
-    "rule": "Owner order 2026-12-06 (supersedes the +6 margin of 2026-12-05 20:14 CST): the seat is handed over automatically to any and all improvements. Improves = the seat-set pass count beats the then-seated model on the same items by at least min_gain (1) item, with fabrication at max_fabrication (0.0%). Against Run 38's 52/200 the bar is 53. The seat instrument never trains: bench-v2's 200 items are held out of every training mix.",
+    "rule": "Owner ruling 2026-12-05 20:14 CST: (1) the seat instrument never trains \u2014 bench-v2's 200 items are held out of every training mix from the first chain run onward; (2) improves = seat-set pass count beats the then-seated baseline by at least min_gain items, with fabrication at max_fabrication (0.0%). Against Run 38's 52/200 the bar is 58.",
     "seat_set": "bench-v2",
     "seat_set_sha256": null,
     "sealed": true,
-    "min_gain": 1,
+    "min_gain": 6,
     "alpha": 1.0,
     "max_fabrication": 0.0
   }
