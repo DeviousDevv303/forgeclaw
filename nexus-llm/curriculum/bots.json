@@ -13,7 +13,8 @@
   },
   "steering": {
     "failed_lane_boost": 1.5,
-    "max_bot_weight": null
+    "max_bot_weight": null,
+    "error_gain": 2.0
   },
   "exam_guard": {
     "enabled": false,
@@ -32,14 +33,14 @@
     "shell": {
       "enabled": true,
       "rows_per_cycle": 100,
-      "mix_weight": 0.2,
+      "mix_weight": 0.13,
       "max_tokens": 630,
       "focus": []
     },
     "coding": {
       "enabled": true,
       "rows_per_cycle": 100,
-      "mix_weight": 0.15,
+      "mix_weight": 0.09,
       "max_tokens": 630,
       "focus": [
         "short diffs that fit the 630-token limit"
@@ -48,35 +49,86 @@
     "agentic_harness": {
       "enabled": true,
       "rows_per_cycle": 100,
-      "mix_weight": 0.15,
+      "mix_weight": 0.09,
       "max_tokens": 630,
       "focus": []
     },
     "reasoning": {
       "enabled": true,
       "rows_per_cycle": 100,
-      "mix_weight": 0.15,
+      "mix_weight": 0.09,
       "max_tokens": 630,
       "focus": []
     },
     "tool_calls": {
       "enabled": true,
       "rows_per_cycle": 100,
-      "mix_weight": 0.15,
+      "mix_weight": 0.11,
       "max_tokens": 630,
       "focus": []
     },
     "context": {
       "enabled": true,
       "rows_per_cycle": 100,
-      "mix_weight": 0.1,
+      "mix_weight": 0.07,
       "max_tokens": 630,
       "focus": []
     },
     "image_advisor": {
       "enabled": true,
       "rows_per_cycle": 100,
-      "mix_weight": 0.1,
+      "mix_weight": 0.06,
+      "max_tokens": 630,
+      "focus": []
+    },
+    "browser": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.07,
+      "max_tokens": 630,
+      "focus": [
+        "stop",
+        "discipline"
+      ]
+    },
+    "kali": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.04,
+      "max_tokens": 630,
+      "focus": [
+        "scope",
+        "authorization"
+      ]
+    },
+    "trading": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.04,
+      "max_tokens": 630,
+      "focus": []
+    },
+    "automation": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.07,
+      "max_tokens": 630,
+      "focus": [
+        "queued",
+        "failure"
+      ]
+    },
+    "command_surface": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.05,
+      "max_tokens": 630,
+      "focus": []
+    },
+    "confusion_pairs": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.09,
       "max_tokens": 630,
       "focus": []
     }

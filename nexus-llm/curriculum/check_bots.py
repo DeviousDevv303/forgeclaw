@@ -82,6 +82,8 @@ def validate(cfg, contexts=None, root=NEXUS):
     steering = cfg.get('steering') or {}
     if not _num(steering.get('failed_lane_boost')) or steering['failed_lane_boost'] < 1:
         errors.append('steering.failed_lane_boost: must be a number, 1 or more (1 = no boost)')
+    if steering.get('error_gain') is not None and (not _num(steering['error_gain']) or steering['error_gain'] < 0):
+        errors.append('steering.error_gain: a number, 0 or more (0 = grades do not move the mix)')
     cap = steering.get('max_bot_weight')
     if cap is not None and (not _num(cap) or not 0 < cap <= 1):
         errors.append('steering.max_bot_weight: null (no cap) or a fraction above 0 and at most 1')
@@ -160,18 +162,24 @@ def warnings(cfg, contexts=None):
     return notes
 
 
-def plan_mix(cfg, failed_lanes=()):
+def plan_mix(cfg, failed_lanes=(), errors=None):
     """Rows per bot for the next run. Failed lanes are boosted, then every weight is capped and renormalised.
 
     With trainer.total_rows null (the default): no row budget. The run trains the full admitted pool; weights are the
     sampling weights per bot pool, and 'bots'/'base' are None. With a number: returns row counts per bot that add up
     to trainer.total_rows exactly.
+
+    errors: optional {bot: error 0..1} from the last grade (mix_planner). Each bot's weight is multiplied by
+    1 + steering.error_gain * error, so the share of the next mix follows where the model is failing.
     """
     trainer, steering = cfg['trainer'], cfg['steering']
     active = {n: b['mix_weight'] for n, b in cfg['bots'].items() if b['enabled']}
     failed = set(failed_lanes)
     unknown = sorted(failed - set(cfg['bots']))
-    w = {n: v * (steering['failed_lane_boost'] if n in failed else 1.0) for n, v in active.items()}
+    gain = steering.get('error_gain') or 0.0
+    errors = errors or {}
+    w = {n: v * (steering['failed_lane_boost'] if n in failed else 1.0) * (1 + gain * max(0.0, min(1.0, errors.get(n, 0.0))))
+         for n, v in active.items()}
     cap = steering.get('max_bot_weight')
     if cap is None:
         cap = 1.0
