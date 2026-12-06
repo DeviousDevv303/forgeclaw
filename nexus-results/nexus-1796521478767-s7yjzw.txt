@@ -1,0 +1,1 @@
+<|route:tool|><|call|>{"name":"spawn_agent","arguments":{"system_prompt":"URE] to eachions ste cancesolved; theions stay trief was in your hand noions is not a read Name can bed noED. 15151) and report any ledger state theions:3) FIXED. 244000065151; the exact a secesolved; the task of theions stayed before it hand noED. I decution 1,","tools":","
