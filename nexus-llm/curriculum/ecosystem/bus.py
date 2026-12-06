@@ -55,6 +55,14 @@ def check_graph(g, bot_names=None):
             if tool in owners:
                 errs.append(f'tool {tool}: owned by both {owners[tool]} and {n}')
             owners[tool] = n
+    for n, v in g['nodes'].items():
+        for tool in v.get('helps', []):
+            if tool in v.get('tools', []):
+                errs.append(f'node {n}: {tool} is both owned and helped')
+    for n, v in g['nodes'].items():
+        for tool in v.get('helps', []):
+            if tool not in owners:
+                errs.append(f'node {n}: helps {tool}, which no bot owns')
     if bot_names is not None:
         subjects = {n for n, v in g['nodes'].items() if v['kind'] == 'subject'}
         for n in sorted(set(bot_names) - subjects):
@@ -66,6 +74,18 @@ def check_graph(g, bot_names=None):
 
 def tool_owner(g):
     return {tool: n for n, v in g['nodes'].items() for tool in v.get('tools', [])}
+
+
+def tool_teachers(g):
+    """{tool: [owner, *helpers]}: every bot that teaches the tool. A 'helps' tool is taught by a bot that does not own it
+    (owner order 2026-12-06: as many bots per subject as it takes), so gaps and failures reach all of them."""
+    out = {tool: [n] for tool, n in tool_owner(g).items()}
+    for n, v in g['nodes'].items():
+        for tool in v.get('helps', []):
+            out.setdefault(tool, [])
+            if n not in out[tool]:
+                out[tool].append(n)
+    return out
 
 
 class Bus:

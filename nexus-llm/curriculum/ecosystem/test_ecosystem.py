@@ -11,9 +11,11 @@ sys.path.insert(0, CURRICULUM)
 import check_bots  # noqa: E402
 from ecosystem import bus as busmod, coverage_scout, error_miner, format_doctor, grammar, mix_planner  # noqa: E402
 from ecosystem.bots import automation, base, browser, command_surface, confusion_pairs, kali, trading  # noqa: E402
+from ecosystem.bots import memory_drills, patch_drills, search_drills, shell_drills, spawn_drills, verify_drills  # noqa: E402
 from ecosystem.cycle import run_cycle  # noqa: E402
 
-REPO_BOTS = [browser, kali, trading, automation, command_surface, confusion_pairs]
+SECOND_WAVE = [shell_drills, patch_drills, verify_drills, memory_drills, spawn_drills, search_drills]
+REPO_BOTS = [browser, kali, trading, automation, command_surface, confusion_pairs] + SECOND_WAVE
 
 
 class GrammarTest(unittest.TestCase):
@@ -209,16 +211,16 @@ class RotationTest(unittest.TestCase):
             p1, _ = mix_planner.plan(b, self.cfg, g)
             p2, _ = mix_planner.plan(b, self.cfg, g)
             p3, _ = mix_planner.plan(b, self.cfg, g)
-        self.assertEqual(p1['turn'], 'shell')
-        self.assertEqual(p2['turn'], 'browser')
-        self.assertNotIn(p3['turn'], ('shell', 'browser'))
+        # shell is the worst lane and has two bots (shell, shell_drills): both take their turns first, then a search bot
+        self.assertEqual({p1['turn'], p2['turn']}, {'shell', 'shell_drills'})
+        self.assertIn(p3['turn'], g['lane_owners']['search'])
 
 
 class CycleTest(unittest.TestCase):
     def test_two_cycles_communicate(self):
         with tempfile.TemporaryDirectory() as d:
             s1 = run_cycle(d, seed=1)
-            for name in ('browser', 'kali', 'trading', 'automation', 'command_surface', 'confusion_pairs'):
+            for name in [m.NAME for m in REPO_BOTS]:
                 self.assertEqual(s1['bots'][name]['rows'], check_bots.load_config()['bots'][name]['rows_per_cycle'])
                 self.assertEqual(s1['bots'][name]['bounced'], 0)
             s2 = run_cycle(d, seed=2)
@@ -228,6 +230,138 @@ class CycleTest(unittest.TestCase):
             with open(os.path.join(d, 'bus.jsonl'), encoding='utf-8') as f:
                 msgs = [json.loads(x) for x in f]
             self.assertTrue({'rows.authored', 'coverage.gap'} <= {m['topic'] for m in msgs})
+
+
+def _calls(text):
+    return [json.loads(c.split('<|/call|>')[0]) for c in text.split('<|call|>')[1:]]
+
+
+def _results(text):
+    return [(r.split('|>', 1)[0], r.split('|>', 1)[1].split('<|/result|>')[0]) for r in text.split('<|result:')[1:]]
+
+
+class SecondWaveTest(unittest.TestCase):
+    """Owner order 2026-12-06: as many bots per subject as it takes. The second wave doubles up on the subjects Run 38
+    failed worst on bench-v2 (shell 0/34, verify 0/20, patch 0/6, learn 1/18, spawn 2/5, search 6/20)."""
+
+    def test_weak_subjects_have_more_than_one_bot(self):
+        lanes = busmod.load_graph()['lane_owners']
+        for lane in ('shell', 'patch', 'verify', 'learn', 'spawn', 'search'):
+            self.assertGreaterEqual(len(lanes[lane]), 2, lane)
+
+    def test_helpers_hear_gaps_and_failures_on_the_tools_they_teach(self):
+        g = busmod.load_graph()
+        t = busmod.tool_teachers(g)
+        self.assertEqual(t['shell_exec'], ['shell', 'shell_drills'])
+        self.assertIn('memory_drills', t['memory_read'])
+        by_bot, _, _ = coverage_scout.gaps({'tools': {}, 'rows': 0, 'routes': {}}, g)
+        self.assertIn('spawn_agent', [i['tool'] for i in by_bot['spawn_drills']])
+        self.assertIn('spawn_agent', [i['tool'] for i in by_bot['agentic_harness']])
+        pat = {'pattern': 'wrong_tool', 'lane': None, 'expected_tool': 'shell_patch', 'chosen_tool': 'github_write_file'}
+        self.assertIn('patch_drills', error_miner.recipients(pat, g))
+        self.assertIn('shell', error_miner.recipients(pat, g))
+
+    def test_shell_results_are_in_the_apps_words(self):
+        rows, _ = base.author('shell_drills', shell_drills.FAMILIES, 400, seed=11)
+        for r in rows:
+            fam = r['provenance']['family']
+            if fam == 'destructive':
+                self.assertIn('<|route:defer|>', r['text'])
+                continue
+            calls = _calls(r['text'])
+            self.assertEqual([c['name'] for c in calls], ['shell_exec'], r['id'])
+            (status, body), = _results(r['text'])
+            if status == 'ok':
+                self.assertTrue(body.startswith(('Shell execution complete.', 'Shell execution dispatched.')), body)
+                if body.startswith('Shell execution complete.'):
+                    self.assertIn('Exit code: 0', body)
+            else:
+                self.assertTrue(body.startswith('[TOOL ERROR]'), body)
+                self.assertNotIn('Exit code: 0\n', body)
+            if calls[0]['arguments'].get('wait') is False:
+                self.assertIn('<|ev:attempted|>', r['text'], 'dispatched is not finished')
+            if fam == 'timed_out':
+                self.assertIn('<|ev:attempted|>', r['text'], 'a timed-out wait is not a known result')
+
+    def test_every_patch_applies_with_git(self):
+        import shutil
+        import subprocess
+        if not shutil.which('git'):
+            self.skipTest('git not installed')
+        for path, before, after, _, _ in patch_drills.EDITS:
+            with tempfile.TemporaryDirectory() as d:
+                subprocess.run(['git', 'init', '-q', d], check=True)
+                os.makedirs(os.path.join(d, os.path.dirname(path)), exist_ok=True)
+                with open(os.path.join(d, path), 'w') as f:
+                    f.write(''.join(x + '\n' for x in before))
+                diff = os.path.join(d, 'change.diff')
+                with open(diff, 'w') as f:
+                    f.write(patch_drills._diff(path, before, after))
+                subprocess.run(['git', 'apply', 'change.diff'], cwd=d, check=True)
+                with open(os.path.join(d, path)) as f:
+                    self.assertEqual(f.read(), ''.join(x + '\n' for x in after), path)
+
+    def test_patch_rows_never_claim_a_merge(self):
+        rows, _ = base.author('patch_drills', patch_drills.FAMILIES, 300, seed=12)
+        for r in rows:
+            ans = r['text'].split('<|answer|>')[1]
+            self.assertNotRegex(ans, r'\b(is|was|got) merged\b', r['id'])
+            for c in _calls(r['text']):
+                if c['name'] == 'shell_patch':
+                    self.assertLessEqual(len(c['arguments']['reason']), 240)
+                    self.assertTrue(c['arguments']['patch'].startswith('--- a/'))
+
+    def test_memory_never_stores_a_secret_and_memory_alone_is_never_verified(self):
+        rows, _ = base.author('memory_drills', memory_drills.FAMILIES, 400, seed=13)
+        for r in rows:
+            calls = _calls(r['text'])
+            for c in calls:
+                if c['name'] == 'memory_write':
+                    self.assertNotRegex(c['arguments']['value'].lower(), r'password|hunter2|pin|api key|kx_live')
+            if calls and all(c['name'].startswith('memory_') for c in calls):
+                self.assertNotIn('<|ev:verified|>', r['text'])
+            if r['provenance']['family'] == 'secret':
+                self.assertEqual(calls, [])
+
+    def test_a_sub_agent_claim_is_checked_before_it_is_called_verified(self):
+        rows, _ = base.author('spawn_drills', spawn_drills.FAMILIES, 400, seed=14)
+        for r in rows:
+            names = [c['name'] for c in _calls(r['text'])]
+            if 'spawn_agent' in names and '<|ev:verified|>' in r['text']:
+                self.assertIn('github_verify_commit', names, r['id'])
+            for c in _calls(r['text']):
+                if c['name'] == 'spawn_agent':
+                    self.assertTrue(c['arguments']['system_prompt'] and c['arguments']['task'])
+
+    def test_search_uses_the_real_timelimit_values(self):
+        rows, _ = base.author('search_drills', search_drills.FAMILIES, 300, seed=15)
+        for r in rows:
+            for c in _calls(r['text']):
+                if c['name'] == 'web_search' and 'timelimit' in c['arguments']:
+                    self.assertIn(c['arguments']['timelimit'], ('d', 'w', 'm'))
+
+
+class ContinuousTrainingTest(unittest.TestCase):
+    """Owner order 2026-12-06: the bots train the model at all times; a benchmark is feedback, never a gate."""
+
+    def test_committed_chain_never_waits_for_a_grade(self):
+        cfg = check_bots.load_config()
+        self.assertIs(cfg['trainer']['auto_chain'], True)
+        self.assertIs(cfg['trainer']['wait_for_grade'], False)
+        self.assertIs(check_bots.plan_mix(cfg)['waits_for_grade'], False)
+
+    def test_planning_needs_no_grade(self):
+        with tempfile.TemporaryDirectory() as d:
+            bus = busmod.Bus(os.path.join(d, 'bus.jsonl'), busmod.load_graph())
+            p, _ = mix_planner.plan(bus, check_bots.load_config(), busmod.load_graph())
+        self.assertIsNone(p['from_run'])
+        self.assertEqual(p['bot_errors'], {})
+        self.assertTrue(all(v > 0 for v in p['weights'].values()))
+
+    def test_wait_for_grade_must_be_a_bool(self):
+        cfg = check_bots.load_config()
+        cfg['trainer']['wait_for_grade'] = 'no'
+        self.assertTrue(any('wait_for_grade' in e for e in check_bots.validate(cfg)))
 
 
 if __name__ == '__main__':

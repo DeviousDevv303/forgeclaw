@@ -92,3 +92,34 @@ def author(bot, families, n, seed, focus=(), max_tokens=None, inbox=(), cycle='c
 
 def pick(rng, seq):
     return seq[rng.randrange(len(seq))]
+
+
+# shell_exec results in the app's own words (src/lib/forgeTools.ts, case 'shell_exec'): the command runs in a GitHub Actions
+# workflow; exit 0 reads "Shell execution complete.", any other exit is a [TOOL ERROR], and wait=false only dispatches.
+def _shell_ids(rng):
+    run = rng.randrange(1000, 9999)
+    return run, f'shell-{1796500000000 + rng.randrange(10**8)}-' + ''.join(rng.choice('abcdefghijklmnopqrstuvwxyz0123456789') for _ in range(6))
+
+
+def shell_ok(rng, command, output):
+    run, inv = _shell_ids(rng)
+    return (f'Shell execution complete.\nRun #{run}\nInvocation: {inv}\nCommand: {command}\nExit code: 0\n\n'
+            f'{output or "(command produced no output)"}')
+
+
+def shell_err(rng, command, code, output):
+    run, inv = _shell_ids(rng)
+    return (f'[TOOL ERROR] Shell execution failed.\nRun #{run}\nInvocation: {inv}\nCommand: {command}\nExit code: {code}\n'
+            f'Conclusion: failure\n\n{output or "(no command output captured)"}')
+
+
+def shell_dispatched(rng):
+    run, inv = _shell_ids(rng)
+    return f'Shell execution dispatched. Run #{run}\nInvocation: {inv}\nURL: https://github.com/DeviousDevv303/forgeclaw/actions/runs/{run}000'
+
+
+def shell_timed_out(rng, seconds):
+    run, inv = _shell_ids(rng)
+    return (f'[TOOL ERROR] Shell execution timed out waiting after {seconds}s, but the run may STILL BE RUNNING on GitHub. '
+            f'Do NOT retry the command (a retry would execute it a second time); open the URL to check. Run #{run}\n'
+            f'Invocation: {inv}\nLast status: in_progress\nConclusion: unknown')
