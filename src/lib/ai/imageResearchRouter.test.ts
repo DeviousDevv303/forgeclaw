@@ -71,11 +71,47 @@ describe.each([['nexus-intelligence', 'nexus-run38'], ['qwen', 'qwen3-8b'], ['mo
     expect(result.success).toBe(false)
   })
 
-  it('a plain image request is unchanged: no search is inserted', async () => {
-    const result = await sendViaRouter({ model, systemPrompt: '', tools: TOOLS, messages: [{ role: 'user', content: 'make me an image of a red fox in snow' }] }, '', provider)
+  it('a plain image request searches for its subject first (owner order 2026-12-06)', async () => {
+    const result = await sendViaRouter({ model, systemPrompt: '', tools: TOOLS, messages: [{ role: 'user', content: 'make me an image of smart dust high tech' }] }, '', provider)
     expect(result.success).toBe(true)
     if (!result.success) return
-    expect(result.response.toolCalls?.map(c => c.name)).not.toContain('web_search')
+    expect(result.response.toolCalls).toHaveLength(1)
+    expect(result.response.toolCalls?.[0]).toMatchObject({ name: 'web_search', input: { query: 'smart dust high tech' } })
+    expect(result.response.toolCalls?.[0]?.id.startsWith('direct-image-')).toBe(false)
+  })
+
+  it('then draws with what the automatic search found', async () => {
+    const ask = 'make me an image of smart dust high tech'
+    const hit = '1. Smart dust - Wikipedia\n   https://en.wikipedia.org/wiki/Smartdust\n   A system of many tiny microelectromechanical sensors (motes).'
+    const result = await sendViaRouter({ model, systemPrompt: '', tools: TOOLS, messages: afterSearch(hit, ask) }, '', provider)
+    expect(result.success).toBe(true)
+    if (!result.success) return
+    const call = result.response.toolCalls?.[0]
+    expect(call?.name).toBe('generate_image')
+    expect(call?.id.startsWith('direct-image-')).toBe(true)
+    expect(String(call?.input.prompt)).toMatch(/smart dust high tech/)
+    expect(String(call?.input.prompt)).toMatch(/microelectromechanical sensors/)
+  })
+
+  it.each([
+    ['failed', '[TOOL ERROR] Live web search did not run (no GitHub token).'],
+    ['found nothing', 'No results for "smart dust high tech"'],
+  ])('still draws from the description when the automatic search %s', async (_label, content) => {
+    const ask = 'make me an image of smart dust high tech'
+    const result = await sendViaRouter({ model, systemPrompt: '', tools: TOOLS, messages: afterSearch(content, ask) }, '', provider)
+    expect(result.success).toBe(true)
+    if (!result.success) return
+    const call = result.response.toolCalls?.[0]
+    expect(call?.name).toBe('generate_image')
+    expect(call?.input.prompt).toBe(ask)
+  })
+
+  it('"no search" skips the look-up and draws on the first step', async () => {
+    const result = await sendViaRouter({ model, systemPrompt: '', tools: TOOLS, messages: [{ role: 'user', content: "make me an image of a red fox in snow, don't search" }] }, '', provider)
+    expect(result.success).toBe(true)
+    if (!result.success) return
+    expect(result.response.toolCalls?.map(c => c.name)).toEqual(['generate_image'])
+    expect(isRouterIssued(result.response.stopReason)).toBe(true)
   })
 })
 

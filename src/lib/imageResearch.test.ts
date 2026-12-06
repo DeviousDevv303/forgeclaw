@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extractImageReference, hasSearchDirective, imageDescriptionWithoutDirective, imagePromptFromResearch, imageResearchQuery } from './imageResearch'
+import { autoImageResearchQuery, extractImageReference, hasSearchDirective, imageDescriptionWithoutDirective, imagePromptFromResearch, imageResearchQuery } from './imageResearch'
 import { isImageGenerationRequest } from './imageRequest'
 
 const SEARCH_OUTPUT = [
@@ -66,5 +66,36 @@ describe('image requests that say to search first', () => {
     expect(prompt.indexOf('make me an image of him fighting')).toBeLessThan(prompt.indexOf('Reference details'))
     expect(prompt).not.toMatch(/search the web/i)
     expect(prompt).toMatch(/bearded/)
+  })
+})
+
+// Owner order 2026-12-06: every image request looks up its subject before it is drawn ("smart dust high tech" came back as
+// a dusty gadget: the generator had nothing telling it what smart dust is).
+describe('the automatic look-up before an image', () => {
+  it.each([
+    ['Make me an image of smart dust high tech', 'smart dust high tech'],
+    ['Make me an image of smart dust high tech iots', 'smart dust high tech iots'],
+    ['Generate me image of tornado in tornado alley', 'tornado in tornado alley'],
+    ['can you draw me a unicorn', 'a unicorn'],
+    ['draw a castle at sunset', 'a castle at sunset'],
+    ['generate a cinematic 16:9 image of a mountain', 'a mountain'],
+    ['hazme una imagen de un gato', 'un gato'],
+    ['I want an image of a beach in a 16:9 frame', 'a beach'],
+    ['make a 9:16 story image of a lighthouse', 'a lighthouse'],
+  ])('%s -> %s', (text, query) => {
+    expect(autoImageResearchQuery(text)).toBe(query)
+  })
+
+  it.each([
+    'make me an image of a red fox in snow, no search',
+    "draw a castle, don't search",
+    'generate a picture of a lighthouse without searching',
+    'make an image of a cat, skip the search',
+  ])('the owner can skip it: %s', text => {
+    expect(autoImageResearchQuery(text)).toBeNull()
+  })
+
+  it('keeps app context out of the query', () => {
+    expect(autoImageResearchQuery('make me an image of a quokka\n\n[RUNTIME_STATE]\nmode: x')).toBe('a quokka')
   })
 })

@@ -79,6 +79,37 @@ export function imageResearchQuery(text: string): string | null {
   return (query.length >= 3 ? query : tidy(task)).slice(0, 200)
 }
 
+/**
+ * Owner order 2026-12-06: an image request goes straight to the Nexus image generator (FLUX.2 klein), and "sometimes it
+ * needs to search the web so that it could actually figure out what it's going to generate". The generator only renders
+ * the words it is given, and no rule can tell which subjects it does not know: the first request under this order,
+ * "smart dust high tech", came back as a gadget covered in dust, because nothing told the generator that smart dust is
+ * a swarm of microscopic sensor chips. So every image request searches first for its subject, unless the owner says not
+ * to; unlike an explicit "search the web first", a failed or empty automatic search does not stop the picture
+ * (providerRouter.nextImageResearchStep draws from the description and the chat says the search found nothing usable).
+ */
+export const AUTO_IMAGE_RESEARCH = true
+
+/** "no search", "don't search", "without searching", "skip the search": the owner opts a request out of the automatic search. */
+const NO_SEARCH = /\b(?:no|without|skip(?:\s+the)?|don'?t|do\s+not)\s+(?:web\s+|online\s+)?(?:search(?:ing)?|look(?:ing)?\s+(?:it\s+)?up|research)\b/i
+const DRAW_LEAD = /^(?:(?:hey|ok|okay)\b[\s,]*)?(?:(?:please|pls|can\s+you|could\s+you|would\s+you|will\s+you)\s+)*(?:draw|paint|sketch|illustrate|render)\b\s*(?:me\s+|us\s+)?/i
+const SUBJECT_AFTER_NOUN = /\b(?:image|picture|pic|photo|illustration|artwork|drawing|painting|portrait|wallpaper|imagen|dibujo|foto|ilustración)s?\s+(?:of|showing|depicting|de)\s+([\s\S]+)$/i
+const FRAMING = /\b(?:in\s+(?:a\s+)?)?\d{1,2}\s*:\s*\d{1,2}(?:\s+(?:frame|format|ratio|aspect(?:\s+ratio)?))?\b|\b(?:landscape|portrait|square|widescreen|vertical|horizontal)\s+(?:frame|format|orientation)\b/gi
+
+/**
+ * The search query for the automatic look-up before an image is drawn: the request's subject, with the creation clause,
+ * the politeness and the framing removed. Null when the owner opted out, the switch is off, or no subject is left.
+ */
+export function autoImageResearchQuery(text: string): string | null {
+  const task = stripEnvelope(text)
+  if (!AUTO_IMAGE_RESEARCH || !task || NO_SEARCH.test(task)) return null
+  // "a cinematic 16:9 image of a mountain": the subject is what the picture is OF; without that phrase, drop the verb.
+  const of = SUBJECT_AFTER_NOUN.exec(task)
+  const rest = of ? of[1] : task.replace(CREATION_CLAUSE, ' ').replace(DRAW_LEAD, ' ')
+  const query = tidy(rest.replace(FRAMING, ' ').replace(FILLER, ' '))
+  return query.length >= 3 ? query.slice(0, 200) : null
+}
+
 /** The user's request with only the search directive removed: the image description as the diffusion model should see it. */
 export function imageDescriptionWithoutDirective(text: string): string {
   let rest = removeDirectives(stripEnvelope(text))
