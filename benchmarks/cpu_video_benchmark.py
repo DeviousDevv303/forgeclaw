@@ -42,6 +42,25 @@ CANDIDATE = os.environ["CANDIDATE"]
 OUT = Path(os.environ.get("BENCH_OUT", "benchmark-output")) / CANDIDATE
 OUT.mkdir(parents=True, exist_ok=True)
 SEED = 20261206
+# Exit cleanly before the kernel OOM killer takes down the whole runner (run 47597068926:
+# exit 137 + runner shutdown, so even the always() artifact upload never ran).
+GUARD_BYTES = int(float(os.environ.get("MEMORY_GUARD_GIB", "0.5")) * 2**30)
+
+
+def memory_guard_trip(vm, sw) -> None:
+    RESULT["failure"] = {
+        "phase": RESULT.get("current_phase"),
+        "error_type": "MemoryGuard",
+        "error": (f"RAM available {vm.available / 2**30:.2f} GiB and swap free {sw.free / 2**30:.2f} GiB "
+                  f"both below {GUARD_BYTES / 2**30:.2f} GiB; aborted before the OOM killer"),
+    }
+    RESULT["finished_utc"] = now_utc()
+    try:
+        RESULT["summary"]["peak_rss_gib_overall"] = round(MEM.global_peak_rss / 2**30, 2)
+        write_result()
+        log_progress({"event": "memory_guard_abort", **RESULT["failure"]})
+    finally:
+        os._exit(3)
 
 
 # ---------------------------------------------------------------- memory sampling
@@ -85,6 +104,8 @@ class MemorySampler:
                     self.peak_swap_used = max(self.peak_swap_used, sw.used)
                     if self.min_available is None or vm.available < self.min_available:
                         self.min_available = vm.available
+                if vm.available < GUARD_BYTES and sw.free < GUARD_BYTES:
+                    memory_guard_trip(vm, sw)
             except psutil.Error:
                 pass
             time.sleep(0.2)
@@ -320,6 +341,7 @@ def run_animatediff(torch) -> None:
     adapter_file = "animatediff_lightning_4step_diffusers.safetensors"
     cfg = {"steps": 4, "guidance_scale": 1.0, "num_frames": 16, "height": 512, "width": 512, "fps": 8,
            "scheduler": "EulerDiscrete(timestep_spacing=trailing, beta_schedule=linear)", "dtype": "float32",
+           "decode_chunk_size": 2, "vae_slicing": True,
            "seed": SEED, "prompts": [p for _, p in ANIMATEDIFF_PROMPTS]}
     RESULT["config"] = cfg
 
@@ -346,6 +368,7 @@ def run_animatediff(torch) -> None:
         pipe.scheduler = EulerDiscreteScheduler.from_config(
             pipe.scheduler.config, timestep_spacing="trailing", beta_schedule="linear"
         )
+        pipe.vae.enable_slicing()
         pipe.set_progress_bar_config(disable=True)
 
     clips = []
@@ -355,6 +378,7 @@ def run_animatediff(torch) -> None:
             out = pipe(
                 prompt=prompt, guidance_scale=cfg["guidance_scale"], num_inference_steps=cfg["steps"],
                 num_frames=cfg["num_frames"], height=cfg["height"], width=cfg["width"],
+                decode_chunk_size=cfg["decode_chunk_size"],
                 generator=torch.Generator("cpu").manual_seed(SEED),
                 callback_on_step_end=step_callback(f"generate_{slug}", timings),
             )
