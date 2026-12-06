@@ -66,7 +66,10 @@ def validate(cfg, contexts=None, root=NEXUS):
     ctx = contexts.get(preset)
     if not isinstance(trainer.get('auto_chain'), bool):
         errors.append('trainer.auto_chain: must be true or false')
-    for key in ('steps', 'batch', 'total_rows'):
+    if trainer.get('total_rows') is not None and (not isinstance(trainer['total_rows'], int)
+                                                   or isinstance(trainer['total_rows'], bool) or trainer['total_rows'] <= 0):
+        errors.append('trainer.total_rows: null (train the full admitted pool) or a positive integer budget')
+    for key in ('steps', 'batch'):
         if not isinstance(trainer.get(key), int) or isinstance(trainer.get(key), bool) or trainer[key] <= 0:
             errors.append(f'trainer.{key}: must be a positive integer')
     if not _num(trainer.get('lr')) or trainer['lr'] <= 0:
@@ -143,7 +146,8 @@ def validate(cfg, contexts=None, root=NEXUS):
 def plan_mix(cfg, failed_lanes=()):
     """Rows per bot for the next run. Failed lanes are boosted, then every weight is capped and renormalised.
 
-    Returns {'base': n, 'bots': {name: n}, 'weights': {name: w}, 'unknown_failed': [...]} where the row counts add up
+    With trainer.total_rows null (the default): no row budget. The run trains the full admitted pool; weights are the
+    sampling weights per bot pool, and 'bots'/'base' are None. With a number: returns row counts per bot that add up
     to trainer.total_rows exactly.
     """
     trainer, steering = cfg['trainer'], cfg['steering']
@@ -171,13 +175,16 @@ def plan_mix(cfg, failed_lanes=()):
         for n in free:
             w[n] += spill * w[n] / free_total
 
-    total_rows = trainer['total_rows']
+    total_rows = trainer.get('total_rows')
+    if total_rows is None:
+        return {'mode': 'full_pool', 'base': None, 'bots': None, 'base_share': trainer['base_share'],
+                'weights': {n: round(v, 6) for n, v in w.items()}, 'unknown_failed': unknown}
     bot_rows_total = total_rows - round(total_rows * trainer['base_share'])
     rows = {n: int(bot_rows_total * v) for n, v in w.items()}
     # Hand the rounding remainder to the largest weights so the plan adds up exactly.
     for n in sorted(w, key=lambda k: -w[k])[: bot_rows_total - sum(rows.values())]:
         rows[n] += 1
-    return {'base': total_rows - sum(rows.values()), 'bots': rows,
+    return {'mode': 'budget', 'base': total_rows - sum(rows.values()), 'bots': rows,
             'weights': {n: round(v, 6) for n, v in w.items()}, 'unknown_failed': unknown}
 
 

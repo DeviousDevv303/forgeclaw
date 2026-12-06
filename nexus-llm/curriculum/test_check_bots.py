@@ -48,7 +48,7 @@ class CheckBotsTest(unittest.TestCase):
         cfg['bots']['image_advisor']['enabled'] = False
         cfg['bots']['context']['mix_weight'] = 0.20
         self.assertEqual(self.errs(cfg), [])
-        self.assertNotIn('image_advisor', cb.plan_mix(cfg)['bots'])
+        self.assertNotIn('image_advisor', cb.plan_mix(cfg)['weights'])
 
     def test_typo_key_rejected(self):
         cfg = copy.deepcopy(self.cfg)
@@ -60,14 +60,31 @@ class CheckBotsTest(unittest.TestCase):
         cfg['trainer']['preset'] = 'huge'
         self.assertTrue(any('trainer.preset' in e for e in self.errs(cfg)))
 
+    def budget(self, n=60000):
+        cfg = copy.deepcopy(self.cfg)
+        cfg['trainer']['total_rows'] = n
+        return cfg
+
+    def test_default_is_full_pool_no_row_cap(self):
+        self.assertIsNone(self.cfg['trainer']['total_rows'])
+        plan = cb.plan_mix(self.cfg, ['coding'])
+        self.assertEqual(plan['mode'], 'full_pool')
+        self.assertIsNone(plan['bots'])
+        self.assertAlmostEqual(sum(plan['weights'].values()), 1.0, places=5)
+
+    def test_bad_budget_rejected(self):
+        self.assertTrue(any('total_rows' in e for e in self.errs(self.budget(0))))
+        self.assertEqual(self.errs(self.budget()), [])
+
     def test_plan_adds_up_exactly(self):
+        cfg = self.budget()
         for failed in ([], ['coding'], ['shell', 'coding', 'context']):
-            plan = cb.plan_mix(self.cfg, failed)
-            self.assertEqual(plan['base'] + sum(plan['bots'].values()), self.cfg['trainer']['total_rows'])
+            plan = cb.plan_mix(cfg, failed)
+            self.assertEqual(plan['base'] + sum(plan['bots'].values()), cfg['trainer']['total_rows'])
 
     def test_failed_lane_gets_more_rows(self):
-        before = cb.plan_mix(self.cfg)['bots']['coding']
-        after = cb.plan_mix(self.cfg, ['coding'])['bots']['coding']
+        before = cb.plan_mix(self.budget())['bots']['coding']
+        after = cb.plan_mix(self.budget(), ['coding'])['bots']['coding']
         self.assertGreater(after, before)
 
     def test_no_cap_by_default(self):

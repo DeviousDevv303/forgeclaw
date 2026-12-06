@@ -21,7 +21,8 @@ word** — the chain trains and grades, it never seats.
 | `max_tokens` | Length limit for its rows. Must fit the preset's context (read from `loop-tree/train/model.py`, ctx − 10). For long rows, switch `trainer.preset`: `small-copy-ind-1k` (rows up to 1014), `small-copy-ind-2k` (up to 2038), `nexus-30m-2k` (bigger model, up to 2038). The checker names the preset that fits. A preset switch starts that run from scratch. |
 | `focus` | Free-text emphasis for the bot's authoring. |
 
-Global: `trainer.*` (preset, steps, lr, batch, warm start, total rows, `base_share` = rehearsal of the prior mix against
+Global: `trainer.*` (preset, steps, lr, batch, warm start, `total_rows` — `null` = no row budget, the run trains the
+full admitted pool and `mix_weight` becomes each pool's sampling weight; a number = a row budget split by weight — `base_share` = rehearsal of the prior mix against
 forgetting), `steering.failed_lane_boost` (multiplier for lanes that failed the last grade, 1 = none), `steering.max_bot_weight`
 (`null` = no cap; set a fraction to cap any one bot). `exam_guard.enabled` must be `true` — frozen exam items never enter training
 (program law §3.1); the checker rejects any config that turns it off, and checks every listed exam file exists.
