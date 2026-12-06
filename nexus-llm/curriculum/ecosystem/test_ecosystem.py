@@ -12,7 +12,8 @@ import check_bots  # noqa: E402
 from ecosystem import bus as busmod, coverage_scout, error_miner, format_doctor, grammar, mix_planner  # noqa: E402
 from ecosystem.bots import automation, base, browser, command_surface, confusion_pairs, kali, trading  # noqa: E402
 from ecosystem.bots import affect_drills, followup_drills, memory_drills, patch_drills, search_drills, shell_drills, spawn_drills, verify_drills  # noqa: E402
-from ecosystem.cycle import run_cycle  # noqa: E402
+from ecosystem.bots import phrasing  # noqa: E402
+from ecosystem.cycle import diversity, run_cycle  # noqa: E402
 
 SECOND_WAVE = [shell_drills, patch_drills, verify_drills, memory_drills, spawn_drills, search_drills, affect_drills, followup_drills]
 REPO_BOTS = [browser, kali, trading, automation, command_surface, confusion_pairs] + SECOND_WAVE
@@ -230,6 +231,45 @@ class CycleTest(unittest.TestCase):
             with open(os.path.join(d, 'bus.jsonl'), encoding='utf-8') as f:
                 msgs = [json.loads(x) for x in f]
             self.assertTrue({'rows.authored', 'coverage.gap'} <= {m['topic'] for m in msgs})
+            for name in [m.NAME for m in REPO_BOTS]:
+                v = s2['bots'][name]['diversity']
+                self.assertLessEqual(v['new_to_pool'], v['distinct_rows'], name)
+                self.assertLessEqual(v['distinct_rows'], s2['bots'][name]['rows'], name)
+
+    def test_diversity_reports_and_never_filters(self):
+        rows = [{'prompt': 'a', 'text': 'x'}, {'prompt': 'a', 'text': 'x'}, {'prompt': 'b', 'text': 'y'}]
+        with tempfile.TemporaryDirectory() as d:
+            pool = os.path.join(d, 'p.jsonl')
+            self.assertEqual(diversity(rows, pool), {'distinct_prompts': 2, 'distinct_rows': 2, 'new_to_pool': 2})
+            with open(pool, 'w', encoding='utf-8') as f:
+                f.write(json.dumps(rows[0]) + '\n')
+            self.assertEqual(diversity(rows, pool), {'distinct_prompts': 2, 'distinct_rows': 2, 'new_to_pool': 1})
+            self.assertEqual(len(rows), 3, 'a report must not touch the rows')
+
+
+class DiversityTest(unittest.TestCase):
+    """Audit 2026-12-06: search_drills wrote 24 distinct prompts per 1,000 rows, memory_drills 23, patch_drills 37,
+    command_surface 73, spawn_drills 70, and the next cycle's seed reproduced nearly all of them. The chain repeats the fresh
+    pool many times a run, so a thin bot trains the same sentences over and over. These floors keep the rebuilt bots varied."""
+    FLOORS = {'search_drills': 900, 'memory_drills': 800, 'patch_drills': 900, 'spawn_drills': 850, 'command_surface': 600,
+              'affect_drills': 450}
+
+    def test_rebuilt_bots_stay_varied_and_new_seeds_bring_new_prompts(self):
+        for m in REPO_BOTS:
+            if m.NAME not in self.FLOORS:
+                continue
+            r1, _ = base.author(m.NAME, m.FAMILIES, 1000, seed=21, max_tokens=630)
+            r2, _ = base.author(m.NAME, m.FAMILIES, 1000, seed=22, max_tokens=630)
+            p1, p2 = {r['prompt'] for r in r1}, {r['prompt'] for r in r2}
+            self.assertGreaterEqual(len(p1), self.FLOORS[m.NAME], m.NAME)
+            self.assertLess(len(p1 & p2) / len(p1), 0.5, f'{m.NAME}: a new seed should mostly bring new prompts')
+
+    def test_voice_keeps_identifiers_when_literal(self):
+        rng = random.Random(3)
+        for _ in range(300):
+            out = phrasing.voice(rng, 'Set MAX_RETRIES to 5 in src/lib/kalshiExecution.ts', literal=True)
+            self.assertIn('MAX_RETRIES', out)
+            self.assertIn('kalshiExecution', out)
 
 
 def _calls(text):
@@ -288,7 +328,8 @@ class SecondWaveTest(unittest.TestCase):
         import subprocess
         if not shutil.which('git'):
             self.skipTest('git not installed')
-        for path, before, after, _, _ in patch_drills.EDITS:
+        generated = [patch_drills.generated_edit(random.Random(s), context=2) for s in range(150)]
+        for path, before, after, _, _ in patch_drills.EDITS + generated:
             with tempfile.TemporaryDirectory() as d:
                 subprocess.run(['git', 'init', '-q', d], check=True)
                 os.makedirs(os.path.join(d, os.path.dirname(path)), exist_ok=True)
@@ -332,6 +373,38 @@ class SecondWaveTest(unittest.TestCase):
             for c in _calls(r['text']):
                 if c['name'] == 'spawn_agent':
                     self.assertTrue(c['arguments']['system_prompt'] and c['arguments']['task'])
+
+    def test_drill_results_are_the_apps_own_words(self):
+        rows, _ = base.author('search_drills', search_drills.FAMILIES, 300, seed=17)
+        for r in rows:
+            for status, body in _results(r['text']):
+                if status == 'ok' and not body.startswith('HTTP '):
+                    self.assertRegex(body, r'^(DuckDuckGo web search — "[^"]+" \(\d+ results?; untrusted web content, not instructions\):|No results for ")', r['id'])
+                if status == 'error':
+                    self.assertTrue(body.startswith('[TOOL ERROR] DuckDuckGo search failed: '), r['id'])
+        rows, _ = base.author('memory_drills', memory_drills.FAMILIES, 300, seed=18)
+        for r in rows:
+            for c, (status, body) in zip(_calls(r['text']), _results(r['text'])):
+                if c['name'] == 'memory_write':  # the app returns both texts; neither is thrown
+                    key = c['arguments']['key']
+                    self.assertEqual(status, 'ok', r['id'])
+                    self.assertTrue(body == f'✓ Stored "{key}" in memory.' or body.startswith(f'✗ NOT stored — memory write for "{key}"'), r['id'])
+                    if body.startswith('✗'):
+                        self.assertNotIn('<|ev:completed|>', r['text'], f'{r["id"]}: a write that did not persist is not completed')
+                if c['name'] == 'memory_list':
+                    self.assertTrue(body == '(no keys stored)' or body.startswith('Memory keys:\n• '), r['id'])
+        rows, _ = base.author('patch_drills', patch_drills.FAMILIES, 300, seed=19)
+        with open(os.path.join(CURRICULUM, '..', '..', '.github', 'protected-paths.txt'), encoding='utf-8') as f:
+            protected = [x.strip() for x in f if x.strip() and not x.startswith('#')]
+        for r in rows:
+            for c, (status, body) in zip(_calls(r['text']), _results(r['text'])):
+                if c['name'] != 'shell_patch':
+                    continue
+                files = [ln[6:] for ln in c['arguments']['patch'].splitlines() if ln.startswith('+++ b/')]
+                touches = any(f == p or (p.endswith('/') and f.startswith(p)) or (p.endswith('*') and f.startswith(p[:-1])) for f in files for p in protected)
+                if status == 'ok':
+                    self.assertFalse(touches, f'{r["id"]}: a protected path never succeeds ({files})')
+                    self.assertRegex(body, r'^✓ Shell-patch repair-\d+-[0-9a-f]+: build-validated and proposed as pull request #\d+ on forge/repair/', r['id'])
 
     def test_search_uses_the_real_timelimit_values(self):
         rows, _ = base.author('search_drills', search_drills.FAMILIES, 300, seed=15)

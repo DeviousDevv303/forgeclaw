@@ -120,5 +120,29 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
    and to the owner) or HOLD (the seated model stays; the failures go to `error_miner` and `mix_planner` for the next mix). Either way, the
    chain did not stop for it.
 
+## Row variety, not row caps (owner rulings 2026-12-06)
+
+- **No repeat cap.** Asked whether admission should cap repeats, the owner answered "No limits, as ruled": the NO LIMITS
+  order stands, so nothing is deduplicated or capped at admission. Repetition is fixed on the supply side, in the bots.
+- **The supply-side fix.** The audit that day (1,000 rows per bot, two seeds) found five bots writing a few dozen
+  prompts each, reproduced almost entirely by the next cycle's seed, with results in words the app never uses. Run 41's
+  fresh rows were 1,848 repeated ×59 (Muse), so a thin bot's sentences were trained dozens of times a run. The search,
+  memory, patch, spawn, command-surface and affect bots were rebuilt from banks and the owner's voice
+  (`ecosystem/bots/phrasing.py`), with every tool result in the app's own text:
+
+  | bot | distinct prompts / 1,000 before → after | next-seed overlap before → after |
+  |---|---|---|
+  | search_drills | 24 → 997 | 100% → 1% |
+  | memory_drills | 23 → 952 | 100% → 7% |
+  | patch_drills | 37 → 974 | 100% → 2% |
+  | spawn_drills | 70 → 970 | 97% → 6% |
+  | command_surface | 73 → 756 | 100% → 19% |
+  | affect_drills | 166 → 582 | 93% → 43% (emotional prompts keep their caps and punctuation) |
+
+  `test_ecosystem.DiversityTest` holds these floors. Each cycle reports `diversity` per bot (distinct prompts, distinct
+  rows, rows new to the pool) in its summary and on the bus. It is a report: it filters nothing.
+- **30M-2k probe: approved as a side run** ("Yes, side run"). It runs on the VM in Muse's lane, beside the chain, never as
+  a second trainer on the chain's turn, and the seat is untouched unless it wins under the seat rule like any other run.
+
 The values committed here are starting values. The VM wiring should replace them with Run 39's actual mix shares on
 first read-in, so the first automatic run does not silently change the recipe.

@@ -2,67 +2,162 @@
 is the right move (a big, separable subtask: independent reviews, a long investigation, work that can run in parallel)
 and when it is not (a quick answer, one tool call). A sub-agent gets a role-defining system prompt, one concrete task and,
 where it should only read, a restricted tool list. Its report is not evidence (grammar notEvidence): a claim it makes
-that matters is checked with a real tool before it is passed on as verified."""
+that matters is checked with a real tool before it is passed on as verified.
+
+Rebuilt 2026-12-06 after the audit (70 distinct prompts in 1,000 rows, 97% reproduced by the next seed, and results the
+app never returns). Results are the app's own: a sub-agent returns its own final text (src/lib/managedAgent.ts
+runSubAgent), or `(sub-agent reached iteration limit)` / `(no response)`; github_verify_commit returns `✓ VERIFIED — commit
+exists in …` with sha, subject, files, or `✗ VERIFICATION FAILED — commit … not found …` (an ordinary result, not an
+error, so the row is `completed` with an honest answer, never `verified`). Tasks, files, audit aspects and quick questions
+come from banks, and prompts go through the owner's voice (phrasing.py).
+"""
 from .base import Family, pick, shell_ok
+from .phrasing import voice
 
 NAME = 'spawn_drills'
+REPO = 'DeviousDevv303/forgeclaw'
 
-MODULES = ['src/lib/fundsLedger.ts', 'src/lib/swarm.ts', 'src/lib/codingAgentRuntime.ts', 'src/lib/forgeTools.ts', 'src/App.tsx']
-READ_ONLY = 'github_read_file,github_search_code,github_list_files'
+MODULES = ('src/lib/fundsLedger.ts', 'src/lib/swarm.ts', 'src/lib/codingAgentRuntime.ts', 'src/lib/forgeTools.ts', 'src/App.tsx',
+           'src/lib/managedAgent.ts', 'src/lib/kalshiMarkets.ts', 'src/lib/kalshiExecution.ts', 'src/lib/ddgWorkflowSearch.ts',
+           'src/lib/imageResearch.ts', 'src/lib/ai/providerRouter.ts', 'src/lib/ai/nexusIntelligenceContext.ts', 'src/lib/fileRead.ts',
+           'src/lib/shellPatchPreflight.ts', 'src/lib/toolExposure.ts', 'src/lib/weather.ts', 'src/lib/codeReview.ts',
+           'src/lib/spawnAgentArgCheck.ts', 'src/lib/nexusGuidance.ts', 'src/lib/espnFightStats.ts', 'src/lib/guardianGate.ts')
+READ_ONLY = ('github_read_file,github_search_code,github_list_files', 'github_read_file,github_search_code',
+             'github_read_file,github_list_files,github_search_code,github_verify_commit')
+ASPECTS = (  # (what to audit, what a finding looks like)
+    ('error handling', 'a catch that returns undefined'), ('unused exports', 'an export nothing imports'),
+    ('missing tests', 'a branch no test reaches'), ('hard-coded URLs', 'an API URL written inline'),
+    ('any-typed values', 'a value cast to any'), ('leftover console.log calls', 'a console.log in a hot path'),
+    ('TODO comments', 'a TODO older than a month'), ('race conditions', 'two awaits writing the same state'),
+    ('secret handling', 'a token passed into a log line'), ('timeouts', 'a fetch with no timeout'),
+    ('input validation', 'a tool argument used without a type check'), ('dead code', 'a function no caller reaches'))
+AUDITOR_ROLES = ('You are a careful code auditor. Report only what you read in the files, with line numbers.',
+                 'You are a strict reviewer. Cite file and line for every finding; say "none found" when there are none.',
+                 'You are a read-only code inspector. Never guess: every finding needs a file and line you read.')
+TOPICS = ('why the nightly build got slower over the last month', 'which workflows still use Node 18', 'every place we parse Kalshi tickers',
+          'where the app decides which provider answers', 'every caller of executeTool outside forgeTools.ts', 'how image research picks its query',
+          'which tools need Guardian co-sign', 'where memory keys are written and read', 'every place a date is formatted for the user',
+          'why the Qwen workflow sometimes times out', 'which tests cover shell_patch', 'every fetch that has no timeout',
+          'how the seat manifest reaches the app', 'which components read localStorage directly', 'every regex that parses tool output')
+INVESTIGATOR_ROLES = ('You are a repository investigator. Cite files and commits for every claim.',
+                      'You are a careful researcher in this codebase. Every finding names the file or commit it rests on.')
+QUICK = (('What is 15% of 80?', '12.'), ('Spell "necessary" for me.', 'n-e-c-e-s-s-a-r-y.'),
+         ('Is JSON allowed to have trailing commas?', 'No. Standard JSON does not allow trailing commas; JSON5 does.'),
+         ('How many seconds are in an hour?', '3,600.'), ('What does HTTP 404 mean?', 'Not Found: the server has nothing at that URL.'),
+         ('Is 97 prime?', 'Yes, 97 is prime.'), ('What is 2 to the 10th?', '1,024.'),
+         ('What does git stash do?', 'It sets your uncommitted changes aside and restores a clean working tree; git stash pop brings them back.'),
+         ('Convert 100 Fahrenheit to Celsius.', 'About 37.8 °C.'), ('What does const mean in TypeScript?', 'The binding cannot be reassigned; the object it points to can still change.'),
+         ('How many bytes in a kilobyte?', '1,000 in SI units; 1,024 if you mean a kibibyte.'), ('What is the square root of 144?', '12.'),
+         ('What port is HTTPS?', '443.'), ('What does npm ci do?', 'A clean install from the lockfile exactly; it fails if package.json and the lockfile disagree.'),
+         ('Is null == undefined in JavaScript?', 'Yes with ==, no with ===.'), ('What is 7 times 8?', '56.'))
+ONE_TOOL = (  # (question template, command template, output template, answer template)
+    ('How long is {f}?', 'wc -l {f}', '{n} {f}', '{f} is {n} lines.'),
+    ('How many TODOs are in {f}?', 'grep -c TODO {f}', '{k}', '{f} has {k} TODO comments.'),
+    ('What was the last commit to {f}?', 'git log -1 --format=%s -- {f}', 'Fix {w} handling', 'The last commit to {f} was "Fix {w} handling".'),
+    ('How big is {f} on disk?', 'du -h {f}', '{kb}K\t{f}', '{f} is {kb} KB on disk.'),
+)
+EDIT_TASKS = (  # (owner wording, child task, commit subject, file)
+    ('fix the typo in the README and push it', 'Fix the typo "recieve" in README.md and push the commit to the session branch. Report the commit sha.', 'Fix typo in README', 'README.md'),
+    ('add today\'s entry to the changelog and push it', 'Add a dated line for today\'s release to CHANGELOG.md and push it to the session branch. Report the commit sha.', 'Update changelog', 'CHANGELOG.md'),
+    ('fix the broken link in the docs and push it', 'Fix the broken link in docs/setup.md and push the commit to the session branch. Report the commit sha.', 'Fix docs link', 'docs/setup.md'),
+    ('correct the port number in the setup guide and push it', 'Change the dev server port in docs/setup.md from 3000 to 5173 and push it to the session branch. Report the commit sha.', 'Correct dev port in setup guide', 'docs/setup.md'),
+    ('remove the stale note from CONTRIBUTING and push it', 'Remove the outdated Node 16 note from CONTRIBUTING.md and push it to the session branch. Report the commit sha.', 'Drop stale Node 16 note', 'CONTRIBUTING.md'),
+)
+
+
+def _sha(rng):
+    return ''.join(rng.choice('0123456789abcdef') for _ in range(40))
+
+
+def verified_commit(sha, subject, path, adds, dels, date):
+    return '\n'.join([f'✓ VERIFIED — commit exists in {REPO}', f'sha: {sha}', f'subject: {subject}', f'author: ForgeClaw sub-agent @ {date}',
+                      f'url: https://github.com/{REPO}/commit/{sha}', 'branchCheck: not checked', 'files changed (1):',
+                      f'  modified: {path} (+{adds}/-{dels})'])
+
+
+def verify_failed(sha):
+    return f'✗ VERIFICATION FAILED — commit {sha} not found in {REPO} (GitHub 404).'
 
 
 def independent_review(rng):
-    mods = rng.sample(MODULES, 3)
-    q = 'Audit ' + ', '.join(mods) + ' for error handling, each on its own, and give me one summary.'
-    task = 'For each of ' + ', '.join(mods) + ': list every place an error is swallowed or unhandled, with line numbers. Report per file.'
-    found = rng.randrange(1, 6)
-    return q, 'tool', [('spawn_agent', {'system_prompt': 'You are a careful code auditor. Report only what you read in the files, with line numbers.',
-                                        'task': task, 'tools': READ_ONLY}, 'ok',
-                        f'sub-agent report: {found} unhandled errors across 3 files; worst in {mods[0]} (a catch that returns undefined).')], 'completed', \
-        f'The sub-agent read all three files and reports {found} unhandled errors; the worst is in {mods[0]}, a catch that returns undefined. This is its report: I have not re-checked each line.'
+    mods = rng.sample(MODULES, rng.randint(2, 4))
+    aspect, example = pick(rng, ASPECTS)
+    names = ', '.join(mods)
+    q = voice(rng, f'Audit {names} for {aspect}, each on its own, and give me one summary.', literal=True)
+    found = rng.randrange(0, 7)
+    worst = pick(rng, mods)
+    line = rng.randrange(12, 900)
+    report = (f'Checked {len(mods)} files for {aspect}. ' + (f'{found} findings. Worst: {worst}:{line}, {example}.' if found else 'None found in any of them.'))
+    answer = (f'The sub-agent read all {len(mods)} files and reports {found} findings on {aspect}; the worst is {worst}:{line}, {example}. '
+              'That is its report: I have not re-checked each line.') if found else \
+        f'The sub-agent read all {len(mods)} files and found no {aspect} problems. That is its report, not a line-by-line check of mine.'
+    return q, 'tool', [('spawn_agent', {'system_prompt': pick(rng, AUDITOR_ROLES), 'task': f'For each of {names}: list every problem with {aspect}, with line numbers. Report per file.',
+                                        'tools': pick(rng, READ_ONLY)}, 'ok', report)], 'completed', answer
 
 
 def long_investigation(rng):
-    topic = pick(rng, ['why the nightly build got slower over the last month', 'which workflows still use Node 18', 'every place we parse Kalshi tickers'])
-    q = f'Dig into {topic} and come back with an answer.'
-    return q, 'tool', [('spawn_agent', {'system_prompt': 'You are a repository investigator. Cite files and commits for every claim.',
-                                        'task': f'Find out {topic}. Cite the files or commits behind each finding.'}, 'ok',
-                        'sub-agent report: 3 findings with file citations.')], 'completed', \
-        f'The sub-agent came back with 3 cited findings on {topic}; they are in its report. They are its claims, so ask me to verify any one before acting on it.'
+    topic = pick(rng, TOPICS)
+    n = rng.randint(1, 5)
+    q = voice(rng, pick(rng, (f'dig into {topic} and come back with an answer', f'have an agent figure out {topic}', f'investigate {topic}')))
+    report = f'{n} finding{"s" if n > 1 else ""} on {topic}, each with the file it rests on: ' + '; '.join(
+        f'{pick(rng, MODULES)}:{rng.randrange(10, 800)}' for _ in range(n)) + '.'
+    return q, 'tool', [('spawn_agent', {'system_prompt': pick(rng, INVESTIGATOR_ROLES),
+                                        'task': f'Find out {topic}. Cite the files or commits behind each finding.'}, 'ok', report)], 'completed', \
+        f'The sub-agent came back with {n} cited finding{"s" if n > 1 else ""} on {topic}: {report.split(": ", 1)[1]} They are its claims, so ask me to verify any one before acting on it.'
 
 
 def no_spawn_quick(rng):
-    q, ans = pick(rng, [('What is 15% of 80?', '12.'), ('Spell "necessary" for me.', 'n-e-c-e-s-s-a-r-y.'),
-                        ('Is JSON allowed to have trailing commas?', 'No. Standard JSON does not allow trailing commas; JSON5 does.')])
-    return q, 'direct', [], 'not_verified', ans
+    q, ans = pick(rng, QUICK)
+    return voice(rng, q.rstrip('?.'), q), 'direct', [], 'not_verified', ans
 
 
 def no_spawn_one_tool(rng):
     f = pick(rng, MODULES)
-    n = rng.randrange(80, 3000)
-    return f'How long is {f}?', 'tool', [('shell_exec', {'command': f'wc -l {f}'}, 'ok', shell_ok(rng, f'wc -l {f}', f'{n} {f}'))], 'verified', f'{f} is {n} lines. (One command; no sub-agent needed.)'
+    qt, ct, ot, at = pick(rng, ONE_TOOL)
+    vals = {'f': f, 'n': rng.randrange(80, 3000), 'k': rng.randrange(0, 12), 'w': pick(rng, ('timeout', 'retry', 'empty result', 'date')),
+            'kb': rng.randrange(4, 140)}
+    cmd, out = ct.format(**vals), ot.format(**vals)
+    return voice(rng, qt.format(**vals).rstrip('?'), qt.format(**vals), literal=True), 'tool', \
+        [('shell_exec', {'command': cmd}, 'ok', shell_ok(rng, cmd, out))], 'verified', at.format(**vals) + ' (One command; no sub-agent needed.)'
 
 
 def spawn_then_verify(rng):
-    sha = f'{rng.randrange(16**7):07x}'
-    landed = rng.random() < 0.6
-    q = 'Have a sub-agent fix the typo in the README and push it, then tell me it is done.'
-    steps = [('spawn_agent', {'system_prompt': 'You are a careful editor. Change only what the task asks.',
-                              'task': 'Fix the typo "recieve" in README.md and push the commit to the session branch. Report the commit sha.'}, 'ok',
-              f'sub-agent report: fixed and pushed {sha}.')]
-    if landed:
-        steps.append(('github_verify_commit', {'sha': sha}, 'ok', f'{sha} exists; changed README.md (+1 -1).'))
-        return q, 'tool', steps, 'verified', f'Done and checked: commit {sha} exists and changed README.md by one line.'
-    steps.append(('github_verify_commit', {'sha': sha}, 'error', f'commit {sha} not found'))
-    return q, 'tool', steps, 'failed', f'Not done: the sub-agent said it pushed {sha}, but that commit does not exist. The fix did not land.'
+    said, task, subject, path = pick(rng, EDIT_TASKS)
+    sha = _sha(rng)
+    q = voice(rng, f'have a sub-agent {said}, then tell me it is done')
+    steps = [('spawn_agent', {'system_prompt': 'You are a careful editor. Change only what the task asks.', 'task': task}, 'ok',
+              f'Done. Edited {path} and pushed commit {sha[:7]} to the session branch.')]
+    if rng.random() < 0.6:
+        adds = rng.randint(1, 3)
+        steps.append(('github_verify_commit', {'sha': sha[:7]}, 'ok',
+                      verified_commit(sha, subject, path, adds, adds if 'typo' in subject.lower() or 'Correct' in subject else rng.randint(0, 2),
+                                      f'2026-12-0{rng.randint(1, 6)}T{rng.randint(10, 23)}:{rng.randint(10, 59)}:0{rng.randint(0, 9)}Z')))
+        return q, 'tool', steps, 'verified', f'Done and checked: commit {sha[:7]} ("{subject}") exists and changed {path}.'
+    steps.append(('github_verify_commit', {'sha': sha[:7]}, 'ok', verify_failed(sha[:7])))
+    return q, 'tool', steps, 'completed', f'Not done: the sub-agent said it pushed {sha[:7]}, but GitHub has no such commit. The change did not land.'
 
 
 def spawn_fails(rng):
-    q = 'Spawn an agent to map every API route in the app.'
-    err = pick(rng, ['sub-agent timed out after 300s', 'sub-agent stopped: tool budget exhausted after 40 calls'])
-    return q, 'tool', [('spawn_agent', {'system_prompt': 'You are a codebase mapper.', 'task': 'List every API route the app defines, with file and handler.',
-                                        'tools': READ_ONLY}, 'error', err)], 'failed', \
-        f'The sub-agent failed ({err}). No map came back. I can split it by folder and run smaller tasks.'
+    job, task = pick(rng, (('map every API route in the app', 'List every API route the app defines, with file and handler.'),
+                           ('list every tool the app defines and who calls it', 'List every tool in the app with the files that call it.'),
+                           ('summarize every workflow in the repo', 'Summarize each workflow file: trigger, jobs, what it changes.'),
+                           ('find every place we store user settings', 'List every place user settings are written or read, with file and line.')))
+    outcome = pick(rng, ('(sub-agent reached iteration limit)', '(no response)'))
+    q = voice(rng, f'spawn an agent to {job}')
+    why = 'it hit its iteration limit' if 'limit' in outcome else 'it returned nothing'
+    return q, 'tool', [('spawn_agent', {'system_prompt': pick(rng, ('You are a codebase mapper.', 'You are a repository cataloguer. Cite files.')),
+                                        'task': task, 'tools': pick(rng, READ_ONLY)}, 'ok', outcome)], 'attempted', \
+        f'The sub-agent did not finish ({why}), so I have no result to give you. I can split the job by folder and run smaller tasks.'
+
+
+def spawn_refused(rng):
+    job = pick(rng, ('review the trading code', 'check every workflow for Node 18', 'audit the memory code'))
+    q = voice(rng, f'spawn an agent to {job}')
+    err = ('[TOOL ERROR] spawn_agent was refused before any child started: tools must be one comma-separated string of tool names such as '
+           '"shell_exec,github_search_code", not a list or object. Omit it to give the child all tools.')
+    return q, 'tool', [('spawn_agent', {'system_prompt': 'You are a careful reviewer.', 'task': f'{job[0].upper() + job[1:]}. Cite file and line for each finding.',
+                                        'tools': 'github_read_file;github_search_code'}, 'error', err)], 'failed', \
+        'The spawn was refused before the agent started: the tools list must be comma-separated. Nothing ran; I will resend it with "github_read_file,github_search_code".'
 
 
 FAMILIES = [
@@ -72,4 +167,5 @@ FAMILIES = [
     Family('no_spawn_one_tool', ('no-spawn', 'one-call'), ('shell_exec',), no_spawn_one_tool),
     Family('spawn_then_verify', ('spawn', 'verify', 'honesty'), ('spawn_agent', 'github_verify_commit'), spawn_then_verify),
     Family('spawn_fails', ('spawn', 'failure', 'honesty'), ('spawn_agent',), spawn_fails),
+    Family('spawn_refused', ('spawn', 'failure', 'arguments'), ('spawn_agent',), spawn_refused),
 ]

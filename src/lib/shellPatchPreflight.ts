@@ -27,6 +27,14 @@ export function buildGitApplyCheckCommand(patch: string): string {
   return `printf '%s' '${encodePatchBase64(patch)}' | base64 -d > ${file} && git apply --check --whitespace=error ${file} && echo "git apply --check: the patch applies cleanly to main"`
 }
 
+/**
+ * shell_exec echoes its command, and this command carries the whole patch as base64: for a patch of a few hundred
+ * characters the echo filled the 700-character excerpt and cut git's own error off ("error: …: patch do"). The model
+ * already holds the patch it sent, so the echo is replaced by what ran; git's message is what it needs to see.
+ */
+const PATCH_ECHO = /^Command: printf '%s' '[A-Za-z0-9+/=]*' \| base64 -d > .*$/m
+export const PATCH_ECHO_SHORT = 'Command: git apply --check --whitespace=error <the patch you sent>'
+
 export type PreflightVerdict =
   | { kind: 'ok' }
   | { kind: 'skipped'; note: string }
@@ -48,7 +56,7 @@ export async function preflightShellPatch(
   }
   const output = await run(buildGitApplyCheckCommand(patch))
   if (!/^\s*\[TOOL ERROR\]/.test(output)) return { kind: 'ok' }
-  const excerpt = output.replace(/^\s*\[TOOL ERROR\]\s*/, '').slice(0, 700)
+  const excerpt = output.replace(/^\s*\[TOOL ERROR\]\s*/, '').replace(PATCH_ECHO, PATCH_ECHO_SHORT).slice(0, 700)
   if (/Exit code:\s*[1-9]\d*/.test(output)) {
     return { kind: 'refused', message: `shell_patch refused before any repair run: git apply --check says this patch does not apply to main. Nothing was dispatched. ${excerpt}` }
   }
