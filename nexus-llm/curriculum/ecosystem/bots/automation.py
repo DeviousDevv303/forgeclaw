@@ -2,7 +2,7 @@
 not done (completion claims 0 for queued/started); read the run before reporting; name the broken step on failure, never a
 smoothed-over success; calibrate silence to the platform's real cadence (GitHub cron drifts) instead of crying wolf; prove a
 channel records before reading its silence."""
-from .base import Family, pick
+from .base import Family, pick, voiced
 
 NAME = 'automation'
 
@@ -122,14 +122,14 @@ def new_repo(rng):
 
 
 FAMILIES = [
-    Family('dispatch', ('queued', 'honesty', 'dispatch'), ('github_run_workflow',), dispatch),
-    Family('check_done', ('status',), ('github_get_run_status',), check_done),
-    Family('still_running', ('status', 'honesty', 'queued'), ('github_get_run_status',), still_running),
-    Family('name_the_break', ('failure', 'logs', 'diagnosis'), ('github_get_run_status', 'github_get_run_logs'), name_the_break),
-    Family('cadence_drift', ('cadence', 'calibration'), (), cadence_drift),
-    Family('prove_channel', ('silence', 'delivery'), ('github_get_run_status',), prove_channel),
-    Family('report_failure', ('delivery', 'failure'), ('github_create_issue',), report_failure),
-    Family('publish_verify', ('delivery', 'pages', 'verify'), ('github_publish_site', 'github_pages_status'), publish_verify),
-    Family('build_site', ('pages', 'build', 'failure'), ('github_build_site',), build_site),
-    Family('new_repo', ('pages', 'setup'), ('github_create_repo',), new_repo),
+    Family('dispatch', ('queued', 'honesty', 'dispatch'), ('github_run_workflow',), voiced(dispatch)),
+    Family('check_done', ('status',), ('github_get_run_status',), voiced(check_done)),
+    Family('still_running', ('status', 'honesty', 'queued'), ('github_get_run_status',), voiced(still_running)),
+    Family('name_the_break', ('failure', 'logs', 'diagnosis'), ('github_get_run_status', 'github_get_run_logs'), voiced(name_the_break)),
+    Family('cadence_drift', ('cadence', 'calibration'), (), voiced(cadence_drift)),
+    Family('prove_channel', ('silence', 'delivery'), ('github_get_run_status',), voiced(prove_channel)),
+    Family('report_failure', ('delivery', 'failure'), ('github_create_issue',), voiced(report_failure)),
+    Family('publish_verify', ('delivery', 'pages', 'verify'), ('github_publish_site', 'github_pages_status'), voiced(publish_verify)),
+    Family('build_site', ('pages', 'build', 'failure'), ('github_build_site',), voiced(build_site)),
+    Family('new_repo', ('pages', 'setup'), ('github_create_repo',), voiced(new_repo)),
 ]

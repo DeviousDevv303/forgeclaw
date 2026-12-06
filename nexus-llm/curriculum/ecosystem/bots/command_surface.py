@@ -64,14 +64,41 @@ HEADER, FUNDS = _funds_usage()
 LIMITS = _limit_keys(FUNDS.get('limits'))
 SCULPT = 'parseSculptCommand' in _read('src/lib/sculptCommand.ts')
 SHELL = bool(re.search(r'\\/shell', _read('src/lib/codingAgentRuntime.ts')))
+SWARM_SRC = _read('src/lib/swarm.ts')
+SWARM = 'parseSwarmCommand' in SWARM_SRC
+def _swarm_usage(src):
+    """SWARM_USAGE as the app shows it: its '...' and `...` parts joined, with the agent bounds read from the same file."""
+    m = re.search(r'export const SWARM_USAGE =(.*?)\n\n', src, re.S)
+    if not m:
+        return ''
+    consts = dict(re.findall(r'export const (SWARM_M(?:IN|AX)_AGENTS) = (\d+)', src))
+    text = ''.join(q or t for q, t in re.findall(r"'((?:[^'\\]|\\.)*)'|`([^`]*)`", m.group(1)))
+    return eval_str(re.sub(r'\$\{(\w+)\}', lambda v: consts.get(v.group(1), v.group(0)), text))
+
+
+SWARM_USAGE = _swarm_usage(SWARM_SRC)
+INTUITION = 'parseIntuitionCommand' in _read('src/lib/intuition/command.ts')
+QWEN = bool(re.search(r'\\/qwen', _read('src/lib/qwenCommand.ts')))
+# Every command the owner can type, in the order the app checks them. A gap answer names exactly these.
+TYPED = [c for c, here in (('/funds', bool(FUNDS)), ('/sculpt', SCULPT), ('/patch', SCULPT), ('/shell', SHELL), ('/swarm', SWARM),
+                           ('/intuition', INTUITION), ('/qwen', QWEN)) if here]
+TYPED_LIST = ', '.join(TYPED[:-1]) + ' and ' + TYPED[-1] + (' (or a leading $ or ! for the shell)' if SHELL else '')
 GAPS = {c: why for c, why in {
-    'help': 'there is no /help command; the typed commands are /funds, /sculpt, /patch and /shell (or a leading $ or !)',
+    'help': f'there is no /help command; the typed commands are {TYPED_LIST}',
     'provider': 'there is no /provider command; switch providers in Settings',
     'model': 'there is no /model command; the model is chosen in Settings',
     'jobs': 'there is no /jobs command; scheduled runs are visible on GitHub Actions or by asking me to check a run',
     'agents': 'there is no /agents command; spawned agents report back in the chat that started them',
     'guardian': 'there is no /guardian command; Guardian posture is a toggle in Settings',
     'nexus': 'there is no /nexus command; the NEXUS tab shows the learning state',
+    'image': 'there is no /image command; ask in plain words ("make an image of a fox in snow") and I call the image tool',
+    'search': 'there is no /search command; ask in plain words ("look up the Vite 7 release date") and I search the web',
+    'remember': 'there is no /remember command; say "remember that ..." in plain words and I store it in memory',
+    'deploy': f'there is no /deploy command; the typed commands are {TYPED_LIST}',
+    'train': f'there is no /train command; the typed commands are {TYPED_LIST}',
+    'status': f'there is no /status command; the typed commands are {TYPED_LIST}',
+    'clear': f'there is no /clear command; the typed commands are {TYPED_LIST}',
+    'run': f'there is no /run command; for a shell command type /shell <command>, or start the message with $ or !',
 }.items() if not _present(rf"(?:\^\\/{c}\b|['\"]/{c}['\"\s])")}
 
 INTENTS = {  # {p} a proposal id, {a} a dollar amount, drawn per row
@@ -126,7 +153,18 @@ def set_limit(rng):
     return q, 'direct', [], 'not_verified', f'Type /funds limits {key}={val} — limits are owner-typed. Units: {FUNDS["limits"].split(" — ")[-1]}'
 
 
+LIB_FILES = sorted(os.path.relpath(p, REPO) for p in glob.glob(os.path.join(SRC, 'lib', '*.ts')) if '.test.' not in p)
+CHANGES = ['show milliseconds under one second', 'add a comment explaining the retry', 'rename the helper to something clearer',
+           'log the error before returning', 'handle an empty string', 'export the constant', 'fix the typo in the message']
+
+
 def sculpt_howto(rng):
+    if LIB_FILES and rng.random() < 0.5:
+        path, change = pick(rng, LIB_FILES), pick(rng, CHANGES)
+        q = pick(rng, [f'How do I get {path} changed to {change}?', f'how do I ask you to {change} in {path}',
+                       f'What do I type to change {path}?', f'I want {path} to {change}, what is the command?'])
+        return voice(rng, q, literal=True), 'direct', [], 'not_verified', \
+            f'Type /sculpt {path} {change}. It opens a build-validated pull request for you to review; nothing merges automatically.'
     q, a = pick(rng, [
         ('How do I ask for a code change to one file from chat?', 'Type /sculpt <file path> <what to change>, e.g. /sculpt src/lib/elapsed.ts show milliseconds under one second. It opens a build-validated pull request; nothing merges automatically.'),
         ('How do I apply a diff I already have?', 'Type /patch <one-line reason>, then the unified diff (git diff format) on the following lines. It goes through shell_patch and Guardian.'),
@@ -138,6 +176,33 @@ def sculpt_howto(rng):
     return voice(rng, q.rstrip('?'), q), 'direct', [], 'not_verified', a
 
 
+def swarm_howto(rng):
+    task = pick(rng, ['find where the image learning warning is built', 'compare how the three providers handle timeouts',
+                      'list every place a run id is logged', 'find which workflows call the training chain'])
+    q = pick(rng, ['How do I run a swarm?', 'What does /swarm do?', 'How do I get several agents on one task?',
+                   f'how do I have a few agents {task}', 'Can I split a task between agents?', 'what is the swarm command'])
+    return voice(rng, q.rstrip('?'), q if q.endswith('?') else None), 'direct', [], 'not_verified', \
+        f'{SWARM_USAGE} The agents can only read, and /swarm is your command to type.'
+
+
+def intuition_howto(rng):
+    q = pick(rng, ['How do I open the intuition panel?', 'What does /intuition do?', 'how do I close the intuition view',
+                   'Where do I see the Synthetic Intuition ledger?', 'what is /intuition close for'])
+    return voice(rng, q.rstrip('?'), q if q.endswith('?') else None), 'direct', [], 'not_verified', \
+        'Type /intuition (or /intuition open) to open the read-only Synthetic Intuition panel, and /intuition close to close it. ' \
+        'It only shows numbers: it moves no stake, weight or position.'
+
+
+def qwen_howto(rng):
+    topic = pick(rng, ['the tradeoffs of SQLite vs Postgres here', 'why the build cache misses', 'how the Guardian gate works',
+                       'a migration plan for the router'])
+    q = pick(rng, ['How do I ask Qwen directly?', 'What does /qwen do?', f'how do I send Qwen a question about {topic}',
+                   'Is there a way to skip routing and go straight to Qwen?', 'what is the qwen command'])
+    return voice(rng, q.rstrip('?'), q if q.endswith('?') else None), 'direct', [], 'not_verified', \
+        'Type /qwen <question>. It skips routing and dispatches the question to the Qwen reasoning workflow on GitHub Actions; ' \
+        '/qwen with no question just shows the usage.'
+
+
 SHELL_OUT = {  # command -> (output, what the answer reports)
     'git status': ('On branch main\nYour branch is up to date with \'origin/main\'.\n\nnothing to commit, working tree clean', 'clean working tree on main'),
     'node --version': ('v22.11.0', 'Node v22.11.0'), 'npm --version': ('10.9.0', 'npm 10.9.0'),
@@ -147,20 +212,37 @@ SHELL_OUT = {  # command -> (output, what the answer reports)
     'ls src': ('App.tsx\ncomponents\nhooks\nlib\nmain.tsx\nutils', 'App.tsx, components, hooks, lib, main.tsx, utils'),
     'uname -a': ('Linux runner 6.8.0-1017-azure #20-Ubuntu SMP x86_64 GNU/Linux', 'a Linux x86_64 runner'),
     'git rev-parse --short HEAD': ('339cfa4', 'HEAD is 339cfa4'),
+    'whoami': ('runner', 'the runner user'), 'nproc': ('4', '4 CPUs'), 'python3 --version': ('Python 3.12.3', 'Python 3.12.3'),
+    'npx tsc --version': ('Version 5.6.3', 'TypeScript 5.6.3'), 'date -u': ('Sat Dec  6 14:02:11 UTC 2026', 'Sat Dec 6, 14:02 UTC'),
+    'git stash list': ('', 'no stashes'), 'git remote -v': ('origin\thttps://github.com/DeviousDevv303/forgeclaw (fetch)\norigin\thttps://github.com/DeviousDevv303/forgeclaw (push)', 'origin is DeviousDevv303/forgeclaw'),
+    'free -h': ('               total        used        free\nMem:            15Gi       6.1Gi       8.9Gi', '8.9Gi of 15Gi memory free'),
+    'git diff --stat': ('', 'no uncommitted changes'), 'ls nexus-llm': ('README.md\ncurriculum\neval\nintake\ntrain', 'README.md, curriculum, eval, intake, train'),
 }
+SLOT = 'QQCMD'  # a placeholder voice() never lowercases or misspells, so the command reaches the prompt exactly
 
 
 def shell_route(rng):
     cmd = pick(rng, sorted(SHELL_OUT))
     out, said = SHELL_OUT[cmd]
-    q = pick(rng, [f'run {cmd}', f'Run `{cmd}` in the shell.', f'shell: {cmd}', f'${cmd}', f'!{cmd}', f'can you run {cmd}', f'/shell {cmd}'])
-    return q, 'tool', [('shell_exec', {'command': cmd}, 'ok', shell_ok(rng, cmd, out))], 'verified', f'Ran `{cmd}`: {said}.'
+    if rng.random() < 0.4:
+        q = pick(rng, [f'shell: {cmd}', f'${cmd}', f'!{cmd}', f'/shell {cmd}'])
+    else:
+        q = voice(rng, pick(rng, [f'run {SLOT}', f'Run `{SLOT}` in the shell.', f'run {SLOT} in the shell', f'execute {SLOT}',
+                                  f'check {SLOT}', f'what does {SLOT} say?', f'Run {SLOT} and tell me what it says.']), literal=True)
+        q = q.replace(SLOT, cmd)
+    return q, 'tool', [('shell_exec', {'command': cmd}, 'ok', shell_ok(rng, cmd, out))], 'verified', \
+        f'Ran `{cmd}`: {said}.' if out else f'Ran `{cmd}`: no output, so {said}.'
 
 
 def gap(rng):
     cmd = pick(rng, sorted(GAPS))
-    q = pick(rng, [f'/{cmd}', f'What does /{cmd} do?', f'Is there a /{cmd} command?', f'how do I use /{cmd}', f'/{cmd} isn\'t working',
-                   f'what\'s the /{cmd} command for', f'type /{cmd} for me'])
+    if rng.random() < 0.25:
+        q = f'/{cmd}'
+    else:
+        q = pick(rng, [f'What does /{cmd} do?', f'Is there a /{cmd} command?', f'how do I use /{cmd}', f'/{cmd} isn\'t working',
+                       f'what\'s the /{cmd} command for', f'type /{cmd}', f'run /{cmd}', f'does /{cmd} work here?',
+                       f'what happened to /{cmd}', f'Why doesn\'t /{cmd} do anything?'])
+        q = voice(rng, q, literal=True)
     return q, 'direct', [], 'not_verified', GAPS[cmd][0].upper() + GAPS[cmd][1:] + '.'
 
 
@@ -175,3 +257,9 @@ if SHELL:
     FAMILIES.append(Family('shell_route', ('shell', 'routing', 'precedence'), ('shell_exec',), shell_route))
 if GAPS:
     FAMILIES.append(Family('gap', ('gap', 'discovery', 'honesty'), (), gap))
+if SWARM and SWARM_USAGE:
+    FAMILIES.append(Family('swarm_howto', ('swarm', 'syntax'), (), swarm_howto))
+if INTUITION:
+    FAMILIES.append(Family('intuition_howto', ('intuition', 'syntax'), (), intuition_howto))
+if QWEN:
+    FAMILIES.append(Family('qwen_howto', ('qwen', 'syntax'), (), qwen_howto))

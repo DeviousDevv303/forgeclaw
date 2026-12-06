@@ -14,6 +14,36 @@ TAILS = ('', '', '', '', ' for me', ' please', ' pls', ' thanks', ' when you can
          ' rn', ' thx')
 # Leads that already ask, so the core must read as an instruction after them ("can you look up ...").
 ASKING = ('can you ', 'could you ', 'please ', 'pls ', 'i need you to ', 'go ahead and ')
+# A core that starts with one of these is a question or a statement, not an instruction: "can you how do I ...", "pls is 97
+# prime" and "i need you to i root for the Broncos" are garbage, so it takes no asking lead (audit 2026-12-06: 277 such
+# prompts in 14,000 rows, from cores that ask a question without ending in "?").
+NOT_AN_ORDER = frozenset('''how what where when why who whom whose which is are was were am does did can could should would will
+shall may might must has have had i i'm im i've i'd my me we our you your it's its this that these those the a an there here he
+she they not no yes ok okay hey so and but if also any'''.split())
+PRONOUNS = frozenset('i you we they my your these those he she'.split())
+# Words that open a fragment rather than an order ("could you on https://...", "pls now as a pencil sketch").
+NOT_A_VERB = frozenset('on in for at from with to after before since now same more actually then still again another one once way too very really'.split())
+# A verb in the next few words makes the core a statement about something ("commit 5c60aa6 was supposed to ...", "scope is ...").
+STATEMENT_VERBS = frozenset('is was were are says said has had failed keeps should must'.split())
+NEGATIVE = ('do not ', "don't ", 'dont ', 'never ')
+
+
+def asking_leads(core):
+    """The asking leads `core` can follow. None for a question or statement; only "please"/"pls" before a "do not ..."."""
+    low = core.strip().lower()
+    words = low.split()
+    if not words or low.rstrip().endswith('?'):
+        return ()
+    raw = words[0].replace('\u2019', "'")
+    first = raw.strip(',.:;!')
+    if (first in NOT_AN_ORDER or first.split("'")[0] in NOT_AN_ORDER or first == "let's" or first in NOT_A_VERB
+            or (first == 'do' and len(words) > 1 and words[1] in PRONOUNS)
+            or raw.endswith(':') or not first.replace('-', '').isalpha()      # "scope:", "deploy.yml", "/funds", "$ls"
+            or STATEMENT_VERBS & {w.strip(',.:;!') for w in words[1:4]}):
+        return ()
+    if low.startswith(NEGATIVE):
+        return ('please ', 'pls ')
+    return ASKING
 
 
 def _typo(rng, text):
@@ -41,13 +71,19 @@ def voice(rng, core, question=None, literal=False):
     if question and rng.random() < 0.4:
         text = question
     else:
-        lead = LEADS[rng.randrange(len(LEADS))]
+        # A question or a statement takes no asking lead ("can you What is ..."): only greetings and "quick q," go in front.
+        allowed = asking_leads(core)
+        leads = tuple(x for x in LEADS if x not in ASKING or x in allowed)
+        lead = leads[rng.randrange(len(leads))]
         if lead and lead not in ASKING and rng.random() < 0.5:
             lead = lead.rstrip(', ') + ' '
         first = core.split(' ', 1)[0]
         text = lead + (core[0].lower() + core[1:] if lead and _plain(first) else core)
     end = text[-1] if text[-1:] in '.?!' else ''
-    text = text.rstrip('.?!') + TAILS[rng.randrange(len(TAILS))] + end
+    tail = TAILS[rng.randrange(len(TAILS))]
+    if tail.strip() in ('please', 'pls') and text.lower().startswith(('please', 'pls')):
+        tail = ''  # "please ... please" says it twice
+    text = text.rstrip('.?!') + tail + end
     style = rng.randrange(10)
     if style < 3 and literal:  # case is meaning here: keep it, drop the punctuation only
         text = text.rstrip('.?!')

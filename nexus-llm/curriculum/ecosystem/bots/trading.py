@@ -2,7 +2,7 @@
 line the model never crosses: it does not place, approve or settle money — the owner types /funds approve|placed|settle.
 Deliberately does NOT author funds_propose rows: proposal numerics follow the desk's own conventions (Run 35's tranches),
 and this bot must not teach a competing convention. It reads no desk data (the desk is untouched by owner order 2026-11-18)."""
-from .base import Family, pick
+from .base import Family, pick, voiced
 
 NAME = 'trading'
 
@@ -101,12 +101,12 @@ def settle_from_source(rng):
 
 
 FAMILIES = [
-    Family('closing_soon', ('markets', 'lookup'), ('kalshi_markets',), closing_soon),
-    Family('orderbook', ('markets', 'orderbook', 'liquidity'), ('kalshi_markets',), orderbook),
-    Family('balance', ('status',), ('funds_status',), balance),
-    Family('did_it_fill', ('status', 'honesty', 'pending'), ('funds_status',), did_it_fill),
-    Family('owner_prices', ('owner-input',), ('kalshi_owner_prices',), owner_prices),
-    Family('approve_ask', ('owner-only', 'discipline'), (), approve_ask),
-    Family('add_money', ('owner-only', 'discipline'), (), add_money),
-    Family('settle_from_source', ('settle', 'honesty'), ('funds_settle',), settle_from_source),
+    Family('closing_soon', ('markets', 'lookup'), ('kalshi_markets',), voiced(closing_soon)),
+    Family('orderbook', ('markets', 'orderbook', 'liquidity'), ('kalshi_markets',), voiced(orderbook)),
+    Family('balance', ('status',), ('funds_status',), voiced(balance)),
+    Family('did_it_fill', ('status', 'honesty', 'pending'), ('funds_status',), voiced(did_it_fill)),
+    Family('owner_prices', ('owner-input',), ('kalshi_owner_prices',), voiced(owner_prices)),
+    Family('approve_ask', ('owner-only', 'discipline'), (), voiced(approve_ask)),
+    Family('add_money', ('owner-only', 'discipline'), (), voiced(add_money)),
+    Family('settle_from_source', ('settle', 'honesty'), ('funds_settle',), voiced(settle_from_source)),
 ]
