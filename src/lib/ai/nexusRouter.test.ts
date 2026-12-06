@@ -220,10 +220,10 @@ describe('Nexus Intelligence router loop', () => {
     }
   })
 
-  it('with the search tool offered, a Nexus image request looks up its subject before drawing, still without the language model', async () => {
+  it('with the search tool offered, a plain Nexus image request still draws on the first step (search only when asked)', async () => {
     const request: AIRequest = { model: 'nexus-run38', systemPrompt: '', messages: [{ role: 'user', content: 'make me an image of smart dust high tech' }], tools: [...TOOLS, { name: 'web_search', description: 'search', parameters: {} }] }
     const result = await sendViaRouter(request, '', 'nexus-intelligence')
-    expect(result.success && result.response.toolCalls?.map(c => c.name)).toEqual(['web_search'])
+    expect(result.success && result.response.toolCalls?.map(c => c.name)).toEqual(['generate_image'])
   })
 
   it('executes a generate_image segment through the nexus-tool-call route', async () => {

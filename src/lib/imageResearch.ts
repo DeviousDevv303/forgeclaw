@@ -80,15 +80,15 @@ export function imageResearchQuery(text: string): string | null {
 }
 
 /**
- * Owner order 2026-12-06: an image request goes straight to the Nexus image generator (FLUX.2 klein), and "sometimes it
- * needs to search the web so that it could actually figure out what it's going to generate". The generator only renders
- * the words it is given, and no rule can tell which subjects it does not know: the first request under this order,
- * "smart dust high tech", came back as a gadget covered in dust, because nothing told the generator that smart dust is
- * a swarm of microscopic sensor chips. So every image request searches first for its subject, unless the owner says not
- * to; unlike an explicit "search the web first", a failed or empty automatic search does not stop the picture
- * (providerRouter.nextImageResearchStep draws from the description and the chat says the search found nothing usable).
+ * The automatic look-up before an image, OFF by the owner's standing directive of 2026-11-22: search-then-render only
+ * when the owner explicitly says so (imageResearchQuery above). Built 2026-12-06 after the first render of "smart dust
+ * high tech" came back as a gadget covered in dust (the generator renders only the words it gets, and nothing told it
+ * what smart dust is). It is not switched on without the owner's word. When on: every image request searches for its
+ * subject first, unless the request says not to; unlike an explicit "search the web first", a failed or empty automatic
+ * search does not stop the picture (providerRouter.nextImageResearchStep draws from the description and the chat says
+ * the search found nothing usable).
  */
-export const AUTO_IMAGE_RESEARCH = true
+export const AUTO_IMAGE_RESEARCH = false
 
 /** "no search", "don't search", "without searching", "skip the search": the owner opts a request out of the automatic search. */
 const NO_SEARCH = /\b(?:no|without|skip(?:\s+the)?|don'?t|do\s+not)\s+(?:web\s+|online\s+)?(?:search(?:ing)?|look(?:ing)?\s+(?:it\s+)?up|research)\b/i
@@ -98,11 +98,11 @@ const FRAMING = /\b(?:in\s+(?:a\s+)?)?\d{1,2}\s*:\s*\d{1,2}(?:\s+(?:frame|format
 
 /**
  * The search query for the automatic look-up before an image is drawn: the request's subject, with the creation clause,
- * the politeness and the framing removed. Null when the owner opted out, the switch is off, or no subject is left.
+ * the politeness and the framing removed. Null when the switch is off, the request opted out, or no subject is left.
  */
-export function autoImageResearchQuery(text: string): string | null {
+export function autoImageResearchQuery(text: string, enabled = AUTO_IMAGE_RESEARCH): string | null {
   const task = stripEnvelope(text)
-  if (!AUTO_IMAGE_RESEARCH || !task || NO_SEARCH.test(task)) return null
+  if (!enabled || !task || NO_SEARCH.test(task)) return null
   // "a cinematic 16:9 image of a mountain": the subject is what the picture is OF; without that phrase, drop the verb.
   const of = SUBJECT_AFTER_NOUN.exec(task)
   const rest = of ? of[1] : task.replace(CREATION_CLAUSE, ' ').replace(DRAW_LEAD, ' ')
