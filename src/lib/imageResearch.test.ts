@@ -99,3 +99,18 @@ describe('the automatic look-up before an image', () => {
     expect(autoImageResearchQuery('make me an image of a quokka\n\n[RUNTIME_STATE]\nmode: x')).toBe('a quokka')
   })
 })
+
+// 2026-12-06: an image request resumed after the app reloaded carried the resume note into the web search query
+// ("smart dust high tech iots [Resumed task: an earlier attempt ...") and DuckDuckGo found nothing.
+describe('the resume note of an interrupted task is app context, not the subject', () => {
+  it('stays out of the search query and the picture', async () => {
+    const { RESUME_MODEL_NOTE } = await import('./interruptedTask')
+    const { extractImagePrompt, isImageGenerationRequest } = await import('./imageRequest')
+    const { autoImageResearchQuery, imagePromptFromResearch } = await import('./imageResearch')
+    const resumed = `Make me an image of smart dust high tech iots\n\n${RESUME_MODEL_NOTE}\n\n[RUNTIME_STATE]\nx`
+    expect(isImageGenerationRequest(resumed)).toBe(true)
+    expect(autoImageResearchQuery(resumed)).toBe('smart dust high tech iots')
+    expect(extractImagePrompt(resumed)).toBe('Make me an image of smart dust high tech iots')
+    expect(imagePromptFromResearch(resumed, '1. Smartdust\n   https://e.org\n   Tiny wireless sensor motes.')).not.toMatch(/Resumed|interrupted|repositories/)
+  })
+})

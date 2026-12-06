@@ -27,6 +27,9 @@ describe('questions about a photo that was just analyzed', () => {
     'make me an image of a red car',
     '/shell ls',
     'thanks',
+    // A new picture, not a question about this one (imageRedraw.ts, owner report 2026-12-06).
+    'redraw this picture',
+    'Re render your version of it',
   ])('leaves an unrelated message alone: %s', text => {
     expect(photoFollowUpImage(thread(), text)).toBeUndefined()
   })

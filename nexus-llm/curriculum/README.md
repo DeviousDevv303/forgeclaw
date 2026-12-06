@@ -6,7 +6,7 @@ trigger for moving weights (amending the 2026-12-05 two-trigger ruling). **Seati
 (2026-12-05 20:11 CST): seat whatever improves, never seat what doesn't** — decided by `seat_check.py` on the sealed seat
 set (below), executed through the established route and recorded on the ledger.
 
-**Bot ecosystem:** 13 subject bots (7 on the VM, 6 in the repo), 4 support bots and the VM trainer fleet, wired through one
+**Bot ecosystem:** 21 subject bots (7 on the VM, 14 in the repo), 4 support bots and the VM trainer fleet, wired through one
 bus so grades flow back into what each bot writes and how much of each subject trains next. See `ecosystem/README.md`.
 
 ## Files

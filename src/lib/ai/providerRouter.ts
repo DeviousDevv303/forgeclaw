@@ -13,6 +13,7 @@ import { nexusProvider } from './providers/nexusProvider'
 import { buildNexusPrompt, buildNexusTranscript, parseNexusSegment, NEXUS_IMAGE_GENERATOR_NOTE, NEXUS_MAX_CALLS, NEXUS_MAX_SEGMENT_RETRIES, NEXUS_MODEL_ID, NEXUS_SEGMENT_RETRY_STOP_REASON, NEXUS_TEXT_ANSWER_NOTE, NEXUS_TRIM_NOTE } from './nexusIntelligenceContext'
 import { extractImagePrompt, inferImageDimensions, inferImageStyle, isImageGenerationRequest } from '../imageRequest'
 import { autoImageResearchQuery, imagePromptFromResearch, imageResearchQuery } from '../imageResearch'
+import { redrawImageAsk, type ImageAsk } from '../imageRedraw'
 import { isSimulationRequest, SIMULATION_UNAVAILABLE_NOTICE } from '../simulationRequest'
 import { DEFAULT_PROVIDER } from '../providerDefaults'
 import { buildQwenTaskPayload, extractOriginalQwenTask, formatQwenConversation } from './qwenContext'
@@ -166,6 +167,12 @@ function shouldBootstrapRepositoryEvidence(request: AIRequest, providerId: Provi
 /** Questions that need gathered sources, not model memory. */
 const RESEARCH_INTENT_RE = /\b(?:deep research|research|investigate|look into|find (?:me )?sources|literature review|what (?:do|does) (?:the )?(?:studies|evidence|research) say|compare (?:the )?(?:best|top|leading))\b/i
 
+/** The picture a redraw follow-up refers to, read from the turns before this message (imageRedraw.ts); undefined otherwise. */
+function redrawAskFor(request: AIRequest, lastUser: AIMessage): ImageAsk | undefined {
+  const before = request.messages.slice(0, request.messages.lastIndexOf(lastUser))
+  return redrawImageAsk(before.filter(m => m.role === 'user' ? isTaskUserMessage(m) : m.role === 'assistant'), lastUser.content) ?? undefined
+}
+
 function latestUserTask(request: AIRequest): string {
   return extractOriginalQwenTask([...request.messages].reverse().find(m => isTaskUserMessage(m))?.content ?? '').trim()
 }
@@ -233,10 +240,12 @@ function nextImageStep(request: AIRequest, model: string, selected: ProviderId):
  * automatic search was not asked for, so when it fails or finds nothing the picture is still drawn, from the description
  * alone, and the chat says the search found nothing usable (App.tsx).
  */
-function nextImageResearchStep(request: AIRequest, model: string, selected: ProviderId): { success: true; response: AIResponse } | { success: false; error: AIError } | undefined {
+function nextImageResearchStep(request: AIRequest, model: string, selected: ProviderId, redraw?: ImageAsk): { success: true; response: AIResponse } | { success: false; error: AIError } | undefined {
   if (!request.tools?.some(t => t.name === 'web_search')) return undefined
-  const task = latestUserTask(request)
-  const explicit = imageResearchQuery(task)
+  // A redraw follow-up (imageRedraw.ts) searches for the subject of the request it refers to, and that search is automatic.
+  const task = redraw ? redraw.subject : latestUserTask(request)
+  const drawFrom = redraw ? redraw.draw : task
+  const explicit = redraw ? null : imageResearchQuery(task)
   const query = explicit ?? autoImageResearchQuery(task)
   if (!query || hasToolResult(request, 'generate_image')) return undefined
   const found = toolResultFor(request, 'web_search')
@@ -245,7 +254,7 @@ function nextImageResearchStep(request: AIRequest, model: string, selected: Prov
   const empty = !failed && /^\s*No results for\b/i.test(found)
   if (explicit && failed) return { success: false, error: classifyError(new Error(`The web search for this image failed, so no picture was generated from guesses. ${found.replace(/^\s*\[TOOL ERROR\]\s*/i, '').trim().slice(0, 400)} Retry, or ask for the picture without the search.`), selected) }
   if (explicit && empty) return { success: false, error: classifyError(new Error(`The web search for "${query}" returned no results, so no picture was generated from guesses. Rephrase the search, or ask for the picture without it.`), selected) }
-  const prompt = failed || empty ? extractImagePrompt(task) : imagePromptFromResearch(task, found)
+  const prompt = failed || empty ? extractImagePrompt(drawFrom) : imagePromptFromResearch(drawFrom, found)
   const nexus = isNexusIntelligenceProvider(selected)
   const dimensions = inferImageDimensions(task)
   return success({
@@ -359,17 +368,22 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
   // guaranteed prefix and stopReason 'deterministic-nexus-image-generator', so the turn says ForgeClaw's router called the
   // generator and the language model did not (NEXUS_IMAGE_GENERATOR_NOTE). The guarantee after a Nexus segment below stays
   // as a safety net. Every image request searches for its subject first (nextImageResearchStep).
-  const researchStep = lastUser && isImageGenerationRequest(lastUser.content) ? nextImageResearchStep(request, choice.model, selected) : undefined
+  // A redraw follow-up ("Re render your version of it", owner report 2026-12-06) names no subject of its own; it is resolved
+  // from the conversation (imageRedraw.ts) and then goes the same way as an image request. Before this it reached the
+  // Nexus language model, which answered with a garbled spawn_agent call.
+  const imageRequested = Boolean(lastUser && isImageGenerationRequest(lastUser.content))
+  const redraw = lastUser && !imageRequested ? redrawAskFor(request, lastUser) : undefined
+  const researchStep = imageRequested || redraw ? nextImageResearchStep(request, choice.model, selected, redraw) : undefined
   if (researchStep) return researchStep
   // A turn where Nexus was already asked (a session from before this order) keeps the guarantee path below, so a call the
   // model issued itself is still attributed to the model.
-  if (lastUser && isImageGenerationRequest(lastUser.content) && !hasToolResult(request, 'generate_image')
+  if (lastUser && (imageRequested || redraw) && !hasToolResult(request, 'generate_image')
     && !(isNexusIntelligenceProvider(selected) && hasToolResult(request, 'nexus_reason'))) {
-    const prompt = extractImagePrompt(lastUser.content)
+    const prompt = redraw ? redraw.draw : extractImagePrompt(lastUser.content)
     const nexus = isNexusIntelligenceProvider(selected)
     return success({
       text: '', provider: selected, model: nexus ? NEXUS_MODEL_ID : choice.model,
-      toolCalls: [{ id: `${nexus ? NEXUS_IMAGE_GUARANTEE_ID : 'direct-image-'}${Date.now()}`, name: 'generate_image', input: { prompt, style: inferImageStyle(prompt), ...inferImageDimensions(prompt) } }],
+      toolCalls: [{ id: `${nexus ? NEXUS_IMAGE_GUARANTEE_ID : 'direct-image-'}${Date.now()}`, name: 'generate_image', input: { prompt, style: inferImageStyle(prompt), ...inferImageDimensions(redraw ? redraw.subject : prompt) } }],
       stopReason: nexus ? 'deterministic-nexus-image-generator' : 'direct-image-intent',
     })
   }
@@ -442,8 +456,8 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
       const parsed = parseNexusSegment(segment)
       // The image guarantee (see the note above the direct-image intercept): the request is for an
       // image, no generate_image call has completed in this turn, and this segment is not one.
-      if (lastUser && isImageGenerationRequest(lastUser.content) && !hasToolResult(request, 'generate_image') && !(parsed.kind === 'call' && parsed.name === 'generate_image')) {
-        const imagePrompt = extractImagePrompt(lastUser.content)
+      if (lastUser && (imageRequested || redraw) && !hasToolResult(request, 'generate_image') && !(parsed.kind === 'call' && parsed.name === 'generate_image')) {
+        const imagePrompt = redraw ? redraw.draw : extractImagePrompt(lastUser.content)
         return success({ text: '', provider: selected, model: NEXUS_MODEL_ID, toolCalls: [{ id: `${NEXUS_IMAGE_GUARANTEE_ID}${Date.now()}`, name: 'generate_image', input: { prompt: imagePrompt, style: inferImageStyle(imagePrompt), width: 512, height: 512 } }], stopReason: 'deterministic-nexus-image-generator' })
       }
       if (parsed.kind === 'failed') {

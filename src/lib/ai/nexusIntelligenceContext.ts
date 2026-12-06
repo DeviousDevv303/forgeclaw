@@ -52,6 +52,11 @@ const WHOLE_REPLY_NOTES: ReadonlyArray<RegExp> = [
   /^Searched the web first \(/,
 ]
 
+/** True for a reply the image-analysis chain wrote (its trailing attribution line names the vision workflow). */
+export function isPhotoAnalysisReply(content: string): boolean {
+  return PHOTO_NOTE_RE.test(content.replace(/\s*[—–-]+\s*ForgeClaw\s*$/i, '').trim())
+}
+
 /**
  * An assistant reply as the model should see it in a later prompt: its own words only. App-authored notes are
  * removed, and a reply that was entirely the app's (generator line, call-cap line, simulation notice) becomes ''.

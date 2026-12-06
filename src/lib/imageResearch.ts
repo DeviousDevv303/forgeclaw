@@ -30,7 +30,7 @@ const DIRECTIVE_PATTERNS: readonly RegExp[] = [
 
 function stripEnvelope(text: string): string {
   // Same block markers as imageRequest.extractImagePrompt: everything from the first runtime envelope onward is app context.
-  return text.replace(/\n\n\[(?:APPLICATION_IDENTITY|RUNTIME_STATE|FORGECLAW_RUNTIME_STATE|IMAGE_ATTACHMENT)\b[\s\S]*$/i, '').trim()
+  return text.replace(/\n\n\[(?:APPLICATION_IDENTITY|RUNTIME_STATE|FORGECLAW_RUNTIME_STATE|IMAGE_ATTACHMENT|Resumed\s+task)\b[\s\S]*$/i, '').trim()
 }
 
 function removeDirectives(text: string): string {
