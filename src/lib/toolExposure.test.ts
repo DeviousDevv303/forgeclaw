@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { baselineToolNames, FUNDS_GUIDANCE, isRouterIssued, nexusDispatchToolNames, SHELL_EXEC_GUIDANCE, toolCallRefusal } from './toolExposure'
+import { baselineToolNames, FUNDS_GUIDANCE, isModelChosen, isRouterIssued, MODEL_CHOSEN_NEEDS_OFFER, nexusDispatchToolNames, SHELL_EXEC_GUIDANCE, toolCallRefusal } from './toolExposure'
 import { FIGHTER_STATE_MAX_WEIGHT_PCT, FIGHT_SECTIONS, FUNDS_CROWD_MIN_COMPARABLE_FIGHTS, FUNDS_CROWD_MIN_HIT_RATE_PCT, FUNDS_SENTIMENT_MAX_WEIGHT_PCT } from './fightResearch'
 import { FORGE_TOOLS } from './forgeTools'
 import { KALSHI_MAX_RESULTS } from './kalshiMarkets'
@@ -253,6 +254,28 @@ describe('router-issued stop reasons and the offered-set check', () => {
   })
   it('the repository-creation cap binds router-issued calls too', () => {
     expect(toolCallRefusal('github_create_repo', new Set(), isRouterIssued('nexus-tool-call'), 2)).toMatch(/already created 2 repositories/)
+  })
+  // Measured 2026-12-06 on the seated checkpoint: "What's your theory on life" -> a gmail_send call to an invented address.
+  // Under the autonomous posture that send needs no co-sign, so the offer is the only thing between it and an inbox.
+  it('a call the model chose to an irreversible tool runs only when the request offered it', () => {
+    const nexus = new Set(['nexus_reason'])
+    for (const name of ['gmail_send', 'send_whatsapp', 'calendar_create', 'github_create_issue', 'github_create_repo']) {
+      expect(toolCallRefusal(name, nexus, isRouterIssued('nexus-tool-call'), 0, isModelChosen('nexus-tool-call'))).toMatch(new RegExp(`\\[GUARDIAN BLOCKED\\] ${name} was not executed: the model chose it`))
+      expect(toolCallRefusal(name, new Set(['nexus_reason', name]), isRouterIssued('nexus-tool-call'), 0, isModelChosen('nexus-tool-call'))).toBeNull()
+    }
+    // Read and repository tools keep the router admission the Nexus loop needs.
+    expect(toolCallRefusal('github_read_file', nexus, isRouterIssued('nexus-tool-call'), 0, isModelChosen('nexus-tool-call'))).toBeNull()
+    expect(toolCallRefusal('web_search', nexus, isRouterIssued('nexus-tool-call'), 0, isModelChosen('nexus-tool-call'))).toBeNull()
+    // A call the router itself constructed (deterministic-*) is not the model's choice.
+    expect(isModelChosen('deterministic-nexus-image-generator')).toBe(false)
+    expect(toolCallRefusal('github_create_repo', new Set(), isRouterIssued('deterministic-site-repo'), 0, isModelChosen('deterministic-site-repo'))).toBeNull()
+  })
+  it('the model-chosen list is exactly forgeTools.ts IRREVERSIBLE_TOOLS', () => {
+    const src = readFileSync(resolve(__dirname, 'forgeTools.ts'), 'utf8')
+    const m = /const IRREVERSIBLE_TOOLS: ReadonlySet<string> = new Set\(\[([^\]]*)\]\)/.exec(src)
+    expect(m).not.toBeNull()
+    const listed = [...m![1].matchAll(/'([a-z_]+)'/g)].map(x => x[1]).sort()
+    expect([...MODEL_CHOSEN_NEEDS_OFFER].sort()).toEqual(listed)
   })
 })
 

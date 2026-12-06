@@ -124,6 +124,21 @@ const TOOL_ALIASES: Readonly<Record<string, string>> = { generateimage: 'generat
  * checked for router-issued calls too. The loop itself is capped by the router
  * (NEXUS_MAX_CALLS in nexusIntelligenceContext.ts).
  */
+/**
+ * Calls the model chose (a Nexus segment, stopReason 'nexus-tool-call') that run only when this turn offered the tool: the
+ * ones whose effect leaves ForgeClaw and cannot be recalled (forgeTools.ts IRREVERSIBLE_TOOLS; toolExposure.test.ts keeps
+ * the two lists equal). Router admission exists so a Nexus call to a read or repository tool is not lost to the keyword
+ * offer; it never meant a 4.48M checkpoint may message someone on a question that asked for no message. Measured
+ * 2026-12-06: the seated checkpoint answers "What's your theory on life" with a gmail_send call to an invented address,
+ * and under the autonomous posture gmail_send and send_whatsapp need no co-sign.
+ */
+export const MODEL_CHOSEN_NEEDS_OFFER: ReadonlySet<string> = new Set(['send_whatsapp', 'gmail_send', 'calendar_create', 'github_create_issue', 'github_create_repo'])
+
+/** True when the call came from the model's own choice inside a router-issued step (a Nexus segment's call). */
+export function isModelChosen(stopReason: string | undefined): boolean {
+  return stopReason === 'nexus-tool-call'
+}
+
 export function isRouterIssued(stopReason: string | undefined): boolean {
   return !!stopReason && (stopReason.startsWith('deterministic-') || stopReason === 'direct-image-intent' || stopReason === 'nexus-tool-call')
 }
@@ -133,10 +148,14 @@ export function isRouterIssued(stopReason: string | undefined): boolean {
  * text it read (a web page, a file, a tool result) can name any tool, and before this a call to an
  * unoffered tool, such as github_create_repo on a plain question, still reached the dispatcher.
  */
-export function toolCallRefusal(name: string, offered: ReadonlySet<string>, routerIssued: boolean, priorRepoCreations: number): string | null {
+export function toolCallRefusal(name: string, offered: ReadonlySet<string>, routerIssued: boolean, priorRepoCreations: number, modelChosen = false): string | null {
   const canonical = TOOL_ALIASES[name] ?? name
-  if (!routerIssued && !offered.has(canonical) && !offered.has(name)) {
+  const isOffered = offered.has(canonical) || offered.has(name)
+  if (!routerIssued && !isOffered) {
     return `[GUARDIAN BLOCKED] ${name} was not offered for this request, so it was not executed. Use only the tools listed for this turn.`
+  }
+  if (modelChosen && !isOffered && MODEL_CHOSEN_NEEDS_OFFER.has(canonical)) {
+    return `[GUARDIAN BLOCKED] ${name} was not executed: the model chose it, but this request did not offer it. A message or record that cannot be recalled is sent only when the request asks for it.`
   }
   if (canonical === 'github_create_repo' && priorRepoCreations >= MAX_REPO_CREATIONS_PER_RUN) {
     return `[GUARDIAN BLOCKED] github_create_repo was not executed: this run already created ${priorRepoCreations} repositories (limit ${MAX_REPO_CREATIONS_PER_RUN}). Publish to one of them.`

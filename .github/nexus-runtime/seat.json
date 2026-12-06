@@ -6,6 +6,7 @@
   "bytes": 17932720,
   "parameters": "4.48M",
   "context_tokens": 640,
+  "direct_answers": "qwen",
   "seated": "2026-12-05",
   "seated_by": "owner ruling 2026-12-05 ('Seat Run 39'): bench-v2 58/200 vs nexus-run38 52/200, gain +6 (+5 excluding the one seal-contested item bv2-unr-u-data-03); the seal binds from chain Run 41 on, Run 39 judged on its admission-era basis",
   "graded": {

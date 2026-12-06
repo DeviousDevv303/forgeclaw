@@ -10,11 +10,11 @@ import { openrouterProvider } from './providers/openrouterProvider'
 import { localInferenceProvider, DEFAULT_LOCAL_MODEL } from './providers/localInferenceProvider'
 import { corpusProvider } from './providers/corpusProvider'
 import { nexusProvider } from './providers/nexusProvider'
-import { buildNexusPrompt, buildNexusTranscript, parseNexusSegment, NEXUS_IMAGE_GENERATOR_NOTE, NEXUS_MAX_CALLS, NEXUS_MAX_SEGMENT_RETRIES, NEXUS_MODEL_ID, NEXUS_SEGMENT_RETRY_STOP_REASON, NEXUS_TEXT_ANSWER_NOTE, NEXUS_TRIM_NOTE } from './nexusIntelligenceContext'
+import { buildNexusPrompt, buildNexusTranscript, parseNexusSegment, NEXUS_IMAGE_GENERATOR_NOTE, NEXUS_MAX_CALLS, NEXUS_MAX_SEGMENT_RETRIES, NEXUS_MODEL_ID, NEXUS_QWEN_ANSWER_NOTE, NEXUS_SEGMENT_RETRY_STOP_REASON, NEXUS_TEXT_ANSWER_NOTE, NEXUS_TRIM_NOTE } from './nexusIntelligenceContext'
 import { extractImagePrompt, inferImageDimensions, inferImageStyle, isImageGenerationRequest } from '../imageRequest'
 import { autoImageResearchQuery, imagePromptFromResearch, imageResearchQuery } from '../imageResearch'
 import { redrawImageAsk, type ImageAsk } from '../imageRedraw'
-import { NEXUS_RUN_LABEL } from './nexusSeat'
+import { NEXUS_DIRECT_ANSWERS, NEXUS_RUN_LABEL } from './nexusSeat'
 import { isSimulationRequest, SIMULATION_UNAVAILABLE_NOTICE } from '../simulationRequest'
 import { DEFAULT_PROVIDER } from '../providerDefaults'
 import { buildQwenTaskPayload, extractOriginalQwenTask, formatQwenConversation } from './qwenContext'
@@ -345,6 +345,21 @@ function shouldBootstrapQwenReasoning(request: AIRequest, providerId: ProviderId
   const latest = latestCurrentToolResult(request)
   return !latest || latest.name !== 'qwen_reason'
 }
+/** Router-issued: the Qwen dispatch that writes a text answer the Nexus checkpoint routed to (see the Nexus branch). */
+export const NEXUS_QWEN_ANSWER_STOP_REASON = 'deterministic-nexus-qwen-answer'
+/**
+ * The request without its nexus_reason dispatches and their segments. Qwen is asked the owner's question with the real
+ * conversation and real tool results; the checkpoint's segment is neither (buildQwenToolInput would carry it as a result).
+ */
+function withoutNexusSegments(request: AIRequest): AIRequest {
+  const ids = new Set<string>()
+  for (const m of request.messages) if (m.role === 'assistant') for (const call of m.tool_calls ?? []) if (call.name === 'nexus_reason') ids.add(call.id)
+  return { ...request, messages: request.messages.filter(m => {
+    if (m.role === 'tool') return !(m.tool_call_id && ids.has(m.tool_call_id))
+    if (m.role === 'assistant' && m.tool_calls?.length && m.tool_calls.every(c => ids.has(c.id))) return Boolean(m.content?.trim())
+    return true
+  }) }
+}
 function buildQwenToolInput(request: AIRequest): { task: string; context?: string } {
   const turn = currentTurnMessages(request); const task = [...turn].reverse().find(m => isTaskUserMessage(m))?.content || ''; const names = new Map<string, string>()
   for (const message of turn) if (message.role === 'assistant') for (const call of message.tool_calls ?? []) names.set(call.id, call.name)
@@ -452,6 +467,15 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
     const failed = failedNexusToolResult(request)
     if (failed) return { success: false, error: classifyError(new Error(failed.content.replace(/^\s*\[TOOL ERROR\]\s*/i, '').trim().slice(0, 500)), selected) }
     const latest = latestCurrentToolResult(request)
+    // The other half of the text-answer handoff below: Qwen's answer ends the turn, labelled as Qwen's. A failed Qwen run
+    // ends it as an error; the checkpoint's own unreliable text is not shown in its place.
+    const qwenFailed = failedQwenToolResult(request)
+    if (qwenFailed) return { success: false, error: classifyError(new Error(qwenFailed.content.replace(/^\s*\[TOOL ERROR\]\s*/i, '').trim().slice(0, 500)), selected) }
+    if (latest?.name === 'qwen_reason' && isSuccessfulQwenToolResult(latest.content)) {
+      const answer = stripReasoningArtifacts(latest.content.split('\n\n').slice(1).join('\n\n').trim())
+      if (!answer) return { success: false, error: classifyError(new Error('Qwen/Qwen3-8B generated an empty or garbled response. Please try rephrasing your question.'), selected) }
+      return success({ text: [answer, promptTrimNote(latest.content), NEXUS_QWEN_ANSWER_NOTE].filter(Boolean).join('\n\n'), provider: selected, model: qwenRunLabel(qwenCheckpointLabel(latest.content)), stopReason: 'nexus-qwen-answer-complete' })
+    }
     if (latest?.name === 'nexus_reason' && isSuccessfulNexusToolResult(latest.content)) {
       const segment = latest.content.split('\n\n').slice(1).join('\n\n').trim()
       const parsed = parseNexusSegment(segment)
@@ -484,6 +508,17 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
         // The graded loop's call cap: the model still wants a tool, but the loop is over.
         // Name the un-run call instead of showing its raw segment — call JSON is not prose.
         return success({ text: `Nexus Intelligence reached its ${NEXUS_MAX_CALLS}-call loop limit still mid-task. Its last segment was a call to \`${parsed.name}\` that was not run.`, provider: selected, model: NEXUS_MODEL_ID, stopReason: 'nexus-call-cap' })
+      }
+      // Owner ruling 2026-12-06, "Qwen answers, Nexus learns" (seat.json direct_answers 'qwen'). Measured on the seated
+      // checkpoint the same day: no prompt or decoding change makes it answer an open question ("What's your theory on life"
+      // came back as a subword loop; asked alone, as a gmail_send call; "Who are you?" as trading text). So when the first
+      // segment of a turn is a text answer (route:direct, or route:defer, the model's own "not mine"), Qwen3-8B writes the
+      // answer instead and the turn says so. Nexus keeps every tool decision, and an answer after its own tool calls stays
+      // its own (graded: closed loop 13/18): a Qwen answer written from Nexus's tool results would train Nexus to answer
+      // without the tool. The Qwen run is mirrored with its question, so it becomes Nexus training data
+      // (nexus-llm/intake/qwen_harvest.py). It ends when a seat sets direct_answers to 'nexus' (seat_publish.py).
+      if (NEXUS_DIRECT_ANSWERS === 'qwen' && /<\|route:(?:direct|defer)\|>/.test(parsed.raw) && buildNexusTranscript(currentTurnMessages(request)).calls === 0) {
+        return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `nexus-qwen-answer-${Date.now()}`, name: 'qwen_reason', input: buildQwenToolInput(withoutNexusSegments(request)) }], stopReason: NEXUS_QWEN_ANSWER_STOP_REASON })
       }
       const trimNote = /\bprompt-trimmed=true\b/.test(latest.content.split('\n\n')[0] ?? '')
         ? NEXUS_TRIM_NOTE

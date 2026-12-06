@@ -16,6 +16,14 @@ export interface NexusSeat {
   bytes: number
   parameters: string
   context_tokens: number
+  /**
+   * Who writes a text answer under the Nexus Intelligence provider (owner ruling 2026-12-06, "Qwen answers, Nexus learns").
+   * 'qwen': Nexus still routes every turn and makes every tool call, but when its first segment is a text answer
+   * (route:direct or route:defer) the router hands the question to Qwen3-8B and labels the answer as Qwen's; that Qwen run
+   * then trains Nexus (nexus-llm/intake/qwen_harvest.py). 'nexus': the checkpoint's own answer is shown. seat_publish.py
+   * carries the value forward from seat to seat; a seat whose run answers open questions sets 'nexus'.
+   */
+  direct_answers: 'qwen' | 'nexus'
   seated: string
   seated_by: string
   graded: {
@@ -50,3 +58,4 @@ export const NEXUS_RUN_LABEL = `Run ${NEXUS_SEAT.run}`
 export const NEXUS_MODEL_ID = NEXUS_SEAT.model
 export const NEXUS_MODEL_LABEL = `Nexus Intelligence · ${NEXUS_RUN_LABEL} checkpoint`
 export const NEXUS_CHECKPOINT_SHA256 = NEXUS_SEAT.sha256
+export const NEXUS_DIRECT_ANSWERS: 'qwen' | 'nexus' = NEXUS_SEAT.direct_answers === 'nexus' ? 'nexus' : 'qwen'

@@ -96,6 +96,14 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
   runs on merge; the next Nexus run serves the new checkpoint and verifies its hash before generating.
 - **Rollback:** revert the seat commit. The previous parts and manifest come back together.
 - The trading desk's model (`nexus_model.py`) follows the seat too; it verifies the same hash.
+- **`direct_answers`** (owner ruling 2026-12-06, "Qwen answers, Nexus learns"). This field decides who writes a text
+  answer under the Nexus Intelligence provider.
+  - `qwen` (the current value): Nexus routes every turn and makes every tool call. When its first segment is a text answer,
+    Qwen3-8B writes the answer and the chat labels it as Qwen's. Those Qwen runs become Nexus training rows
+    (`intake/qwen_harvest.py`). Measured on Run 38 the same day: no prompt or decoding change made it answer an open
+    question.
+  - `seat_publish.py` carries the value forward from seat to seat. `--direct-answers nexus` hands text answers back to
+    the checkpoint. The bar for doing that (a pass rate on bench-v2's no-tool subjects) is the owner's to set.
 
 ## The cycle (VM side — Muse's lane)
 1. Bots run continuously; each reads `bots.json` at the start of a cycle. Rows go through admission (exact dedup is

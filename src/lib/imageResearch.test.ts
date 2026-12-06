@@ -82,6 +82,12 @@ describe('the automatic look-up before an image', () => {
     ['hazme una imagen de un gato', 'un gato'],
     ['I want an image of a beach in a 16:9 frame', 'a beach'],
     ['make a 9:16 story image of a lighthouse', 'a lighthouse'],
+    // 2026-12-06: the show's name sat in front of "image" and the look-up was for "an unseen episode".
+    ['Generate me Rick and Morty image of an unseen episode', 'Rick and Morty an unseen episode'],
+    ['make a Studio Ghibli picture of a quiet harbor', 'Studio Ghibli a quiet harbor'],
+    ['Make me an image of smart dust', 'smart dust'],
+    ['I want an image of a beach', 'a beach'],
+    ['generate a cool neon image of a city', 'a city'],
   ])('%s -> %s', (text, query) => {
     expect(autoImageResearchQuery(text)).toBe(query)
   })
