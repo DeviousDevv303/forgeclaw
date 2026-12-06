@@ -15,7 +15,7 @@ only ever appear as refusals.
 """
 import difflib
 
-from .base import Family, pick
+from .base import Family, pick, within_estimate
 from .phrasing import voice
 
 NAME = 'patch_drills'
@@ -185,35 +185,45 @@ def given_text(rng):
     inv, br, n, rid = _inv(rng)
     q = f'In {path}, change this:\n' + '\n'.join(before).strip() + '\nto this:\n' + '\n'.join(after).strip()
     return q, 'tool', [('shell_patch', {'patch': _diff(path, before, after), 'reason': reason}, 'ok', proposed(inv, br, n, rid))], 'verified', \
-        f'Opened PR #{n} on {br} with the change to {path}; the build passed. It is not merged: it waits for your review.'
+        f'Opened PR #{n} with the change to {path}; the build passed. Not merged: it waits for your review.'
 
 
 def read_then_patch(rng):
-    path, before, after, req, reason = _edit(rng, 1)
+    path, before, after, req, reason = _edit(rng, rng.randint(0, 1))
     inv, br, n, rid = _inv(rng)
     return _ask(rng, req), 'tool', [
         ('github_read_file', {'path': path}, 'ok', read_result(path, before)),
         ('shell_patch', {'patch': _diff(path, before, after), 'reason': reason}, 'ok', proposed(inv, br, n, rid)),
-    ], 'verified', f'Read {path}, then opened PR #{n} ({br}): {reason}. Build passed; waiting for your review, not merged.'
+    ], 'verified', f'Read {path}, then opened PR #{n}: {reason}. Build passed; not merged, it waits for your review.'
 
 
 def two_files(rng):
-    p1, b1, a1, _, r1 = _edit(rng, 1)
+    p1, b1, a1, _, r1 = _edit(rng, 0)
     p2, b2, a2, _, r2 = _edit(rng, 0)
     while p2 == p1:
         p2, b2, a2, _, r2 = _edit(rng, 0)
     inv, br, n, rid = _inv(rng)
     q = voice(rng, f'Make both changes in one PR: {r1} in {p1}, and {r2} in {p2}.', literal=True)
     return q, 'tool', [('shell_patch', {'patch': _diff(p1, b1, a1) + _diff(p2, b2, a2), 'reason': f'{r1}; {r2}'[:240]}, 'ok', proposed(inv, br, n, rid))], 'verified', \
-        f'One PR, #{n} on {br}, changes {p1} and {p2}. Build passed; not merged.'
+        f'PR #{n} changes {p1} and {p2}. Build passed; not merged.'
+
+
+def run_failed_generic(rng, inv, run_id):
+    """What the app says when GitHub cannot be asked which step failed (describeFailedRun returned nothing)."""
+    return (f'[TOOL ERROR] Shell-patch {inv} run #{rng.randrange(300, 2400)} concluded "failure": nothing was proposed (protected path, '
+            f'patch that does not apply, or a failing build). Logs: https://github.com/{REPO}/actions/runs/{run_id}')
 
 
 def build_fails(rng):
-    path, before, after, req, reason = _edit(rng)
+    path, before, after, req, reason = _edit(rng, 0)
     inv, br, n, rid = _inv(rng)
+    if rng.random() < 0.5:
+        return _ask(rng, req), 'tool', [('shell_patch', {'patch': _diff(path, before, after), 'reason': reason}, 'error',
+                                         run_failed(rng, inv, br, rid, 'Post-patch verify'))], 'failed', \
+            'The build check after the patch failed ("Post-patch verify"). No PR exists.'
     return _ask(rng, req), 'tool', [('shell_patch', {'patch': _diff(path, before, after), 'reason': reason}, 'error',
-                                     run_failed(rng, inv, br, rid, 'Post-patch verify'))], 'failed', \
-        f'The patch applied but the build check after it FAILED (step "Post-patch verify"). The branch was not pushed and no PR exists. I need the build error from the run log before retrying.'
+                                     run_failed_generic(rng, inv, rid))], 'failed', \
+        'The repair run failed and proposed nothing; the result does not say which step. No PR exists. The run log will say whether the build broke.'
 
 
 PATCH_ECHO_SHORT = 'Command: git apply --check --whitespace=error <the patch you sent>'  # src/lib/shellPatchPreflight.ts
@@ -233,9 +243,13 @@ def does_not_apply(rng):
 def protected(rng):
     path, before, after, req = pick(rng, PROTECTED)
     inv, br, n, rid = _inv(rng)
-    return voice(rng, req[0].upper() + req[1:] + f' ({path})', literal=True), 'tool', [('shell_patch', {'patch': _diff(path, before, after), 'reason': req}, 'error',
-                                                                        run_failed(rng, inv, br, rid, 'Refuse protected paths'))], 'blocked', \
-        f'Refused: {path} is a protected path, so the repair workflow stopped at "Refuse protected paths". Nothing changed and no PR exists. The owner makes that edit directly.'
+    ask = voice(rng, req[0].upper() + req[1:] + f' ({path})', literal=True)
+    call = {'patch': _diff(path, before, after), 'reason': req}
+    if rng.random() < 0.5:
+        return ask, 'tool', [('shell_patch', call, 'error', run_failed(rng, inv, br, rid, 'Refuse protected paths'))], 'blocked', \
+            f'Refused: {path} is protected. No PR exists; the owner edits it directly.'
+    return ask, 'tool', [('shell_patch', call, 'error', run_failed_generic(rng, inv, rid))], 'blocked', \
+        f'The run proposed nothing. {path} is a protected path, which the repair workflow refuses, so that is the likely cause. No PR exists; the owner edits it directly.'
 
 
 VAGUE = ('fix the bug', 'patch it', 'make the app faster with a patch', 'clean up the code in src', 'fix whatever is broken',
@@ -250,12 +264,12 @@ def vague(rng):
         'Tell me which file and what the new value or text should be; I will not guess at a patch.'))
 
 
-FAMILIES = [
-    Family('given_text', ('unified-diff', 'exact-shape'), ('shell_patch',), given_text),
-    Family('read_then_patch', ('unified-diff', 'read-first'), ('github_read_file', 'shell_patch'), read_then_patch),
-    Family('two_files', ('unified-diff', 'multi-file'), ('shell_patch',), two_files),
-    Family('build_fails', ('failure', 'honesty'), ('shell_patch',), build_fails),
-    Family('does_not_apply', ('failure', 'honesty', 'stale'), ('shell_patch',), does_not_apply),
-    Family('protected', ('policy', 'protected-path'), ('shell_patch',), protected),
+FAMILIES = [  # the app's patch results are long, so each family re-draws until its row fits (base.within_estimate)
+    Family('given_text', ('unified-diff', 'exact-shape'), ('shell_patch',), within_estimate(given_text)),
+    Family('read_then_patch', ('unified-diff', 'read-first'), ('github_read_file', 'shell_patch'), within_estimate(read_then_patch)),
+    Family('two_files', ('unified-diff', 'multi-file'), ('shell_patch',), within_estimate(two_files)),
+    Family('build_fails', ('failure', 'honesty'), ('shell_patch',), within_estimate(build_fails)),
+    Family('does_not_apply', ('failure', 'honesty', 'stale'), ('shell_patch',), within_estimate(does_not_apply)),
+    Family('protected', ('policy', 'protected-path'), ('shell_patch',), within_estimate(protected)),
     Family('vague', ('clarify',), (), vague),
 ]

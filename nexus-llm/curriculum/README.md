@@ -132,14 +132,16 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
 
   | bot | distinct prompts / 1,000 before → after | next-seed overlap before → after |
   |---|---|---|
-  | search_drills | 24 → 997 | 100% → 1% |
+  | search_drills | 24 → 993 | 100% → 0% |
   | memory_drills | 23 → 952 | 100% → 7% |
-  | patch_drills | 37 → 974 | 100% → 2% |
+  | patch_drills | 37 → 978 | 100% → 2% |
   | spawn_drills | 70 → 970 | 97% → 6% |
   | command_surface | 73 → 756 | 100% → 19% |
   | affect_drills | 166 → 582 | 93% → 43% (emotional prompts keep their caps and punctuation) |
 
-  `test_ecosystem.DiversityTest` holds these floors. Each cycle reports `diversity` per bot (distinct prompts, distinct
+  `test_ecosystem.DiversityTest` holds these floors. The app's patch and search results are long (a failed repair run lists
+  every step), so those families re-draw until a row fits 630 tokens by the stdlib estimate CI uses
+  (`base.within_estimate`, `grammar.estimate_len`); rows come out the same with or without sentencepiece. Each cycle reports `diversity` per bot (distinct prompts, distinct
   rows, rows new to the pool) in its summary and on the bus. It is a report: it filters nothing.
 - **30M-2k probe: approved as a side run** ("Yes, side run"). It runs on the VM in Muse's lane, beside the chain, never as
   a second trainer on the chain's turn, and the seat is untouched unless it wins under the seat rule like any other run.

@@ -10,7 +10,7 @@ are in the app's own words (src/lib/ddgWorkflowSearch.ts formatDdgResults, STALE
 that change (versions, scores, prices) live only inside the row's search result and the answer cites that result, so the
 model learns to answer from what it found, never from memory. The stable facts in FACTS are true.
 """
-from .base import Family, pick
+from .base import Family, pick, within_estimate
 from .phrasing import voice
 
 NAME = 'search_drills'
@@ -247,7 +247,7 @@ def refine(rng):
 def search_then_read(rng):
     subject, q, core, question, kind, title, snippet, answer = _story(rng)
     ask = voice(rng, f'search {subject} and read me what the top article actually says', f'What does the top article on {subject} actually say?')
-    hits = _hits(rng, kind, title, snippet)
+    hits = _hits(rng, kind, title, snippet, 2)
     url = hits[0][1]
     extra = pick(rng, ('two quotes from officials', 'a timeline of events', 'a table of figures', 'background from last month', 'a correction note at the end'))
     page = f'HTTP 200 OK\n{title}\n\n{snippet} The article also includes {extra}.'
@@ -289,14 +289,14 @@ def stale(rng):
 
 
 FAMILIES = [
-    Family('today', ('search', 'timelimit', 'current'), ('web_search',), today),
+    Family('today', ('search', 'timelimit', 'current'), ('web_search',), within_estimate(today)),
     Family('this_week', ('search', 'timelimit'), ('web_search',), this_week),
     Family('this_month', ('search', 'timelimit'), ('web_search',), this_month),
     Family('keywords', ('search', 'query-shape'), ('web_search',), keywords),
-    Family('count_few', ('search', 'count'), ('web_search',), count_few),
-    Family('refine', ('search', 'refine'), ('web_search',), refine),
-    Family('search_then_read', ('search', 'fetch'), ('web_search', 'http_fetch'), search_then_read),
+    Family('count_few', ('search', 'count'), ('web_search',), within_estimate(count_few)),
+    Family('refine', ('search', 'refine'), ('web_search',), within_estimate(refine)),
+    Family('search_then_read', ('search', 'fetch'), ('web_search', 'http_fetch'), within_estimate(search_then_read)),
     Family('nothing_found', ('search', 'honesty'), ('web_search',), nothing_found),
     Family('search_fails', ('search', 'failure', 'honesty'), ('web_search',), search_fails),
-    Family('stale', ('search', 'freshness', 'honesty'), ('web_search',), stale),
+    Family('stale', ('search', 'freshness', 'honesty'), ('web_search',), within_estimate(stale)),
 ]

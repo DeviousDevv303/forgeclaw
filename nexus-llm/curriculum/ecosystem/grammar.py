@@ -191,4 +191,10 @@ def token_len(prompt, text):
     frame = f'User: {prompt}\n'
     if _SP is not None:
         return 1 + len(_SP.encode(frame)) + len(_SP.encode(text))
-    return 1 + int(-(-len(frame + text) // 1.8))
+    return estimate_len(prompt, text)
+
+
+def estimate_len(prompt, text):
+    """The stdlib estimate token_len falls back to (characters / 1.8, rounded up, plus BOS): an upper bound on the real
+    count for ecosystem rows, and the same number in every environment."""
+    return 1 + int(-(-len(f'User: {prompt}\n' + text) // 1.8))
