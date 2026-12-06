@@ -36,7 +36,7 @@
  */
 
 import { exportStepLedger, type StepLedgerExport } from './stepLedger'
-import { importSteeringDirectives, type SteeringDirective } from './steering'
+import { importSteeringDirectives, listSteeringDirectives, type SteeringDirective } from './steering'
 import { createRepo, type GithubRequest } from '../githubPublish'
 import { safeGetItem, safeJsonParse, safeSetItem } from '../storage'
 
@@ -149,8 +149,10 @@ export function screenDirectiveDocument(json: string, seen: ReadonlySet<string>,
 
 /**
  * Pure-ish (writes only the steering store and the pipe receipts). Carry one pulled document into the page:
- * screen it, hand the accepted directives to importSteeringDirectives in its own format, remember every id that was
- * carried or refused so neither repeats. Returns how many importSteeringDirectives accepted. Never throws.
+ * screen it, hand the accepted directives to importSteeringDirectives in its own format, and remember every id
+ * that verifiably landed in the pending store (or was refused) so neither repeats — an id whose import did not
+ * land is deliberately NOT remembered, so the next pull retries it. Returns how many directives are pending
+ * as a result of this carry. Never throws.
  */
 export function carryDirectiveDocument(json: string, nowMs: number = Date.now()): { imported: number; refused: number } {
   try {
@@ -160,12 +162,21 @@ export function carryDirectiveDocument(json: string, nowMs: number = Date.now())
     const at = new Date(nowMs).toISOString()
     let imported = 0
     if (screened.accepted.length) {
-      imported = importSteeringDirectives(JSON.stringify({
+      importSteeringDirectives(JSON.stringify({
         format: 'forgeclaw-steering-directives', version: 1, exportedAt: at, directives: screened.accepted,
       }), nowMs)
+      // A directive counts as imported only once it is actually pending. The steering store
+      // rides the corpus storage adapter, and a write that lands in the storage startup
+      // window can fail to reach the durable store; an id marked seen here is NEVER carried
+      // again, so receipting an unlanded import would lose the directive silently while the
+      // ledger claims it arrived. Verify against the pending store: landed ids are marked
+      // seen and receipted; unlanded ids stay unseen, and the next pull carries them again.
+      const pendingIds = new Set(listSteeringDirectives(nowMs).map(d => d.id))
       for (const d of screened.accepted) {
+        if (!pendingIds.has(d.id)) continue
         seen.add(d.id)
         receipts.imported.push({ id: d.id, source: d.source, at })
+        imported++
       }
     }
     // A refusal is recorded once per id; a refused document is recorded once per pull that changed the file.
@@ -180,7 +191,7 @@ export function carryDirectiveDocument(json: string, nowMs: number = Date.now())
       refusedNew++
     }
     receipts.seen = [...seen]
-    if (screened.accepted.length || refusedNew) writePipeReceipts(receipts)
+    if (imported || refusedNew) writePipeReceipts(receipts)
     return { imported, refused: refusedNew }
   } catch {
     return { imported: 0, refused: 0 }

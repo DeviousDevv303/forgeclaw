@@ -8,7 +8,7 @@ import { ThroneRig } from './components/ThroneRig'
 import { parseAmbientParams } from './components/spiderAmbient'
 // import { SupabaseProvider } from './components/SupabaseProvider'
 import { useErrorBus } from './hooks/useErrorBus'
-import { readCorpusStorageSnapshot, safeGetItem, safeSetItem, safeRemoveItem, safeJsonParse } from './lib/storage'
+import { corpusStorageReady, readCorpusStorageSnapshot, safeGetItem, safeSetItem, safeRemoveItem, safeJsonParse } from './lib/storage'
 import { installErrorHandlers, logError } from './lib/errorLog'
 
 /** Persisted Qwen run for resume after app background/kill. */
@@ -2433,6 +2433,15 @@ function App() {
       // Live supervision: open this run's step-ledger turn (lib/supervision/stepLedger.ts).
       // Recording alone changes nothing about the turn; the steering check at the top of the
       // loop is the only behavior the supervision layer adds, and only when a directive exists.
+      // The supervision store (pending steering, the ledger itself) rides the corpus storage
+      // adapter, whose IndexedDB hydration is asynchronous — and nothing else in the send
+      // path waits for it. A turn begun in a fresh page session — above all a RESUMED one,
+      // which this page starts on mount, inside the hydration window — would take steering
+      // from an unhydrated store (an empty read: migration removed the localStorage copies)
+      // and open its ledger turn from an empty index read, losing the directive and the
+      // record alike. Wait for hydration before either. The promise never rejects
+      // (storage.ts resolves it on every path), so a storage failure cannot break the turn.
+      await corpusStorageReady
       beginStepTurn({ id: runId, provider: activeProvider, model: normalizedActiveModel })
       ledgerTurnBegan = true
       type RouterResult = Awaited<ReturnType<typeof sendViaRouter>>

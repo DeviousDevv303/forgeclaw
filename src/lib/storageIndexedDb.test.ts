@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getCorpusStorageStatus, readCorpusStorageSnapshot, resetCorpusStorageForTests, restartCorpusStorageForTests } from './storage'
+import { getCorpusStorageStatus, readCorpusStorageSnapshot, resetCorpusStorageForTests, restartCorpusStorageForTests, safeSetItem, simulatePageReloadForTests } from './storage'
 
 const RECORD_KEY = 'forgeclaw_nexus_record_v1:knowledge-legacy'
 const INDEX_KEY = 'forgeclaw_nexus_index_v1'
@@ -47,5 +47,34 @@ describe('Corpus IndexedDB migration', () => {
     await restartCorpusStorageForTests()
     expect(getCorpusStorageStatus().migration).toBe('failed')
     expect(localStorage.length).toBe(1)
+  })
+})
+
+describe('Corpus startup-window writes', () => {
+  beforeEach(async () => {
+    await freshStore()
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    localStorage.clear()
+  })
+
+  it('adopts a write made before hydration in a later session over the older stored value', async () => {
+    const STEERING_KEY = 'forgeclaw_nexus_steering_v1'
+    // Session 1: migration completes and an older value reaches the durable store.
+    await restartCorpusStorageForTests()
+    safeSetItem(STEERING_KEY, JSON.stringify([]))
+    await new Promise(resolve => setTimeout(resolve, 10))
+    expect(localStorage.getItem(STEERING_KEY)).toBeNull()
+    // Session 2 (a page reload — the resumed turn's session): a write lands in the startup
+    // window, before hydration, so it can only reach localStorage and the early cache.
+    simulatePageReloadForTests()
+    safeSetItem(STEERING_KEY, JSON.stringify(['steer-window']))
+    expect(localStorage.getItem(STEERING_KEY)).toBe(JSON.stringify(['steer-window']))
+    // Hydration must adopt the window write, not serve the stale stored value over it.
+    await restartCorpusStorageForTests()
+    const snapshot = await readCorpusStorageSnapshot()
+    expect(snapshot.getItem(STEERING_KEY)).toBe(JSON.stringify(['steer-window']))
+    expect(localStorage.getItem(STEERING_KEY)).toBeNull()
   })
 })
