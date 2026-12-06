@@ -75,7 +75,7 @@ describe('Nexus trace invariants (why exposure and guidance cannot steer the che
 
   it('the router dispatch carries only the flattened task: no system prompt, no guidance, no tool definitions', async () => {
     const request: AIRequest = {
-      model: 'nexus-run38',
+      model: 'nexus-run39',
       systemPrompt: `${SHELL_EXEC_GUIDANCE}\n${SELF_SCULPT_GUIDANCE}`,
       messages: [{ role: 'user', content: 'Step 1: use shell_exec to run tail -10 README.md' }],
       tools: [

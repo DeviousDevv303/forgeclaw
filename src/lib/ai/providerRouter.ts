@@ -110,7 +110,7 @@ function promptTrimNote(content: string): string {
 }
 function isSuccessfulQwenToolResult(content: string) { return content.startsWith('✓ Qwen/Qwen3-8B completed as ') }
 
-/** True for the standalone Nexus Intelligence provider (the Run 38 checkpoint alone, no Qwen). */
+/** True for the standalone Nexus Intelligence provider (the Run 39 checkpoint alone, no Qwen). */
 export function isNexusIntelligenceProvider(providerId: string): boolean {
   return providerId === 'nexus-intelligence'
 }
@@ -432,7 +432,7 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
   // ends the turn. Nothing here touches the Qwen path (or vice versa).
   if (isNexusIntelligenceProvider(selected)) {
     if (isResearchRequest(latestUserTask(request))) {
-      return { success: false, error: classifyError(new Error('Nexus Intelligence Run 38 is a small tool-call specialist, not a reliable research or web-search model. It was not asked to answer this research request, so no findings are verified. Switch to Qwen or Kimi in Settings for sourced research.'), selected) }
+      return { success: false, error: classifyError(new Error('Nexus Intelligence Run 39 is a small tool-call specialist, not a reliable research or web-search model. It was not asked to answer this research request, so no findings are verified. Switch to Qwen or Kimi in Settings for sourced research.'), selected) }
     }
     const failed = failedNexusToolResult(request)
     if (failed) return { success: false, error: classifyError(new Error(failed.content.replace(/^\s*\[TOOL ERROR\]\s*/i, '').trim().slice(0, 500)), selected) }

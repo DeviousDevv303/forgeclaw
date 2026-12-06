@@ -40,7 +40,7 @@ export async function callNexusViaRouter(
   const request: AIRequest = {
     systemPrompt,
     messages: foldedMessages,
-    model: model || 'nexus-run38',
+    model: model || 'nexus-run39',
     tools: dispatchTools,
     signal: options.signal,
     maxTokens: options.maxTokens,

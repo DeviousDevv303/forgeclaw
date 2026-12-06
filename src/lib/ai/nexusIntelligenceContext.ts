@@ -1,5 +1,5 @@
 // ForgeClaw — Nexus Intelligence (provider id 'nexus-intelligence'): the owner's trained
-// Nexus model ALONE — the Run 38 checkpoint, no Qwen, no walk, no NEXUS guidance, no corpus
+// Nexus model ALONE — the Run 39 checkpoint, no Qwen, no walk, no NEXUS guidance, no corpus
 // context. This module builds what the nexus-intelligence.yml workflow receives and parses
 // what one generation segment returns. (Not to be confused with nexusContext.ts, the older
 // context limiter for the browser-local managed-agent path.)
@@ -17,9 +17,9 @@ import { extractOriginalQwenTask } from './qwenContext'
 import { SIMULATION_UNAVAILABLE_NOTICE } from '../simulationRequest'
 import type { AIMessage } from './types'
 
-export const NEXUS_MODEL_ID = 'nexus-run38'
-export const NEXUS_MODEL_LABEL = 'Nexus Intelligence · Run 38 checkpoint'
-export const NEXUS_CHECKPOINT_SHA256 = '21d24937f5e8adc13236f3e863631505f3d9c617dfc781f66bdf673b4696624a'
+export const NEXUS_MODEL_ID = 'nexus-run39'
+export const NEXUS_MODEL_LABEL = 'Nexus Intelligence · Run 39 checkpoint'
+export const NEXUS_CHECKPOINT_SHA256 = '4cbbcf102698b7daf65b12af599cec7b2309d8fce9c8903b57def3fb61c29fe9'
 /**
  * Per-turn call cap. The frozen swarm benchmark (nexus-llm/benchmarks/eval-swarm.jsonl)
  * expects up to 6 spawns in a turn (sw-018; sw-006 expects 4, sw-022 up to 4), so the cap

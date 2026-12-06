@@ -23,7 +23,7 @@ const afterSearch = (content: string, ask = ASK): AIRequest['messages'] => [
   { role: 'tool', tool_call_id: 'deterministic-image-research-1', content },
 ]
 
-describe.each([['nexus-intelligence', 'nexus-run38'], ['qwen', 'qwen3-8b'], ['moonshot', 'kimi-k2.5']] as const)('search-first image request under %s', (provider, model) => {
+describe.each([['nexus-intelligence', 'nexus-run39'], ['qwen', 'qwen3-8b'], ['moonshot', 'kimi-k2.5']] as const)('search-first image request under %s', (provider, model) => {
   it('searches the web before it draws', async () => {
     const result = await sendViaRouter({ model, systemPrompt: '', tools: TOOLS, messages: [{ role: 'user', content: ASK }] }, '', provider)
     expect(result.success).toBe(true)

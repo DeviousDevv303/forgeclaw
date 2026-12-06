@@ -12,7 +12,7 @@ const UPDATED = '/** improved */\nexport const value = 1\n'
 const READ_RESULT = `File: src/example.ts (${ORIGINAL.length} bytes)\n\`\`\`\n${ORIGINAL}\n\`\`\``
 const QWEN_RESULT = `✓ Qwen/Qwen3-8B completed as test-run on DeviousDevv303/forgeclaw@main.\nStages: rewrite=completed.\nRun: https://github.com/DeviousDevv303/forgeclaw/actions/runs/1\n\n\`\`\`ts\n${UPDATED}\`\`\``
 const NEXUS_RESULT = '✓ Nexus Intelligence completed as test-run on DeviousDevv303/forgeclaw@main.\n' +
-  'Stages: dispatch=accepted; checkpoint=nexus-run38-sha256-21d24937f5e8.\n' +
+  'Stages: dispatch=accepted; checkpoint=nexus-run39-sha256-4cbbcf102698.\n' +
   'Run: https://github.com/DeviousDevv303/forgeclaw/actions/runs/2\n\n' +
   '<|ev:verified|><|answer|>A concise answer from Nexus Intelligence.<|/answer|><|end|>'
 
