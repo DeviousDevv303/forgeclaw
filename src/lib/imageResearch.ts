@@ -106,8 +106,23 @@ export function autoImageResearchQuery(text: string): string | null {
   // "a cinematic 16:9 image of a mountain": the subject is what the picture is OF; without that phrase, drop the verb.
   const of = SUBJECT_AFTER_NOUN.exec(task)
   const rest = of ? of[1] : task.replace(CREATION_CLAUSE, ' ').replace(DRAW_LEAD, ' ')
-  const query = tidy(rest.replace(FRAMING, ' ').replace(FILLER, ' '))
+  const name = of ? nameBeforeNoun(task.slice(0, of.index)) : ''
+  const query = tidy(`${name} ${rest.replace(FRAMING, ' ').replace(FILLER, ' ')}`)
   return query.length >= 3 ? query.slice(0, 200) : null
+}
+
+/** Capitalised words, joined only by connectors: a name ("Rick and Morty", "Studio Ghibli"), not a style ("cinematic 16:9"). */
+const NAME_ONLY = /^[A-Z0-9][\w'’.-]*(?:\s+(?:and|&|of|the|de|y|[A-Z0-9][\w'’.-]*))*$/
+const LEADING_CREATION = new RegExp(`^[\\s\\S]*?\\b${CREATION_VERBS}\\b\\s+(?:me\\s+|us\\s+)?`, 'i')
+
+/**
+ * The name in front of the image noun, when there is one. "Generate me Rick and Morty image of an unseen episode" (owner,
+ * 2026-12-06) looked up "an unseen episode": the show's name sat before "image", and only the words after "image of" were
+ * kept. A search helps most with names, so a capitalised name there joins the query; style words there do not.
+ */
+function nameBeforeNoun(before: string): string {
+  const words = before.replace(LEADING_CREATION, '').trim().replace(/^(?:an?|the)\s+/i, '').replace(/^(?:an?|the)$/i, '').trim()
+  return NAME_ONLY.test(words) ? words : ''
 }
 
 /** The user's request with only the search directive removed: the image description as the diffusion model should see it. */
