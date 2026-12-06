@@ -170,7 +170,8 @@ class CycleTest(unittest.TestCase):
             heard = [n for n, b in s2['bots'].items() if b.get('inbox')]
             self.assertTrue(heard, 'the scout\'s gaps from cycle 1 should reach at least one bot in cycle 2')
             self.assertEqual(s2['coverage']['unowned'], [])
-            msgs = [json.loads(x) for x in open(os.path.join(d, 'bus.jsonl'))]
+            with open(os.path.join(d, 'bus.jsonl'), encoding='utf-8') as f:
+                msgs = [json.loads(x) for x in f]
             self.assertTrue({'rows.authored', 'coverage.gap'} <= {m['topic'] for m in msgs})
 
 
