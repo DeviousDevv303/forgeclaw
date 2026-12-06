@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AUTO_IMAGE_RESEARCH, autoImageResearchQuery, extractImageReference, hasSearchDirective, imageDescriptionWithoutDirective, imagePromptFromResearch, imageResearchQuery } from './imageResearch'
+import { autoImageResearchQuery, extractImageReference, hasSearchDirective, imageDescriptionWithoutDirective, imagePromptFromResearch, imageResearchQuery } from './imageResearch'
 import { isImageGenerationRequest } from './imageRequest'
 
 const SEARCH_OUTPUT = [
@@ -69,14 +69,9 @@ describe('image requests that say to search first', () => {
   })
 })
 
-// The automatic look-up (off by the owner's 2026-11-22 directive: search only when asked; built 2026-12-06 after "smart
-// dust high tech" came back as a dusty gadget). Tested with the switch passed in.
+// Owner order 2026-12-06: every image request looks up its subject before it is drawn ("smart dust high tech" came back as
+// a dusty gadget: the generator had nothing telling it what smart dust is).
 describe('the automatic look-up before an image', () => {
-  it('is off by default: search-then-render only when the owner says so (directive 2026-11-22)', () => {
-    expect(AUTO_IMAGE_RESEARCH).toBe(false)
-    expect(autoImageResearchQuery('Make me an image of smart dust high tech')).toBeNull()
-  })
-
   it.each([
     ['Make me an image of smart dust high tech', 'smart dust high tech'],
     ['Make me an image of smart dust high tech iots', 'smart dust high tech iots'],
@@ -87,8 +82,8 @@ describe('the automatic look-up before an image', () => {
     ['hazme una imagen de un gato', 'un gato'],
     ['I want an image of a beach in a 16:9 frame', 'a beach'],
     ['make a 9:16 story image of a lighthouse', 'a lighthouse'],
-  ])('when on: %s -> %s', (text, query) => {
-    expect(autoImageResearchQuery(text, true)).toBe(query)
+  ])('%s -> %s', (text, query) => {
+    expect(autoImageResearchQuery(text)).toBe(query)
   })
 
   it.each([
@@ -96,11 +91,11 @@ describe('the automatic look-up before an image', () => {
     "draw a castle, don't search",
     'generate a picture of a lighthouse without searching',
     'make an image of a cat, skip the search',
-  ])('when on, a request can skip it: %s', text => {
-    expect(autoImageResearchQuery(text, true)).toBeNull()
+  ])('the owner can skip it: %s', text => {
+    expect(autoImageResearchQuery(text)).toBeNull()
   })
 
   it('keeps app context out of the query', () => {
-    expect(autoImageResearchQuery('make me an image of a quokka\n\n[RUNTIME_STATE]\nmode: x', true)).toBe('a quokka')
+    expect(autoImageResearchQuery('make me an image of a quokka\n\n[RUNTIME_STATE]\nmode: x')).toBe('a quokka')
   })
 })

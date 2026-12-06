@@ -50,9 +50,11 @@ from those runs are not read as held-out measurements (Run 39 and the correction
 
 A run is seated only when `seat_check.py` says SEAT (exit 0). All of these must hold, on the **seat set** (`seat.seat_set`, bench-v2):
 
-1. **Sealed.** No seat-set item is in the run's training mix (exact match after normalizing whitespace and case, or a
+1. **Sealed.** No seat-set item goes into a training mix (exact match after normalizing whitespace and case, or a
    seat prompt of 40+ characters contained in a mix prompt). The exam guard stays off for everything else; only the seat
-   set is held back, so the grade that seats a model is a measurement, not memorization.
+   set is held back, so the grade that seats a model is a measurement, not memorization. **If one is found anyway**
+   (owner ruling 2026-12-06, Run 39; `seat.on_leak: "exclude"`), it is dropped from both sides of the comparison and the
+   run is judged on the clean rest; the verdict lists the excluded ids. `"hold"` makes any leak hold the run instead.
 2. **Any improvement.** At least `seat.min_gain` (1) more item passed than the then-seated model on the same items: the
    seat goes automatically to any and all improvements (owner order 2026-12-06, replacing the +6 margin). Against Run 38's
    52/200 the bar is **53**. A paired significance test is available (`seat.alpha` below 1) but **off by the ruling**; its
