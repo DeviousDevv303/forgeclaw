@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extractImagePrompt, inferImageStyle, isImageGenerationRequest } from './imageRequest'
+import { extractImagePrompt, inferImageDimensions, inferImageStyle, isImageGenerationRequest } from './imageRequest'
 import { buildRuntimeRequestContext } from './codingAgentRuntime'
 
 describe('deterministic image request routing', () => {
@@ -38,6 +38,19 @@ describe('deterministic image request routing', () => {
     const request = 'Generate a cinematic image of a mountain\n\n[FORGECLAW_RUNTIME_STATE]\ninternal state'
     expect(extractImagePrompt(request)).toBe('Generate a cinematic image of a mountain')
     expect(inferImageStyle(request)).toBe('cinematic')
+  })
+
+  it('infers composition dimensions from explicit ratios and framing words', () => {
+    expect(inferImageDimensions('generate an image in 16:9')).toEqual({ width: 512, height: 288 })
+    expect(inferImageDimensions('make a 9:16 story image')).toEqual({ width: 288, height: 512 })
+    expect(inferImageDimensions('portrait photo of a lighthouse')).toEqual({ width: 344, height: 512 })
+    expect(inferImageDimensions('wide landscape image of mountains')).toEqual({ width: 512, height: 344 })
+    expect(inferImageDimensions('make a square avatar')).toEqual({ width: 512, height: 512 })
+  })
+
+  it('keeps unsupported extreme ratios and ordinary prompts on the safe square default', () => {
+    expect(inferImageDimensions('generate an image in 1:4')).toEqual({ width: 512, height: 512 })
+    expect(inferImageDimensions('generate an image of a lighthouse')).toEqual({ width: 512, height: 512 })
   })
 
   it('strips the real runtime envelope App.tsx appends, so it never reaches the image model', () => {

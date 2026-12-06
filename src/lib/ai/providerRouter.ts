@@ -11,7 +11,7 @@ import { localInferenceProvider, DEFAULT_LOCAL_MODEL } from './providers/localIn
 import { corpusProvider } from './providers/corpusProvider'
 import { nexusProvider } from './providers/nexusProvider'
 import { buildNexusPrompt, buildNexusTranscript, parseNexusSegment, NEXUS_IMAGE_GENERATOR_NOTE, NEXUS_MAX_CALLS, NEXUS_MAX_SEGMENT_RETRIES, NEXUS_MODEL_ID, NEXUS_SEGMENT_RETRY_STOP_REASON, NEXUS_TEXT_ANSWER_NOTE, NEXUS_TRIM_NOTE } from './nexusIntelligenceContext'
-import { extractImagePrompt, inferImageStyle, isImageGenerationRequest } from '../imageRequest'
+import { extractImagePrompt, inferImageDimensions, inferImageStyle, isImageGenerationRequest } from '../imageRequest'
 import { imagePromptFromResearch, imageResearchQuery } from '../imageResearch'
 import { isSimulationRequest, SIMULATION_UNAVAILABLE_NOTICE } from '../simulationRequest'
 import { DEFAULT_PROVIDER } from '../providerDefaults'
@@ -238,9 +238,10 @@ function nextImageResearchStep(request: AIRequest, model: string, selected: Prov
   if (/^\s*No results for\b/i.test(found)) return { success: false, error: classifyError(new Error(`The web search for "${query}" returned no results, so no picture was generated from guesses. Rephrase the search, or ask for the picture without it.`), selected) }
   const prompt = imagePromptFromResearch(latestUserTask(request), found)
   const nexus = isNexusIntelligenceProvider(selected)
+  const dimensions = inferImageDimensions(latestUserTask(request))
   return success({
     text: '', provider: selected, model: nexus ? NEXUS_MODEL_ID : model,
-    toolCalls: [{ id: `${nexus ? NEXUS_IMAGE_GUARANTEE_ID : 'direct-image-'}${Date.now()}`, name: 'generate_image', input: { prompt, style: inferImageStyle(prompt), width: 512, height: 512 } }],
+    toolCalls: [{ id: `${nexus ? NEXUS_IMAGE_GUARANTEE_ID : 'direct-image-'}${Date.now()}`, name: 'generate_image', input: { prompt, style: inferImageStyle(prompt), ...dimensions } }],
     stopReason: nexus ? 'deterministic-nexus-image-generator' : 'direct-image-intent',
   })
 }
@@ -360,7 +361,10 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
   // A search-first image request researches before it draws, under every provider (nextImageResearchStep).
   const researchStep = lastUser && isImageGenerationRequest(lastUser.content) ? nextImageResearchStep(request, choice.model, selected) : undefined
   if (researchStep) return researchStep
-  if (lastUser && isImageGenerationRequest(lastUser.content) && !isNexusIntelligenceProvider(selected)) return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `direct-image-${Date.now()}`, name: 'generate_image', input: { prompt: extractImagePrompt(lastUser.content), style: inferImageStyle(extractImagePrompt(lastUser.content)), width: 512, height: 512 } }], stopReason: 'direct-image-intent' })
+  if (lastUser && isImageGenerationRequest(lastUser.content) && !isNexusIntelligenceProvider(selected)) {
+    const prompt = extractImagePrompt(lastUser.content)
+    return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `direct-image-${Date.now()}`, name: 'generate_image', input: { prompt, style: inferImageStyle(prompt), ...inferImageDimensions(prompt) } }], stopReason: 'direct-image-intent' })
+  }
   const prior = latestCurrentToolResult(request)
   // A picture comes first: greetings, repository evidence and research would all answer without it.
   const imageStep = isQwenProvider(selected) || isNexusIntelligenceProvider(selected)

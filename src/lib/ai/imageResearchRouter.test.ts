@@ -50,6 +50,14 @@ describe.each([['nexus-intelligence', 'nexus-run38'], ['qwen', 'qwen3-8b'], ['mo
     expect(isRouterIssued(result.response.stopReason)).toBe(true)
   })
 
+  it('preserves an explicit aspect ratio when it draws after research', async () => {
+    const ask = `${ASK} in a 16:9 frame`
+    const result = await sendViaRouter({ model, systemPrompt: '', tools: TOOLS, messages: afterSearch(SEARCH_RESULT, ask) }, '', provider)
+    expect(result.success).toBe(true)
+    if (!result.success) return
+    expect(result.response.toolCalls?.[0]?.input).toMatchObject({ width: 512, height: 288 })
+  })
+
   it('does not draw from guesses when the search failed', async () => {
     const result = await sendViaRouter({ model, systemPrompt: '', tools: TOOLS, messages: afterSearch('[TOOL ERROR] Live web search did not run (no GitHub token).') }, '', provider)
     expect(result.success).toBe(false)
