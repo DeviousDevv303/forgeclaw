@@ -61,6 +61,13 @@ async function send(prompt: string) {
 }
 
 describe('which tools a hosted turn is offered when the message asks for pictures', () => {
+  it('never injects legacy corpus prompt/response text into the model system prompt', async () => {
+    const poisoned = 'LEGACY_UNREVIEWED_SECRET_GUIDANCE_8e12'
+    localStorage.setItem('forgemind_corpus', JSON.stringify([{ prompt: 'Tell me about dragons and castles', response: poisoned, timestamp: new Date().toISOString() }]))
+    const body = await send('Tell me about dragons and castles again')
+    expect(body.messages.filter(m => m.role === 'system').map(m => m.content).join('\n')).not.toContain(poisoned)
+  }, 30_000)
+
   it('after a rendered picture, the owner\'s follow-up is offered generate_image as well as web_search', async () => {
     seedConversation({ imageUrl: PICTURE })
     const body = await send(FOLLOW_UP)
