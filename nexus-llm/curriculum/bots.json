@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "ruling": "Owner order 2026-12-06: training runs chain automatically, one after another, never two trainers at once. No limits on what trains: exam guard off, no row cap. Runs built with the guard off are labelled trained_on_exam. Seating a checkpoint still needs the owner's word.",
+  "ruling": "Owner orders 2026-12-05/06: training runs chain automatically, one after another, never two trainers at once. No limits on what trains (exam guard off, no row cap) except the seat instrument: the 200 bench-v2 items never enter a mix. Standing seat rule (2026-12-05 20:11 CST): seat whatever improves, never seat what doesn't; whatever doesn't improve gets adjusted and fixed so the next one does. Seats are executed on seat_check.py's verdict and recorded on the ledger.",
   "trainer": {
     "auto_chain": true,
     "preset": "small-copy-ind",
@@ -132,5 +132,14 @@
       "max_tokens": 630,
       "focus": []
     }
+  },
+  "seat": {
+    "rule": "Owner ruling 2026-12-05 20:14 CST: (1) the seat instrument never trains \u2014 bench-v2's 200 items are held out of every training mix from the first chain run onward; (2) improves = seat-set pass count beats the then-seated baseline by at least min_gain items, with fabrication at max_fabrication (0.0%). Against Run 38's 52/200 the bar is 58.",
+    "seat_set": "bench-v2",
+    "seat_set_sha256": null,
+    "sealed": true,
+    "min_gain": 6,
+    "alpha": 1.0,
+    "max_fabrication": 0.0
   }
 }

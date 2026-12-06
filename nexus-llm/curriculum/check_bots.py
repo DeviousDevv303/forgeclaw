@@ -103,6 +103,24 @@ def validate(cfg, contexts=None, root=NEXUS):
             if not os.path.isfile(os.path.join(root, rel)):
                 errors.append(f'exam_guard.frozen_exams: {rel} not found under nexus-llm/')
 
+    seat = cfg.get('seat')
+    if not isinstance(seat, dict):
+        errors.append('seat: missing (the owner\'s seat rule, 2026-12-06)')
+    else:
+        if seat.get('sealed') is not True:
+            errors.append('seat.sealed: must be true. Owner order 2026-12-06: the seat set never trains, so the grade that seats a model is a measurement')
+        if not isinstance(seat.get('seat_set'), str) or not seat['seat_set']:
+            errors.append('seat.seat_set: name the seat set (e.g. bench-v2)')
+        sha = seat.get('seat_set_sha256')
+        if sha is not None and not (isinstance(sha, str) and re.fullmatch(r'[0-9a-f]{64}', sha)):
+            errors.append('seat.seat_set_sha256: null or a 64-character lowercase hex sha256')
+        if not isinstance(seat.get('min_gain'), int) or isinstance(seat.get('min_gain'), bool) or seat['min_gain'] < 0:
+            errors.append('seat.min_gain: a whole number of items, 0 or more')
+        if not _num(seat.get('alpha')) or not 0 < seat['alpha'] <= 1:
+            errors.append('seat.alpha: above 0 and at most 1 (1 = no significance test)')
+        if not _num(seat.get('max_fabrication')) or not 0 <= seat['max_fabrication'] <= 1:
+            errors.append('seat.max_fabrication: a fraction from 0 to 1')
+
     bots = cfg.get('bots')
     if not isinstance(bots, dict) or not bots:
         return errors + ['bots: missing or empty']
@@ -162,6 +180,12 @@ def warnings(cfg, contexts=None):
     return notes
 
 
+def _held_out(cfg):
+    """What the mix builder must leave out of this mix: only the sealed seat instrument (owner ruling 2026-12-05 20:14 CST)."""
+    seat = cfg.get('seat') or {}
+    return {'seat_set': seat.get('seat_set'), 'seat_set_sha256': seat.get('seat_set_sha256'), 'sealed': seat.get('sealed') is True}
+
+
 def plan_mix(cfg, failed_lanes=(), errors=None):
     """Rows per bot for the next run. Failed lanes are boosted, then every weight is capped and renormalised.
 
@@ -202,14 +226,14 @@ def plan_mix(cfg, failed_lanes=(), errors=None):
 
     total_rows = trainer.get('total_rows')
     if total_rows is None:
-        return {'mode': 'full_pool', 'trained_on_exam': not cfg['exam_guard']['enabled'], 'base': None, 'bots': None, 'base_share': trainer['base_share'],
+        return {'mode': 'full_pool', 'trained_on_exam': not cfg['exam_guard']['enabled'], 'held_out': _held_out(cfg), 'base': None, 'bots': None, 'base_share': trainer['base_share'],
                 'weights': {n: round(v, 6) for n, v in w.items()}, 'unknown_failed': unknown}
     bot_rows_total = total_rows - round(total_rows * trainer['base_share'])
     rows = {n: int(bot_rows_total * v) for n, v in w.items()}
     # Hand the rounding remainder to the largest weights so the plan adds up exactly.
     for n in sorted(w, key=lambda k: -w[k])[: bot_rows_total - sum(rows.values())]:
         rows[n] += 1
-    return {'mode': 'budget', 'trained_on_exam': not cfg['exam_guard']['enabled'], 'base': total_rows - sum(rows.values()), 'bots': rows,
+    return {'mode': 'budget', 'trained_on_exam': not cfg['exam_guard']['enabled'], 'held_out': _held_out(cfg), 'base': total_rows - sum(rows.values()), 'bots': rows,
             'weights': {n: round(v, 6) for n, v in w.items()}, 'unknown_failed': unknown}
 
 
@@ -232,9 +256,14 @@ def main(argv=None):
     if not args.plan:
         on = [n for n, b in cfg['bots'].items() if b['enabled']]
         print(f'bots.json OK sha256={sha} auto_chain={cfg["trainer"]["auto_chain"]} bots_enabled={len(on)} ({", ".join(on)})')
+        seat = cfg['seat']
+        sig = f' and p < {seat["alpha"]}' if seat['alpha'] < 1 else ''
+        print(f'SEAT RULE: seat whatever improves. {seat["seat_set"]} is the seat instrument and never trains (the mix builder '
+              f'leaves it out of every mix). Improves = >= +{seat["min_gain"]} items over the seated model{sig}, fabrication '
+              f'<= {seat["max_fabrication"]:.1%} (seat_check.py)')
         if not cfg['exam_guard']['enabled']:
-            print('NOTE exam guard OFF (owner order 2026-12-06): runs from this config are TRAINED-ON-EXAM; '
-                  'their frozen-exam grades are not held-out measurements')
+            print('NOTE exam guard OFF (owner order 2026-12-06): runs from this config are TRAINED-ON-EXAM on every frozen '
+                  f'suite except the sealed seat set ({cfg["seat"]["seat_set"]}); only its grade is a held-out measurement')
         return 0
     plan = plan_mix(cfg, [x for x in args.failed.split(',') if x])
     plan['config_sha256'] = sha

@@ -41,7 +41,7 @@ changes what the receiver does, not everyone to everyone:
       │                     └──▶ curator ──rows.admitted──▶ mix_planner, strategist, bots
       └── grade.failure ◀── error_miner ◀── grade.lane ◀── eval_gate ◀── run.trained ◀── mutator
  grade.lane ──▶ mix_planner ──mix.plan──▶ orchestrator ──▶ strategist ──hparams.set──▶ mutator
- safety_gate ──run.verdict──▶ orchestrator ──owner.report──▶ owner (seating is the owner's word)
+ safety_gate ──run.verdict──▶ orchestrator ──owner.report──▶ owner (seat verdicts by seat_check.py)
 ```
 
 That loop is what makes it work like a network: the grade is the error signal, it flows back through error_miner and
