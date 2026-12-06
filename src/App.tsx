@@ -2626,6 +2626,7 @@ function App() {
         // Loop detection: track recent tool calls across all iterations of this run
         const offeredToolNames = new Set((noMoreTools ? [] : runtimeTools).map(tool => tool.name))
         const routerIssued = isRouterIssued(result.stopReason)
+        const segmentRetryIssued = result.stopReason === NEXUS_SEGMENT_RETRY_STOP_REASON
 
         for (const call of result.toolCalls) {
   // Check for loop
@@ -2664,11 +2665,18 @@ function App() {
     continue
   }
   const callKey = `${call.name}:${JSON.stringify(call.input)}`
-  recentToolCalls.push(callKey)
-  if (recentToolCalls.length > 20) recentToolCalls.shift()
+  // A Nexus segment re-request replays the nexus_reason call with identical input by design:
+  // the provider asked for the segment again (truncation repair), which is not a model spinning
+  // on a call. Counting those replays as a loop killed a live turn on 2026-12-05
+  // (run-1796521478583-jha78h5175: primary + two sanctioned retries hit the limit of 3).
+  const sanctionedReplay = segmentRetryIssued && call.name === 'nexus_reason'
+  if (!sanctionedReplay) {
+    recentToolCalls.push(callKey)
+    if (recentToolCalls.length > 20) recentToolCalls.shift()
+  }
 
   const repeats = recentToolCalls.filter(k => k === callKey).length
-  if (repeats >= repeatedCallLimit(call.name)) {
+  if (!sanctionedReplay && repeats >= repeatedCallLimit(call.name)) {
     console.warn('[GUARDIAN] Detected tool call loop:', callKey)
     logError('guardian:loop', `Detected repeated tool call loop: ${callKey}`, 'Task paused to prevent infinite loop')
     iterResults.push({

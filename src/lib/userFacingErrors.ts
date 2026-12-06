@@ -48,6 +48,9 @@ export function formatUserFacingError(rawMessage: string): string {
     }
     return `I hit a temporary connection problem while processing that request (${errorDetail(message)}). Please try again in a moment.`
   }
+  if (/repeated tool call loop|infinite loop/i.test(message)) {
+    return 'The run was stopped because the same step kept repeating, to prevent an infinite loop. Nothing is waiting for approval — please try again.'
+  }
   if (/guardian|co-sign|approval/i.test(message)) {
     return 'That action is waiting for the required approval. Review the Guardian Gate in the execution panel before trying again.'
   }
