@@ -9,7 +9,7 @@ CURRICULUM = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, CURRICULUM)
 
 import check_bots  # noqa: E402
-from ecosystem import bus as busmod, coverage_scout, error_miner, format_doctor, grammar, mix_planner  # noqa: E402
+from ecosystem import bus as busmod, coverage_scout, error_miner, format_doctor, grammar, mix_planner, pool_audit  # noqa: E402
 from ecosystem.bots import automation, base, browser, command_surface, confusion_pairs, kali, trading  # noqa: E402
 from ecosystem.bots import affect_drills, followup_drills, memory_drills, patch_drills, search_drills, shell_drills, spawn_drills, verify_drills  # noqa: E402
 from ecosystem.bots import phrasing  # noqa: E402
@@ -253,6 +253,26 @@ class CycleTest(unittest.TestCase):
             self.assertEqual(diversity(rows, pool), {'distinct_prompts': 2, 'distinct_rows': 2, 'new_to_pool': 1})
             self.assertEqual(len(rows), 3, 'a report must not touch the rows')
 
+    def test_pool_audit_measures_any_pool_and_filters_nothing(self):
+        """The VM bots' code is not in this repo, so their pools are measured with pool_audit: same numbers as the repo
+        bots' floors (distinct prompts, prompts new per cycle, garbled leads, rows over 630), from any rows on disk."""
+        rows1, _ = base.author('kali', kali.FAMILIES, 50, seed=31, cycle='c00001')
+        rows2, _ = base.author('kali', kali.FAMILIES, 50, seed=31, cycle='c00002')  # the same seed: every prompt repeats
+        bare = [{'prompt': 'can you how do I list files', 'text': 'x'}, {'prompt': 'ls', 'text': 'y' * 2000}]
+        with tempfile.TemporaryDirectory() as d:
+            for name, rs in (('kali.jsonl', rows1 + rows2), ('vm_bot.jsonl', bare)):
+                with open(os.path.join(d, name), 'w', encoding='utf-8') as f:
+                    f.write(''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rs))
+            before = open(os.path.join(d, 'kali.jsonl'), encoding='utf-8').read()
+            rep = pool_audit.audit(pool_audit._paths([d]))
+            self.assertEqual(open(os.path.join(d, 'kali.jsonl'), encoding='utf-8').read(), before, 'read-only')
+        k = rep['kali']
+        self.assertEqual((k['rows'], k['cycles']), (100, 2))
+        self.assertEqual(k['new_prompts_per_cycle'][1], 0)
+        self.assertEqual(k['last_cycle_seen_before'], 1.0)
+        v = rep['vm_bot']  # no provenance: counted under the file name, in one cycle
+        self.assertEqual((v['rows'], v['cycles'], v['garbled_leads'], v['over_max_tokens']), (2, 1, 1, 1))
+
     def test_scout_counts_only_new_rows_and_always_matches_a_full_count(self):
         """The coverage scout read every pool in full each cycle (0.71s at 60k rows, growing). With a cache_dir it keeps
         the counts and the byte offset they reach (0.003s), and must equal a full count after appends, rewrites,
@@ -310,7 +330,7 @@ class DiversityTest(unittest.TestCase):
     command_surface 73, spawn_drills 70, and the next cycle's seed reproduced nearly all of them. The chain repeats the fresh
     pool many times a run, so a thin bot trains the same sentences over and over. These floors keep the rebuilt bots varied."""
     FLOORS = {'automation': 930, 'browser': 930, 'command_surface': 880, 'confusion_pairs': 940, 'kali': 940, 'trading': 930,
-              'shell_drills': 940, 'patch_drills': 920, 'verify_drills': 880, 'memory_drills': 900, 'spawn_drills': 900,
+              'shell_drills': 940, 'patch_drills': 920, 'verify_drills': 940, 'memory_drills': 900, 'spawn_drills': 900,
               'search_drills': 940, 'affect_drills': 840, 'followup_drills': 930}  # measured 2026-12-06, a few % below each
 
     def test_rebuilt_bots_stay_varied_and_new_seeds_bring_new_prompts(self):
@@ -325,13 +345,11 @@ class DiversityTest(unittest.TestCase):
     def test_no_asking_lead_in_front_of_a_question_or_statement(self):
         """Audit 2026-12-06: 277 of 14,000 prompts read "can you how do I ...", "pls is 97 prime", "i need you to i root for
         the Broncos": voice() knew a question only by its final "?". It now reads the first word."""
-        lead = r"(?i)^(can you|could you|please|pls|i need you to|go ahead and) "
-        bad = lead + r"(how|what|what's|where|where's|when|why|who|which|is|are|does|did|can|could|should|i|i'm|has|have|will|my|it's|there's)\b"
         for m in REPO_BOTS:
             rows, _ = base.author(m.NAME, m.FAMILIES, 600, seed=23)
             for r in rows:
                 for line in r['prompt'].split('\n'):
-                    self.assertNotRegex(line, bad, f'{r["id"]}: {line}')
+                    self.assertIsNone(pool_audit.GARBLED.match(line), f'{r["id"]}: {line}')
         self.assertEqual(phrasing.asking_leads('How do I see my funds'), ())
         self.assertEqual(phrasing.asking_leads("what's the /help command for"), ())
         self.assertEqual(phrasing.asking_leads('do not answer from memory'), ('please ', 'pls '))
@@ -478,6 +496,22 @@ class SecondWaveTest(unittest.TestCase):
                 if status == 'ok':
                     self.assertFalse(touches, f'{r["id"]}: a protected path never succeeds ({files})')
                     self.assertRegex(body, r'^✓ Shell-patch repair-\d+-[0-9a-f]+: build-validated and proposed as pull request #\d+ on forge/repair/', r['id'])
+        # 2026-12-06: verify_drills taught "commit X not found on main" as a tool error and "X is on main" as the tool's
+        # words. The app returns ✓ VERIFIED / ✗ VERIFICATION FAILED as ordinary results, and its branch check only says
+        # whether the branch resolves, so no answer may claim a branch contains the commit.
+        rows, _ = base.author('verify_drills', verify_drills.FAMILIES, 400, seed=20)
+        for r in rows:
+            ans = r['text'].split('<|answer|>')[1]
+            for c, (status, body) in zip(_calls(r['text']), _results(r['text'])):
+                if c['name'] == 'github_verify_commit':
+                    self.assertEqual(status, 'ok', r['id'])
+                    self.assertRegex(body, r'^(✓ VERIFIED — commit exists in DeviousDevv303/forgeclaw\nsha: [0-9a-f]{40}\n|✗ VERIFICATION FAILED — commit [0-9a-f]+ not found in DeviousDevv303/forgeclaw \(GitHub \d+\)\.$)', r['id'])
+                    self.assertNotRegex(ans, r'is on main|landed on main', f'{r["id"]}: the check cannot show which branch holds it')
+                    self.assertNotRegex(body, r'added: \S+ \(\+\d+/-[1-9]', f'{r["id"]}: a new file deletes nothing')
+                if c['name'] == 'github_pr_info':
+                    self.assertRegex(body, r'^✓ Pull request #\d+: .+\nState: (merged \d{4}-\d\d-\d\d \d\d:\d\d|open) · by ', r['id'])
+                if c['name'] == 'github_read_file':
+                    self.assertRegex(body, r'^File: \S+ \(\d+ bytes\)\n```\n', r['id'])
 
     def test_search_uses_the_real_timelimit_values(self):
         rows, _ = base.author('search_drills', search_drills.FAMILIES, 300, seed=15)
