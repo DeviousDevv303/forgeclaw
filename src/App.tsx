@@ -261,6 +261,7 @@ import { isImageGenerationRequest } from './lib/imageRequest'
 import { photoFollowUpImage } from './lib/photoFollowUp'
 import { baselineToolNames, BROWSER_GUIDANCE, continuesImageTurn, isFollowUp, mergeRequested, nexusDispatchToolNames, toolsForUrls, ERROR_PLAN_GUIDANCE, FUNDS_GUIDANCE, HOSTED_TOOL_PROVIDERS, isModelChosen, isRouterIssued, NO_TOOLS_NOTICE, repeatedCallLimit, RESEARCH_GUIDANCE, SELF_SCULPT_GUIDANCE, SHELL_EXEC_GUIDANCE, SITE_DEPLOY_GUIDANCE, toolCallRefusal, truncatedToolCallResult } from './lib/toolExposure'
 import { withForgeClawSignature } from './lib/signature'
+import { answerOnly } from './lib/answerOnly'
 import { attestedUrlsForConversation, isAttestedLink } from './lib/linkAttestation'
 import { compactToolHistory } from './lib/historyCompaction'
 import { clearKeyVerified, isKeyRejection, isKeyVerified, markKeyVerified } from './lib/keyVerification'
@@ -320,7 +321,6 @@ interface StoredFeedback {
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 
-const REASONING_TRACE_FONT = "'Brush Script MT', 'Apple Chancery', 'Segoe Script', 'Zapfino', cursive"
 const BUILD_COMMIT = typeof __APP_COMMIT__ === 'string' ? __APP_COMMIT__ : 'dev'
 const BUILD_TIME = typeof __APP_BUILD_TIME__ === 'string' ? __APP_BUILD_TIME__ : 'dev'
 
@@ -4369,7 +4369,7 @@ function App() {
               ) : (
                 messages.map((rawMsg) => {
                   const attestedUrls = attestedUrlsForConversation(messages)
-                  const displayContent = rawMsg.role === 'assistant' ? cleanVisibleResponse(rawMsg.content) : rawMsg.content
+                  const displayContent = rawMsg.role === 'assistant' ? answerOnly(cleanVisibleResponse(rawMsg.content)) : rawMsg.content
                   const msg = rawMsg.role === 'assistant' ? { ...rawMsg, content: displayContent } : rawMsg
                   const reasoningOpen = openReasoningIds.has(msg.id)
                   const reasoningTrace = buildMessageTrace(msg)
@@ -4378,16 +4378,6 @@ function App() {
                   ) : null
                   return (
                     <div key={msg.id} style={{ display: 'flex', flexDirection: 'column', alignItems: msg.role === 'user' ? 'flex-end' : 'flex-start', gap: '4px' }}>
-                      {msg.role === 'assistant' && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
-                          <span style={{ fontSize: '12px' }}>🧠</span>
-                          {msg.provider && (
-                            <span style={{ fontSize: '11px', color: '#5a9e44', fontFamily: REASONING_TRACE_FONT, letterSpacing: '0.5px' }}>
-                              {msg.provider}{msg.model ? ` · ${msg.model}` : ''}
-                            </span>
-                          )}
-                        </div>
-                      )}
                       {/* Message bubble — clean response only */}
                       <div data-report-ledger={rawMsg.reportLedger ? JSON.stringify(rawMsg.reportLedger) : undefined} data-agent-phase={rawMsg.role === 'assistant' && !rawMsg.streaming ? rawMsg.agentPhase : undefined} style={{ maxWidth: '90%', padding: '12px 16px', borderRadius: '10px', background: msg.role === 'user' ? 'rgba(249, 115, 22, 0.9)' : 'rgba(18, 18, 18, 0.85)', color: msg.role === 'user' ? '#000' : '#ddd8cc', fontSize: msg.role === 'assistant' ? '15px' : '13px', lineHeight: '1.7', fontFamily: msg.role === 'assistant' ? "'Georgia', 'Times New Roman', serif" : 'inherit', fontStyle: msg.role === 'assistant' ? 'italic' : 'normal', border: msg.role === 'assistant' ? '1px solid rgba(40, 40, 40, 0.6)' : 'none', boxShadow: '0 2px 12px rgba(0,0,0,0.4)', width: msg.role === 'assistant' ? '100%' : undefined, minWidth: 0, boxSizing: 'border-box', overflowWrap: 'anywhere' }}>
                         {renderedImage && (msg.role === 'assistant' ? (
@@ -4415,7 +4405,7 @@ function App() {
                             {msg.role === 'assistant' && <ElapsedNote since={msg.timestamp} qwen={isQwenProvider(activeProvider)} />}
                           </>
                         ) : msg.role === 'assistant' ? (
-                          <div>{renderMessageContent(withForgeClawSignature(msg.content), (code) => { setCopiedCode(code); setTimeout(() => setCopiedCode(null), 2000) }, copiedCode, attestedUrls)}</div>
+                          <div>{renderMessageContent(msg.content, (code) => { setCopiedCode(code); setTimeout(() => setCopiedCode(null), 2000) }, copiedCode, attestedUrls)}</div>
                         ) : (
                           <span style={{ whiteSpace: 'pre-wrap' }}>
                             {msg.content.split('\n').map((line, i, arr) => (

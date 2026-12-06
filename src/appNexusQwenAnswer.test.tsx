@@ -85,12 +85,14 @@ async function renderNexusAppAndSubmit(prompt: string) {
 }
 
 describe('Nexus text answers under the ruling "Qwen answers, Nexus learns"', () => {
-  it("shows Qwen's answer, labelled, and never the checkpoint's loop", async () => {
+  it("shows Qwen's answer alone, and never the checkpoint's loop", async () => {
     await renderNexusAppAndSubmit("What's your theory on life")
     await waitFor(() => expect(document.body.textContent).toContain('Life is matter that learned to keep a record of itself.'), { timeout: 8000 })
     expect(executeCalls.map(({ call }) => call.name)).toEqual(['nexus_reason', 'qwen_reason'])
     expect(String(executeCalls[1].call.input.task)).toMatch(/^What's your theory on life/)
-    expect(document.body.textContent).toContain('Qwen3-8B wrote this answer')
+    // The routing note stays on the stored reply (corpus, trace); the chat render shows the answer only (owner, 2026-12-06).
+    expect(document.body.textContent).not.toContain('Qwen3-8B wrote this answer')
+    expect(document.body.textContent).not.toContain('— ForgeClaw')
     expect(document.body.textContent).not.toContain('intelligentelligent')
     expect(document.body.textContent).not.toContain('[GUARDIAN BLOCKED]')
   })
