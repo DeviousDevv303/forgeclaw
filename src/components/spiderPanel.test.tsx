@@ -166,35 +166,33 @@ describe('ambient life is labelled and never counted', () => {
     render(<SpiderPanel ledger={emptyLedger('live', T0)} now={T0} ambient={null} />)
     expect(screen.queryByTestId('spider-ambient')).toBeNull()
   })
-  it('a rig with ambient on shows the note; ?ambient=0 and prefers-reduced-motion both remove it', () => {
+  it('a rig renders no ambient note and no panel at all — ambient on, off, or reduced-motion (owner correction 2026-12-05: the SpiderPanel tab is removed from the rig; the panel component keeps its own direct-render tests above)', () => {
     HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext
     const { unmount } = render(<ThroneRig state={IDLE_NEURAL_STATE} events={[]} ambient={{ enabled: true, seed: 5 }} />)
-    expect(screen.getByTestId('spider-ambient').textContent).toMatch(/seed 5/); unmount()
+    expect(screen.queryByTestId('spider-ambient')).toBeNull(); expect(screen.queryByTestId('spider-panel')).toBeNull(); unmount()
     render(<ThroneRig state={IDLE_NEURAL_STATE} events={[]} ambient={{ enabled: false, seed: 5 }} />)
-    expect(screen.queryByTestId('spider-ambient')).toBeNull(); cleanup()
+    expect(screen.queryByTestId('spider-ambient')).toBeNull(); expect(screen.queryByTestId('spider-panel')).toBeNull(); cleanup()
     const real = window.matchMedia
     window.matchMedia = ((q: string) => ({ matches: /reduce/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia
     try {
       render(<ThroneRig state={IDLE_NEURAL_STATE} events={[]} ambient={{ enabled: true, seed: 5 }} />)
-      expect(screen.queryByTestId('spider-ambient')).toBeNull()
+      expect(screen.queryByTestId('spider-ambient')).toBeNull(); expect(screen.queryByTestId('spider-panel')).toBeNull()
     } finally { window.matchMedia = real }
   })
 })
 
-describe('ThroneRig feeds the ledger from the ForgeOps events it is given', () => {
-  it('the panel follows the events prop; a live rig is never labelled demo; a demo rig is', () => {
+describe('ThroneRig renders no SpiderPanel tab (owner correction 2026-12-05)', () => {
+  it('no panel, no counters, no demo flag from the rig — live or demo, whatever the events', () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'Date'] }); vi.setSystemTime(T0 + 6_000)
     HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext
     const { rerender } = render(<ThroneRig state={IDLE_NEURAL_STATE} events={[]} />)
-    expect(num('spider-inflight')).toBe(0); expect(screen.queryByTestId('spider-demo-flag')).toBeNull()
+    expect(screen.queryByTestId('spider-panel')).toBeNull(); expect(screen.queryByTestId('spider-demo-flag')).toBeNull()
     rerender(<ThroneRig state={IDLE_NEURAL_STATE} events={events} />)
-    expect([num('spider-inflight'), num('spider-returned'), num('spider-flagged')]).toEqual([1, 1, 1])
-    expect(screen.queryByTestId('spider-demo-flag')).toBeNull()
+    expect(screen.queryByTestId('spider-panel')).toBeNull(); expect(screen.queryByTestId('spider-inflight')).toBeNull()
     cleanup()
     render(<ThroneRig state={IDLE_NEURAL_STATE} events={events} spiders="demo" />)
-    expect(screen.getByTestId('spider-demo-flag')).toBeTruthy()
-    expect(num('spider-returned')).toBe(0) // the demo ledger never reads the live events
+    expect(screen.queryByTestId('spider-panel')).toBeNull(); expect(screen.queryByTestId('spider-demo-flag')).toBeNull()
     act(() => { vi.advanceTimersByTime(16_000) })
-    expect(num('spider-returned')).toBeGreaterThan(0) // ...it counts its own scripted ones
+    expect(screen.queryByTestId('spider-panel')).toBeNull() // the tab never comes back, even as demo events settle
   })
 })

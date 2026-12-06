@@ -164,7 +164,7 @@ export const ThroneRig: React.FC<Props> = ({ state, opacity = 0.9, events = [], 
 
   return (
     <>
-      <canvas ref={canvasRef} aria-hidden="true" style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', zIndex: 0, pointerEvents: 'none', opacity }} />
+      <canvas ref={canvasRef} data-testid="throne-rig" data-spiders={spiders} aria-hidden="true" style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', zIndex: 0, pointerEvents: 'none', opacity }} />
       {/* No SpiderPanel here (owner correction 2026-12-05): the little "in flight / returned" tab sat over the chat entry and is removed. The spiders themselves stay — he never asked to remove them. */}
     </>
   )
