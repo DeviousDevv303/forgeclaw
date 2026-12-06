@@ -11,6 +11,7 @@
 
 import { VISION_MODEL_LABEL } from './visionInput'
 import { isImageGenerationRequest } from './imageRequest'
+import { isRedrawRequest } from './imageRedraw'
 import { isSendableImage } from './imageInput'
 import { nexusHistoryText } from './ai/nexusIntelligenceContext'
 
@@ -35,7 +36,8 @@ function contentWords(text: string): Set<string> {
 /** True when `text` reads as a question about the picture whose analysis is `analysis`. */
 export function asksAboutPhoto(text: string, analysis: string): boolean {
   const t = text.trim()
-  if (!t || t.length > 200 || /^[/!$]/.test(t) || isImageGenerationRequest(t)) return false
+  // "Redraw this picture" asks for a new picture, not about this one (imageRedraw.ts).
+  if (!t || t.length > 200 || /^[/!$]/.test(t) || isImageGenerationRequest(t) || isRedrawRequest(t)) return false
   if (PHOTO_NOUN.test(t) || PHOTO_VERB.test(t)) return true
   if (!QUESTION_OPENER.test(t) && !t.endsWith('?')) return false
   if (DEICTIC.test(t)) return true

@@ -198,6 +198,15 @@
       "module": "bots.affect_drills",
       "tools": []
     },
+    "followup_drills": {
+      "kind": "subject",
+      "where": "repo",
+      "module": "bots.followup_drills",
+      "tools": [],
+      "helps": [
+        "generate_image"
+      ]
+    },
     "format_doctor": {
       "kind": "support",
       "where": "repo",
@@ -426,7 +435,8 @@
       "shell_drills"
     ],
     "context-v1": [
-      "context"
+      "context",
+      "followup_drills"
     ],
     "agentops-v1": [
       "agentic_harness"

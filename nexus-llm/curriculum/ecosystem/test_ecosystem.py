@@ -11,10 +11,10 @@ sys.path.insert(0, CURRICULUM)
 import check_bots  # noqa: E402
 from ecosystem import bus as busmod, coverage_scout, error_miner, format_doctor, grammar, mix_planner  # noqa: E402
 from ecosystem.bots import automation, base, browser, command_surface, confusion_pairs, kali, trading  # noqa: E402
-from ecosystem.bots import affect_drills, memory_drills, patch_drills, search_drills, shell_drills, spawn_drills, verify_drills  # noqa: E402
+from ecosystem.bots import affect_drills, followup_drills, memory_drills, patch_drills, search_drills, shell_drills, spawn_drills, verify_drills  # noqa: E402
 from ecosystem.cycle import run_cycle  # noqa: E402
 
-SECOND_WAVE = [shell_drills, patch_drills, verify_drills, memory_drills, spawn_drills, search_drills, affect_drills]
+SECOND_WAVE = [shell_drills, patch_drills, verify_drills, memory_drills, spawn_drills, search_drills, affect_drills, followup_drills]
 REPO_BOTS = [browser, kali, trading, automation, command_surface, confusion_pairs] + SECOND_WAVE
 
 
@@ -357,6 +357,41 @@ class SecondWaveTest(unittest.TestCase):
             if fam == 'stop':
                 self.assertNotRegex(ans, r'next step|first i|let me (try|fix)|i will (try|fix)', 'stop means halt, no new proposals')
 
+
+    def test_followups_carry_the_earlier_subject_into_the_call(self):
+        """Owner report 2026-12-06: "Re render your version of it" after an image and a photo came back as a garbled
+        spawn_agent call. The subject of a follow-up is in the earlier lines of the prompt, never in the message."""
+        rows, _ = base.author('followup_drills', followup_drills.FAMILIES, 400, seed=17)
+        seen = set()
+        for r in rows:
+            fam = r['provenance']['family']
+            seen.add(fam)
+            lines = r['prompt'].split('\n')
+            calls = _calls(r['text'])
+            self.assertNotIn('spawn_agent', [c['name'] for c in calls])
+            if fam in ('redraw', 'redraw_from_photo', 'change_detail', 'reframe'):
+                self.assertGreaterEqual(len(lines), 2, 'a follow-up row carries the earlier turns')
+                self.assertEqual([c['name'] for c in calls], ['generate_image'], r['id'])
+                subject = next(s for s in followup_drills.SUBJECTS if s in lines[0])
+                self.assertTrue(calls[0]['arguments']['prompt'].startswith(subject), f'{r["id"]}: the earlier subject leads the prompt')
+                self.assertNotIn(lines[-1].lower(), calls[0]['arguments']['prompt'].lower(), 'the follow-up words are not the picture')
+            elif fam == 'again_command':
+                cmd = next(c for a, c, *_ in followup_drills.COMMANDS if a == lines[0])
+                self.assertEqual(calls, [{'name': 'shell_exec', 'arguments': {'command': cmd}}], r['id'])
+            else:
+                self.assertTrue(r['text'].startswith('<|route:direct|>'), r['id'])
+                self.assertEqual(calls, [])
+            if fam == 'nothing_earlier':
+                self.assertEqual(len(lines), 1, 'nothing earlier means no earlier lines')
+        self.assertEqual(seen, {f.name for f in followup_drills.FAMILIES})
+
+    def test_followups_help_the_context_subject(self):
+        g = busmod.load_graph()
+        self.assertEqual(g['nodes']['followup_drills']['helps'], ['generate_image'])
+        self.assertIn('followup_drills', g['suite_owners']['context-v1'])
+        teachers = busmod.tool_teachers(g)
+        self.assertEqual(teachers['generate_image'][0], 'image_advisor')
+        self.assertIn('followup_drills', teachers['generate_image'])
 
 class ContinuousTrainingTest(unittest.TestCase):
     """Owner order 2026-12-06: the bots train the model at all times; a benchmark is feedback, never a gate."""

@@ -53,3 +53,25 @@ describe('search first, then image', () => {
     expect(fetchMock.mock.calls.some(([url]) => String(url) === KIMI_URL)).toBe(false)
   }, 40_000)
 })
+
+// Owner order 2026-12-06: every picture looks up its subject first. On the live app "Make me an image of smart dust high
+// tech iots" was drawn with no look-up: the router runs the search only when web_search is offered, and the keyword list
+// offered it only for "search". A plain request must be offered the search, under Nexus and under a hosted model.
+describe('a plain image request looks up its subject first', () => {
+  it.each(['nexus-intelligence', 'moonshot'])('under %s', async provider => {
+    localStorage.setItem('fm_provider', provider)
+    const { default: App } = await import('./App')
+    render(<App />)
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: 'make me an image of a quokka on a beach' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(order).toContain('image'), { timeout: 20_000 })
+    expect(order.indexOf('search')).toBeGreaterThanOrEqual(0)
+    expect(order.indexOf('search')).toBeLessThan(order.indexOf('image'))
+    const dispatch = fetchMock.mock.calls.find(([url]) => String(url).includes('/generate-image.yml/dispatches'))!
+    const prompt = String(JSON.parse(String((dispatch[1] as RequestInit).body)).inputs.prompt)
+    expect(prompt).toMatch(/quokka on a beach/)
+    expect(prompt).toMatch(/small marsupial/)
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === KIMI_URL)).toBe(false)
+  }, 40_000)
+})

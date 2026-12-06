@@ -253,7 +253,9 @@ import { leftPageSince, visibilityMark, waitMs, waitUntilVisible } from './lib/p
 import { QWEN_RUN_EXPIRED_NOTE, isQwenRunResumable } from './lib/qwenRunResume'
 import { ConnectionToast, type ConnectionNotice } from './components/ConnectionToast'
 import { currentDateNote, needsCurrentInfo } from './lib/currentInfo'
-import { imageResearchQuery } from './lib/imageResearch'
+import { autoImageResearchQuery, imageResearchQuery } from './lib/imageResearch'
+import { isRedrawRequest } from './lib/imageRedraw'
+import { isImageGenerationRequest } from './lib/imageRequest'
 import { photoFollowUpImage } from './lib/photoFollowUp'
 import { baselineToolNames, BROWSER_GUIDANCE, continuesImageTurn, isFollowUp, mergeRequested, nexusDispatchToolNames, toolsForUrls, ERROR_PLAN_GUIDANCE, FUNDS_GUIDANCE, HOSTED_TOOL_PROVIDERS, isRouterIssued, NO_TOOLS_NOTICE, repeatedCallLimit, RESEARCH_GUIDANCE, SELF_SCULPT_GUIDANCE, SHELL_EXEC_GUIDANCE, SITE_DEPLOY_GUIDANCE, toolCallRefusal, truncatedToolCallResult } from './lib/toolExposure'
 import { withForgeClawSignature } from './lib/signature'
@@ -1915,7 +1917,10 @@ function App() {
     if (needsCurrentInfo(promptText)) coreToolNames.push('deep_research')
     // "Search the web, then make me an image": the router runs web_search before generate_image (providerRouter.ts), so the
     // search tool is offered for it under every provider. Hosted models already carry it in their baseline.
-    if (imageResearchQuery(promptText || '')) coreToolNames.push('web_search')
+    // Every picture looks up its subject first (owner order 2026-12-06), and so does a redraw of an earlier one
+    // (imageRedraw.ts). The router only runs the look-up when web_search is offered, and the keyword list offered it for
+    // "search" alone: on the live app "Make me an image of smart dust high tech iots" was drawn with no look-up.
+    if (imageResearchQuery(promptText || '') || (isImageGenerationRequest(promptText || '') && autoImageResearchQuery(promptText || '')) || isRedrawRequest(promptText || '')) coreToolNames.push('web_search')
     coreToolNames.push(...baselineToolNames(activeProvider))
     // Nexus Intelligence's dispatch tool rides by provider, with the baselines above (toolExposure.ts):
     // without it the router cannot dispatch the Nexus workflow at all (nexus-not-dispatched).
