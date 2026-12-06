@@ -33,6 +33,23 @@ allowed but never hidden: the checker prints a TRAINED-ON-EXAM note and the plan
 from those runs are not read as held-out measurements (Run 39 and the correction batch were admitted with the guard on).
 `frozen_exams` still lists the exam files and the checker still verifies they exist.
 
+## Seat rule (owner order 2026-12-06) — `seat_check.py`
+
+> Seat whatever improves. Never seat what doesn't. Whatever doesn't improve gets adjusted and fixed so the next one does.
+
+A run is seated only when `seat_check.py` says SEAT (exit 0). All of these must hold, on the **seat set** (`seat.seat_set`, bench-v2):
+
+1. **Sealed.** No seat-set item is in the run's training mix (exact match after normalizing whitespace and case, or a
+   seat prompt of 40+ characters contained in a mix prompt). The exam guard stays off for everything else; only the seat
+   set is held back, so the grade that seats a model is a measurement, not memorization.
+2. **Real gain.** At least `seat.min_gain` (6) more items passed than the seated model on the same items, **and** a one-sided
+   paired exact (McNemar) test p < `seat.alpha` (0.05). At ~26% on 200 items, one extra question is noise.
+3. **No fabrication.** At most `seat.max_fabrication` (0.0) on the seat set.
+4. **Same exam.** If `seat.seat_set_sha256` is pinned, the seat-set file must match it.
+
+HOLD (exit 2) means Run 38 (or whoever holds the seat) keeps it; the failures go to `error_miner` and `mix_planner` and
+the next mix is built from them. Exit 1 means the inputs are wrong (results missing items, non-boolean fields).
+
 ## The cycle (VM side — Muse's lane)
 1. Bots run continuously; each reads `bots.json` at the start of a cycle. Rows go through admission (exact dedup is
    dropped by owner order; the exam guard applies only when `exam_guard.enabled` is true) into the subject's pool.

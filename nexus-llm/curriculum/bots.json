@@ -132,5 +132,14 @@
       "max_tokens": 630,
       "focus": []
     }
+  },
+  "seat": {
+    "rule": "Owner order 2026-12-06: seat whatever improves, never seat what doesn't. Improves = on the sealed seat set, beat the seated model by at least min_gain items AND a one-sided paired exact test p < alpha, with fabrication at or below max_fabrication. The seat set never enters a training mix.",
+    "seat_set": "bench-v2",
+    "seat_set_sha256": null,
+    "sealed": true,
+    "min_gain": 6,
+    "alpha": 0.05,
+    "max_fabrication": 0.0
   }
 }

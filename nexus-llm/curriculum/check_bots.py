@@ -103,6 +103,24 @@ def validate(cfg, contexts=None, root=NEXUS):
             if not os.path.isfile(os.path.join(root, rel)):
                 errors.append(f'exam_guard.frozen_exams: {rel} not found under nexus-llm/')
 
+    seat = cfg.get('seat')
+    if not isinstance(seat, dict):
+        errors.append('seat: missing (the owner\'s seat rule, 2026-12-06)')
+    else:
+        if seat.get('sealed') is not True:
+            errors.append('seat.sealed: must be true. Owner order 2026-12-06: the seat set never trains, so the grade that seats a model is a measurement')
+        if not isinstance(seat.get('seat_set'), str) or not seat['seat_set']:
+            errors.append('seat.seat_set: name the seat set (e.g. bench-v2)')
+        sha = seat.get('seat_set_sha256')
+        if sha is not None and not (isinstance(sha, str) and re.fullmatch(r'[0-9a-f]{64}', sha)):
+            errors.append('seat.seat_set_sha256: null or a 64-character lowercase hex sha256')
+        if not isinstance(seat.get('min_gain'), int) or isinstance(seat.get('min_gain'), bool) or seat['min_gain'] < 0:
+            errors.append('seat.min_gain: a whole number of items, 0 or more')
+        if not _num(seat.get('alpha')) or not 0 < seat['alpha'] <= 1:
+            errors.append('seat.alpha: above 0 and at most 1 (1 = no significance test)')
+        if not _num(seat.get('max_fabrication')) or not 0 <= seat['max_fabrication'] <= 1:
+            errors.append('seat.max_fabrication: a fraction from 0 to 1')
+
     bots = cfg.get('bots')
     if not isinstance(bots, dict) or not bots:
         return errors + ['bots: missing or empty']
@@ -232,6 +250,10 @@ def main(argv=None):
     if not args.plan:
         on = [n for n, b in cfg['bots'].items() if b['enabled']]
         print(f'bots.json OK sha256={sha} auto_chain={cfg["trainer"]["auto_chain"]} bots_enabled={len(on)} ({", ".join(on)})')
+        seat = cfg['seat']
+        print(f'SEAT SET {seat["seat_set"]} is sealed: the mix builder must leave it out of every mix; seating needs '
+              f'>= +{seat["min_gain"]} items and p < {seat["alpha"]} against the seated model, fabrication <= {seat["max_fabrication"]:.0%} '
+              f'(seat_check.py)')
         if not cfg['exam_guard']['enabled']:
             print('NOTE exam guard OFF (owner order 2026-12-06): runs from this config are TRAINED-ON-EXAM; '
                   'their frozen-exam grades are not held-out measurements')
