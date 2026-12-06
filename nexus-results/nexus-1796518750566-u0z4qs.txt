@@ -1,0 +1,1 @@
+<|route:tool|><|call|>{"name":"generate_image","arguments":{"width":1500,"height":651,"model":"sd-turbo"
