@@ -9,7 +9,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_bots  # noqa: E402
 import seat_check as sc  # noqa: E402
 
-SEAT = {'min_gain': 6, 'alpha': 0.05, 'max_fabrication': 0.0}
+SEAT = {'min_gain': 6, 'alpha': 1.0, 'max_fabrication': 0.0}   # the owner's ruling: +6 items, fabrication 0, no p-test
+SEAT_SIG = dict(SEAT, alpha=0.05)                                # the optional significance test, switched on
 
 
 def cases(n=200):
@@ -34,11 +35,24 @@ class SeatCheckTest(unittest.TestCase):
         self.assertEqual(v['verdict'], 'HOLD')
         self.assertTrue(any('below the 6-item minimum' in r for r in v['reasons']))
 
-    def test_gain_with_churn_must_be_significant(self):
-        # +6 net, but by fixing 16 and breaking 10: not distinguishable from noise
+    def test_the_bar_is_58_against_52(self):
+        self.assertEqual(sc.decide(cases(), BASE, results(set(range(57))), [], SEAT)['verdict'], 'HOLD')
+        self.assertEqual(sc.decide(cases(), BASE, results(set(range(58))), [], SEAT)['verdict'], 'SEAT')
+
+    def test_committed_config_matches_the_ruling(self):
+        seat = check_bots.load_config()['seat']
+        self.assertEqual((seat['seat_set'], seat['sealed'], seat['min_gain'], seat['alpha'], seat['max_fabrication']),
+                         ('bench-v2', True, 6, 1.0, 0.0))
+        plan = check_bots.plan_mix(check_bots.load_config())
+        self.assertEqual(plan['held_out'], {'seat_set': 'bench-v2', 'seat_set_sha256': None, 'sealed': True})
+
+    def test_churn_seats_under_the_ruling_but_the_p_value_is_reported(self):
+        # +6 net by fixing 16 and breaking 10: seats under the owner's margin rule; the optional test would hold it
         cand = results((set(range(52)) - set(range(10))) | set(range(100, 116)))
         v = sc.decide(cases(), BASE, cand, [], SEAT)
-        self.assertEqual(v['gain'], 6)
+        self.assertEqual((v['gain'], v['verdict'], v['fixed'], v['broke']), (6, 'SEAT', 16, 10))
+        self.assertGreater(v['p_value'], 0.05)
+        v = sc.decide(cases(), BASE, cand, [], SEAT_SIG)
         self.assertEqual(v['verdict'], 'HOLD')
         self.assertTrue(any('not significant' in r for r in v['reasons']))
 

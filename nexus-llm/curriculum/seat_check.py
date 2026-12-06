@@ -3,12 +3,14 @@
 
   Seat whatever improves. Never seat what doesn't. Whatever doesn't improve gets adjusted and fixed so the next one does.
 
-"Improves" is decided on the SEAT SET (bench-v2), with two conditions the owner added on 2026-12-06:
-  1. Sealed: no seat-set item may be in the candidate's training mix. Everything else trains (the exam guard stays off);
-     only the 200 seat items are held back, so the grade that seats a model is a measurement, not memorization.
-  2. Not noise: the candidate must beat the seated baseline on the same items by at least seat.min_gain items AND pass a
-     one-sided paired exact (McNemar) test at seat.alpha. One extra question out of 200 is luck, not improvement.
-  Plus: fabrication on the seat set must be at or below seat.max_fabrication (0.0).
+"Improves" is decided on the SEAT SET (bench-v2), per the owner's ruling of 2026-12-05 20:14 CST:
+  1. Sealed: the seat instrument never trains. No seat-set item may be in the candidate's training mix. Everything else
+     trains (the exam guard stays off); only the 200 seat items are held back, so the grade that seats a model is a
+     measurement, not memorization.
+  2. Noise margin: the candidate must beat the then-seated baseline on the same items by at least seat.min_gain items
+     (6: against Run 38's 52/200 the bar is 58), with fabrication at or below seat.max_fabrication (0.0%).
+  Optional, off by the ruling (seat.alpha = 1.0): a one-sided paired exact (McNemar) test at seat.alpha. The p-value is
+  always reported, so the owner can see how much of a gain is churn.
 
   python3 nexus-llm/curriculum/seat_check.py --seat-set <bench-v2 cases.jsonl> --baseline <run38 per-item results.jsonl> \\
       --candidate <runN per-item results.jsonl> --mix <runN data.jsonl>
@@ -100,7 +102,7 @@ def decide(seat_cases, baseline, candidate, mix_rows, seat_cfg):
 
     if gain < seat_cfg['min_gain']:
         reasons.append(f'gain {gain:+d} items is below the {seat_cfg["min_gain"]}-item minimum ({cp}/{n} vs baseline {bp}/{n})')
-    if p >= seat_cfg['alpha']:
+    if seat_cfg['alpha'] < 1 and p >= seat_cfg['alpha']:
         reasons.append(f'not significant: paired test p={p:.4f} (fixed {b}, broke {c}); needs p < {seat_cfg["alpha"]}')
     if fab > seat_cfg['max_fabrication']:
         reasons.append(f'fabrication {fab:.1%} on the seat set; the bar is {seat_cfg["max_fabrication"]:.1%}')

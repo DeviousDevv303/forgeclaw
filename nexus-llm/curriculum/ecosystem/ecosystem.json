@@ -291,7 +291,7 @@
       ]
     },
     "run.verdict": {
-      "about": "Safety and eval verdict on run N: better / worse / regressed suites.",
+      "about": "Safety and eval verdict on run N, and seat_check.py's SEAT/HOLD with its reasons.",
       "pub": [
         "safety_gate"
       ],
@@ -300,7 +300,7 @@
       ]
     },
     "owner.report": {
-      "about": "What happened this cycle, delivered to the owner. Seating is the owner's word.",
+      "about": "What happened this cycle, delivered to the owner, including every seat verdict (seat_check.py).",
       "pub": [
         "orchestrator"
       ],

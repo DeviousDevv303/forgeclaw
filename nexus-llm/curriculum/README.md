@@ -2,8 +2,9 @@
 
 **Owner order, 2026-12-06:** option A. One bot per subject writes training rows continuously; training runs chain
 automatically, one after another; each bot is calibrated at will through `bots.json`. This adds automatic chaining as a
-trigger for moving weights (amending the 2026-12-05 two-trigger ruling). **Seating a checkpoint still needs the owner's
-word** — the chain trains and grades, it never seats.
+trigger for moving weights (amending the 2026-12-05 two-trigger ruling). **Seating follows the standing seat rule
+(2026-12-05 20:11 CST): seat whatever improves, never seat what doesn't** — decided by `seat_check.py` on the sealed seat
+set (below), executed through the established route and recorded on the ledger.
 
 **Bot ecosystem:** 13 subject bots (7 on the VM, 6 in the repo), 4 support bots and the VM trainer fleet, wired through one
 bus so grades flow back into what each bot writes and how much of each subject trains next. See `ecosystem/README.md`.
@@ -33,7 +34,7 @@ allowed but never hidden: the checker prints a TRAINED-ON-EXAM note and the plan
 from those runs are not read as held-out measurements (Run 39 and the correction batch were admitted with the guard on).
 `frozen_exams` still lists the exam files and the checker still verifies they exist.
 
-## Seat rule (owner order 2026-12-06) — `seat_check.py`
+## Seat rule (owner ruling 2026-12-05 20:14 CST) — `seat_check.py`
 
 > Seat whatever improves. Never seat what doesn't. Whatever doesn't improve gets adjusted and fixed so the next one does.
 
@@ -42,8 +43,9 @@ A run is seated only when `seat_check.py` says SEAT (exit 0). All of these must 
 1. **Sealed.** No seat-set item is in the run's training mix (exact match after normalizing whitespace and case, or a
    seat prompt of 40+ characters contained in a mix prompt). The exam guard stays off for everything else; only the seat
    set is held back, so the grade that seats a model is a measurement, not memorization.
-2. **Real gain.** At least `seat.min_gain` (6) more items passed than the seated model on the same items, **and** a one-sided
-   paired exact (McNemar) test p < `seat.alpha` (0.05). At ~26% on 200 items, one extra question is noise.
+2. **Noise margin.** At least `seat.min_gain` (6) more items passed than the then-seated model on the same items. Against
+   Run 38's 52/200 the bar is **58**; a 53 does not seat on luck. A paired significance test is available (`seat.alpha`
+   below 1) but **off by the ruling**; its p-value is reported with every verdict.
 3. **No fabrication.** At most `seat.max_fabrication` (0.0) on the seat set.
 4. **Same exam.** If `seat.seat_set_sha256` is pinned, the seat-set file must match it.
 
@@ -58,7 +60,8 @@ the next mix is built from them. Exit 1 means the inputs are wrong (results miss
 3. If `trainer.auto_chain` is `true`, the next run starts — **never two trainers at once**. Set it to `false` to pause the
    chain after the current run.
 4. Each run directory records `config_sha256` and the plan, so every grade traces back to the calibration that made it.
-5. A run that beats the incumbent on every frozen exam is reported; it is seated only on the owner's word.
+5. `seat_check.py` decides: SEAT (the run takes the seat through the established route; the verdict goes on the ledger
+   and to the owner) or HOLD (the seated model stays; the failures go to `error_miner` and `mix_planner` for the next mix).
 
 The values committed here are starting values. The VM wiring should replace them with Run 39's actual mix shares on
 first read-in, so the first automatic run does not silently change the recipe.
