@@ -232,6 +232,7 @@ describe('family mode (relay tier)', () => {
       const calls: Array<{ url: string; authorization: string | null }> = []
       vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
         calls.push({ url: String(url), authorization: new Headers(init?.headers).get('Authorization') })
+        if (String(url).includes('/actions/workflows/qwen3-8b.yml/runs?per_page=1')) return new Response('{}', { status: 200 })
         return githubFetch(String(url), init)
       }))
       const { default: App } = await import('./App')

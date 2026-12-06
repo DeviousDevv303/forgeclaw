@@ -117,12 +117,15 @@ async function responseError(response: Response): Promise<string> {
   }
 }
 
-async function readStream(response: Response, onToken: (token: string) => void): Promise<string> {
+type StreamedToolCall = { id: string; name: string; arguments: string }
+
+async function readStream(response: Response, onToken: (token: string) => void): Promise<{ text: string; toolCalls: StreamedToolCall[] }> {
   const reader = response.body?.getReader()
-  if (!reader) return ''
+  if (!reader) return { text: '', toolCalls: [] }
   const decoder = new TextDecoder()
   let buffer = ''
   let text = ''
+  const toolCalls = new Map<number, StreamedToolCall>()
   try {
     while (true) {
       const { done, value } = await reader.read()
@@ -134,15 +137,38 @@ async function readStream(response: Response, onToken: (token: string) => void):
         if (!line.startsWith('data: ')) continue
         const raw = line.slice(6).trim()
         if (!raw || raw === '[DONE]') continue
-        const event = JSON.parse(raw) as { choices?: Array<{ delta?: { content?: string } }> }
-        const token = event.choices?.[0]?.delta?.content
+        const event = JSON.parse(raw) as { choices?: Array<{ delta?: { content?: string; tool_calls?: Array<{ index?: number; id?: string; function?: { name?: string; arguments?: string } }> } }> }
+        const delta = event.choices?.[0]?.delta
+        const token = delta?.content
         if (token) { text += token; onToken(token) }
+        for (const [position, fragment] of (delta?.tool_calls ?? []).entries()) {
+          const index = fragment.index ?? position
+          const call = toolCalls.get(index) ?? { id: '', name: '', arguments: '' }
+          // OpenAI-compatible streams send the opaque call ID on the first delta;
+          // it is not tokenized like the function name or argument JSON.
+          if (fragment.id && !call.id) call.id = fragment.id
+          if (fragment.function?.name) call.name += fragment.function.name
+          if (fragment.function?.arguments) call.arguments += fragment.function.arguments
+          toolCalls.set(index, call)
+        }
       }
     }
   } finally {
     reader.releaseLock()
   }
-  return text
+  return { text, toolCalls: [...toolCalls.values()] }
+}
+
+function parseStreamedToolCalls(calls: StreamedToolCall[]): AIToolCall[] {
+  const parsed: AIToolCall[] = []
+  for (const call of calls) {
+    if (!call.id || !call.name) continue
+    let input: unknown
+    try { input = JSON.parse(call.arguments || '{}') } catch { continue }
+    if (!input || typeof input !== 'object' || Array.isArray(input)) continue
+    parsed.push(normalizeToolCall({ id: call.id, name: call.name, input: input as Record<string, unknown> }))
+  }
+  return parsed
 }
 
 function normalizeToolCall(call: AIToolCall): AIToolCall {
@@ -226,13 +252,15 @@ export const localInferenceProvider: AIProvider = {
     if (!response.ok) throw new Error(await responseError(response))
 
     if (request.onToken) {
-      const streamedText = await readStream(response, request.onToken)
-      const streamedToolCalls = extractToolCallsFromText(streamedText)
+      const streamed = await readStream(response, request.onToken)
+      const streamedText = streamed.text
+      const streamedToolCalls = parseStreamedToolCalls(streamed.toolCalls)
+      const fallbackToolCalls = streamedToolCalls.length ? [] : extractToolCallsFromText(streamedText)
       return {
         text: streamedText,
         provider: 'local',
         model,
-        toolCalls: streamedToolCalls.length ? streamedToolCalls : undefined,
+        toolCalls: streamedToolCalls.length ? streamedToolCalls : fallbackToolCalls.length ? fallbackToolCalls : undefined,
         stopReason: 'stop',
       }
     }

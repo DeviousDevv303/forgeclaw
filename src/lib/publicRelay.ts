@@ -38,9 +38,34 @@ export function setFamilyCode(code: string): void {
   } catch { /* storage unavailable: family mode simply stays off */ }
 }
 
+export interface FamilyCodeValidationOptions {
+  relayUrl?: string
+  fetchImpl?: typeof fetch
+}
+
+/** Validate family access through the existing, read-only allowlisted workflow-runs route. */
+export async function validateFamilyCode(code: string, options: FamilyCodeValidationOptions = {}): Promise<void> {
+  const relay = (options.relayUrl ?? PUBLIC_RELAY_URL).trim().replace(/\/+$/, '')
+  if (!relay) throw new Error('Family access is not configured for this site.')
+  const value = code.trim()
+  if (!value) throw new Error('Enter a family code.')
+  let response: Response
+  try {
+    response = await (options.fetchImpl ?? fetch)(`${relay}/v1/family/repos/DeviousDevv303/forgeclaw/actions/workflows/qwen3-8b.yml/runs?per_page=1`, {
+      method: 'GET', headers: { Authorization: `Bearer ${value}` },
+    })
+  } catch {
+    throw new Error('Could not reach family access validation. Check your connection and try again.')
+  }
+  if (response.ok) return
+  if (response.status === 401 || response.status === 403) throw new Error('That family code was not accepted.')
+  if (response.status === 503) throw new Error('Family access is not configured on the relay.')
+  throw new Error(`Family access could not be verified (relay ${response.status}).`)
+}
+
 /** True when this browser is a plain visitor: public-visitor conditions and no family code. */
-export function isVisitor(ghToken: string, relayUrl = PUBLIC_RELAY_URL): boolean {
-  return isPublicVisitor(ghToken, relayUrl) && !getFamilyCode()
+export function isVisitor(ghToken: string, relayUrl = PUBLIC_RELAY_URL, verifiedFamilyCode?: string): boolean {
+  return isPublicVisitor(ghToken, relayUrl) && !(verifiedFamilyCode === undefined ? getFamilyCode() : verifiedFamilyCode.trim())
 }
 
 export const PUBLIC_MODE_NOTICE = translate('en', 'public.notice')

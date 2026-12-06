@@ -43,7 +43,8 @@ describe('family access (locked phone)', () => {
     expect(screen.queryByRole('button', { name: /^NEXUS$/ })).toBeNull()
   })
 
-  it('unlocks from that entry: notice and entry go away, NEXUS appears, code persists', async () => {
+  it('unlocks from that entry only after successful relay validation', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
     await renderApp()
     fireEvent.click(screen.getByRole('button', { name: /^Enter the family code$/ }))
     fireEvent.change(screen.getByPlaceholderText('Enter the family code'), { target: { value: 'lighthouse-test' } })
@@ -52,6 +53,19 @@ describe('family access (locked phone)', () => {
     expect(screen.queryByRole('note')).toBeNull()
     expect(screen.getByRole('button', { name: /^NEXUS$/ })).toBeTruthy()
     expect(localStorage.getItem('forgeclaw_family_code')).toBe('lighthouse-test')
+  })
+
+  it('keeps visitor restrictions when a newly entered code is rejected', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })))
+    await renderApp()
+    fireEvent.click(screen.getByRole('button', { name: /^Enter the family code$/ }))
+    fireEvent.change(screen.getByPlaceholderText('Enter the family code'), { target: { value: 'wrong-code' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Unlock$/ }))
+    const alerts = await screen.findAllByRole('alert')
+    expect(alerts.some(alert => alert.textContent === 'That family code was not accepted.')).toBe(true)
+    expect(screen.getByRole('note').textContent).toMatch(/^Free mode:/)
+    expect(screen.queryByRole('button', { name: /^NEXUS$/ })).toBeNull()
+    expect(localStorage.getItem('forgeclaw_family_code')).toBeNull()
   })
 
   it('every tab answers a tap in the locked state', async () => {
@@ -73,13 +87,23 @@ describe('family access (locked phone)', () => {
     expect(screen.queryByText('Kalshi Trading — API Key')).toBeNull()
   })
 
-  it('family mode reaches the owner surfaces a visitor cannot: NEXUS tab and Kalshi section', async () => {
+  it('validates a stored code before exposing family-only surfaces', async () => {
     localStorage.setItem('forgeclaw_family_code', 'lighthouse-test')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
     await renderApp()
-    expect(screen.getByRole('button', { name: /^NEXUS$/ })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: /^NEXUS$/ })).toBeTruthy()
     expect(screen.queryByTestId('family-code-entry')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /^SETTINGS$/i }))
     expect(await screen.findByText('Kalshi Trading — API Key')).toBeTruthy()
+  })
+
+  it('does not auto-trust an invalid previously stored code', async () => {
+    localStorage.setItem('forgeclaw_family_code', 'stale-code')
+    await renderApp()
+    expect((await screen.findByRole('alert')).textContent).toContain('saved family code could not be verified')
+    expect(screen.getByRole('note').textContent).toMatch(/^Free mode:/)
+    expect(screen.queryByRole('button', { name: /^NEXUS$/ })).toBeNull()
+    expect(localStorage.getItem('forgeclaw_family_code')).toBeNull()
   })
 
   it('owner-token browser never sees the family entry (it is already unlocked)', async () => {
