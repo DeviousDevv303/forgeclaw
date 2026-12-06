@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "ruling": "Owner order 2026-12-06: training runs chain automatically, one after another, never two trainers at once. No limits on what trains: exam guard off, no row cap. Runs built with the guard off are labelled trained_on_exam. Seating a checkpoint still needs the owner's word.",
+  "trainer": {
+    "auto_chain": true,
+    "preset": "small-copy-ind",
+    "steps": 2500,
+    "batch": 32,
+    "lr": 0.0003,
+    "warm_start": "previous_run",
+    "total_rows": null,
+    "base_share": 0.6
+  },
+  "steering": {
+    "failed_lane_boost": 1.5,
+    "max_bot_weight": null
+  },
+  "exam_guard": {
+    "enabled": false,
+    "frozen_exams": [
+      "loop-tree/eval/v1/cases.jsonl",
+      "loop-tree/eval/domains-v1/cases.jsonl",
+      "loop-tree/eval/unrestrict-v1.jsonl",
+      "loop-tree/eval/unrestrict-heldout-v1.jsonl",
+      "loop-tree/eval/capbench-v1.1.jsonl",
+      "loop-tree/eval/capbench-heldout-v1.1.jsonl",
+      "benchmarks/eval-coding.jsonl",
+      "benchmarks/eval-swarm.jsonl"
+    ]
+  },
+  "bots": {
+    "shell": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.2,
+      "max_tokens": 630,
+      "focus": []
+    },
+    "coding": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.15,
+      "max_tokens": 630,
+      "focus": [
+        "short diffs that fit the 630-token limit"
+      ]
+    },
+    "agentic_harness": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.15,
+      "max_tokens": 630,
+      "focus": []
+    },
+    "reasoning": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.15,
+      "max_tokens": 630,
+      "focus": []
+    },
+    "tool_calls": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.15,
+      "max_tokens": 630,
+      "focus": []
+    },
+    "context": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.1,
+      "max_tokens": 630,
+      "focus": []
+    },
+    "image_advisor": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.1,
+      "max_tokens": 630,
+      "focus": []
+    }
+  }
+}

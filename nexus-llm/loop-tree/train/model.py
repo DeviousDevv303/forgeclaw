@@ -33,6 +33,11 @@ PRESETS = {
     "small-copy": Config(n_layer=4, n_head=4, d_model=256, d_ff=1024, ctx=640, copy=True),
     "small-copy-ind": Config(n_layer=4, n_head=4, d_model=256, d_ff=1024, ctx=640, copy=True, induction=True),
     "nexus-30m": Config(n_layer=8, n_head=8, d_model=512, d_ff=2048, ctx=640),
+    # Long-context variants of the incumbent recipe (owner 2026-12-06: long rows must train, not be dropped). Same layers as
+    # small-copy-ind, longer learned position table: a run on these starts from scratch (--init refuses a ctx mismatch).
+    "small-copy-ind-1k": Config(n_layer=4, n_head=4, d_model=256, d_ff=1024, ctx=1024, copy=True, induction=True),
+    "small-copy-ind-2k": Config(n_layer=4, n_head=4, d_model=256, d_ff=1024, ctx=2048, copy=True, induction=True),
+    "nexus-30m-2k": Config(n_layer=8, n_head=8, d_model=512, d_ff=2048, ctx=2048, copy=True, induction=True),
 }
 
 
