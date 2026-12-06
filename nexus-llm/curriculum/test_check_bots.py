@@ -23,9 +23,17 @@ class CheckBotsTest(unittest.TestCase):
         self.assertEqual(ctx['nexus-30m'], 640)  # the bigger preset buys capacity only, not context
         self.assertEqual(ctx['small-copy-ind-2k'], 2048)
 
-    def test_exam_guard_cannot_be_disabled(self):
+    def test_guard_off_is_allowed_and_labelled(self):
         cfg = copy.deepcopy(self.cfg)
         cfg['exam_guard']['enabled'] = False
+        self.assertEqual(self.errs(cfg), [])
+        self.assertTrue(cb.plan_mix(cfg)['trained_on_exam'])
+        cfg['exam_guard']['enabled'] = True
+        self.assertFalse(cb.plan_mix(cfg)['trained_on_exam'])
+
+    def test_guard_must_be_boolean(self):
+        cfg = copy.deepcopy(self.cfg)
+        cfg['exam_guard']['enabled'] = 'off'
         self.assertTrue(any('exam_guard.enabled' in e for e in self.errs(cfg)))
 
     def test_missing_exam_file_rejected(self):
@@ -33,10 +41,12 @@ class CheckBotsTest(unittest.TestCase):
         cfg['exam_guard']['frozen_exams'].append('loop-tree/eval/nope.jsonl')
         self.assertTrue(any('nope.jsonl' in e for e in self.errs(cfg)))
 
-    def test_max_tokens_over_context_rejected(self):
+    def test_long_max_tokens_is_not_a_rejection(self):
         cfg = copy.deepcopy(self.cfg)
         cfg['bots']['coding']['max_tokens'] = 933
-        self.assertTrue(any('bots.coding.max_tokens' in e for e in self.errs(cfg)))
+        self.assertEqual(self.errs(cfg), [])
+        notes = cb.warnings(cfg)
+        self.assertTrue(any('bots.coding' in n and 'split into pieces' in n for n in notes))
 
     def test_weights_must_sum_to_one(self):
         cfg = copy.deepcopy(self.cfg)
@@ -102,12 +112,12 @@ class CheckBotsTest(unittest.TestCase):
     def test_long_rows_point_to_long_preset(self):
         cfg = copy.deepcopy(self.cfg)
         cfg['bots']['coding']['max_tokens'] = 933
-        self.assertTrue(any('small-copy-ind-1k' in e or 'nexus' in e for e in self.errs(cfg)))
+        self.assertTrue(any('small-copy-ind-1k' in n for n in cb.warnings(cfg)))
         cfg['trainer']['preset'] = 'small-copy-ind-1k'
-        self.assertEqual(self.errs(cfg), [])
+        self.assertEqual(cb.warnings(cfg), [])
         cfg['bots']['coding']['max_tokens'] = 2000
         cfg['trainer']['preset'] = 'small-copy-ind-2k'
-        self.assertEqual(self.errs(cfg), [])
+        self.assertEqual(cb.warnings(cfg), [])
 
     def test_cap_holds_under_boost(self):
         cfg = copy.deepcopy(self.cfg)

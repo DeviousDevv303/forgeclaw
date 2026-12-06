@@ -18,18 +18,20 @@ word** — the chain trains and grades, it never seats.
 | `enabled` | Bot on/off. Off = writes nothing and gets no share of the mix. |
 | `rows_per_cycle` | Rows the bot proposes per cycle (before admission). |
 | `mix_weight` | Its share of the bot part of the next mix. Enabled bots must add up to 1.0. |
-| `max_tokens` | Length limit for its rows. Must fit the preset's context (read from `loop-tree/train/model.py`, ctx − 10). For long rows, switch `trainer.preset`: `small-copy-ind-1k` (rows up to 1014), `small-copy-ind-2k` (up to 2038), `nexus-30m-2k` (bigger model, up to 2038). The checker names the preset that fits. A preset switch starts that run from scratch. |
+| `max_tokens` | Authoring length target. Not a rejection (owner order 2026-12-06): rows longer than the context train split into pieces, and the checker notes it. To train them whole, match the preset's context (read from `loop-tree/train/model.py`, ctx − 10). For long rows, switch `trainer.preset`: `small-copy-ind-1k` (rows up to 1014), `small-copy-ind-2k` (up to 2038), `nexus-30m-2k` (bigger model, up to 2038). The checker names the preset that fits. A preset switch starts that run from scratch. |
 | `focus` | Free-text emphasis for the bot's authoring. |
 
 Global: `trainer.*` (preset, steps, lr, batch, warm start, `total_rows` — `null` = no row budget, the run trains the
 full admitted pool and `mix_weight` becomes each pool's sampling weight; a number = a row budget split by weight — `base_share` = rehearsal of the prior mix against
 forgetting), `steering.failed_lane_boost` (multiplier for lanes that failed the last grade, 1 = none), `steering.max_bot_weight`
-(`null` = no cap; set a fraction to cap any one bot). `exam_guard.enabled` must be `true` — frozen exam items never enter training
-(program law §3.1); the checker rejects any config that turns it off, and checks every listed exam file exists.
+(`null` = no cap; set a fraction to cap any one bot). `exam_guard.enabled`: **off by owner order 2026-12-06 ("no limits on anything training")**. Off is
+allowed but never hidden: the checker prints a TRAINED-ON-EXAM note and the plan carries `trained_on_exam: true`, so grades
+from those runs are not read as held-out measurements (Run 39 and the correction batch were admitted with the guard on).
+`frozen_exams` still lists the exam files and the checker still verifies they exist.
 
 ## The cycle (VM side — Muse's lane)
-1. Bots run continuously; each reads `bots.json` at the start of a cycle. Every row goes through admission
-   (exam-leakage guard against `exam_guard.frozen_exams`, `max_tokens`) into its subject's pool.
+1. Bots run continuously; each reads `bots.json` at the start of a cycle. Rows go through admission (exact dedup is
+   dropped by owner order; the exam guard applies only when `exam_guard.enabled` is true) into the subject's pool.
 2. When a training run finishes and is graded, the mix builder runs
    `check_bots.py --plan --failed <lanes that failed the grade>` and builds the next mix from the pools.
 3. If `trainer.auto_chain` is `true`, the next run starts — **never two trainers at once**. Set it to `false` to pause the

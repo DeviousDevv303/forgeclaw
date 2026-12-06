@@ -86,12 +86,16 @@ def validate(cfg, contexts=None, root=NEXUS):
     if cap is not None and (not _num(cap) or not 0 < cap <= 1):
         errors.append('steering.max_bot_weight: null (no cap) or a fraction above 0 and at most 1')
 
+    # Owner order 2026-12-06: no limits on what trains; the exam guard may be off. Off is allowed, never hidden:
+    # plan_mix() and the CLI label such a mix trained_on_exam, so its grades are never read as held-out measurements.
     guard = cfg.get('exam_guard') or {}
-    if guard.get('enabled') is not True:
-        errors.append('exam_guard.enabled: must be true. Frozen exam items never enter training (program law §3.1); not configurable')
+    if not isinstance(guard.get('enabled'), bool):
+        errors.append('exam_guard.enabled: must be true or false')
     exams = guard.get('frozen_exams')
-    if not isinstance(exams, list) or not exams:
-        errors.append('exam_guard.frozen_exams: must list at least one exam file')
+    if not isinstance(exams, list):
+        errors.append('exam_guard.frozen_exams: must be a list of exam files')
+    elif guard.get('enabled') is True and not exams:
+        errors.append('exam_guard.frozen_exams: the guard is on but lists no exam files')
     else:
         for rel in exams:
             if not os.path.isfile(os.path.join(root, rel)):
@@ -129,11 +133,6 @@ def validate(cfg, contexts=None, root=NEXUS):
                 errors.append(f'{where}.mix_weight: {bot["mix_weight"]} is above steering.max_bot_weight')
         if not isinstance(bot['max_tokens'], int) or isinstance(bot['max_tokens'], bool) or bot['max_tokens'] <= 0:
             errors.append(f'{where}.max_tokens: must be a positive integer')
-        elif ctx is not None and bot['max_tokens'] > ctx - CTX_HEADROOM:
-            fits = sorted((c, n) for n, c in contexts.items() if c - CTX_HEADROOM >= bot['max_tokens'])
-            hint = f'set trainer.preset to {fits[0][1]} (ctx {fits[0][0]})' if fits else 'no preset is that long yet; add one in model.py'
-            errors.append(f'{where}.max_tokens: {bot["max_tokens"]} is longer than {preset} can hold '
-                          f'(ctx {ctx}, rows up to {ctx - CTX_HEADROOM}); {hint}')
         if not isinstance(bot['focus'], list) or not all(isinstance(x, str) for x in bot['focus']):
             errors.append(f'{where}.focus: must be a list of strings')
     if enabled == 0:
@@ -141,6 +140,24 @@ def validate(cfg, contexts=None, root=NEXUS):
     elif abs(total_weight - 1.0) > WEIGHT_TOLERANCE:
         errors.append(f'bots: mix_weight of enabled bots must add up to 1.0 (now {total_weight:.4f})')
     return errors
+
+
+def warnings(cfg, contexts=None):
+    """Advisory notes; never block a run. Owner order 2026-12-06: length is not a rejection, rows longer than the
+    context are split into context-sized pieces and train in parts."""
+    notes = []
+    contexts = preset_contexts() if contexts is None else contexts
+    preset = (cfg.get('trainer') or {}).get('preset')
+    ctx = contexts.get(preset)
+    for name, bot in (cfg.get('bots') or {}).items():
+        mt = bot.get('max_tokens') if isinstance(bot, dict) else None
+        if ctx is None or not isinstance(mt, int) or mt <= ctx - CTX_HEADROOM:
+            continue
+        fits = sorted((c, n) for n, c in contexts.items() if c - CTX_HEADROOM >= mt)
+        whole = f'{fits[0][1]} (ctx {fits[0][0]}) would train them whole' if fits else 'no preset holds them whole yet'
+        notes.append(f'bots.{name}.max_tokens {mt} > {preset} rows up to {ctx - CTX_HEADROOM}: '
+                     f'longer rows will train split into pieces; {whole}')
+    return notes
 
 
 def plan_mix(cfg, failed_lanes=()):
@@ -177,14 +194,14 @@ def plan_mix(cfg, failed_lanes=()):
 
     total_rows = trainer.get('total_rows')
     if total_rows is None:
-        return {'mode': 'full_pool', 'base': None, 'bots': None, 'base_share': trainer['base_share'],
+        return {'mode': 'full_pool', 'trained_on_exam': not cfg['exam_guard']['enabled'], 'base': None, 'bots': None, 'base_share': trainer['base_share'],
                 'weights': {n: round(v, 6) for n, v in w.items()}, 'unknown_failed': unknown}
     bot_rows_total = total_rows - round(total_rows * trainer['base_share'])
     rows = {n: int(bot_rows_total * v) for n, v in w.items()}
     # Hand the rounding remainder to the largest weights so the plan adds up exactly.
     for n in sorted(w, key=lambda k: -w[k])[: bot_rows_total - sum(rows.values())]:
         rows[n] += 1
-    return {'mode': 'budget', 'base': total_rows - sum(rows.values()), 'bots': rows,
+    return {'mode': 'budget', 'trained_on_exam': not cfg['exam_guard']['enabled'], 'base': total_rows - sum(rows.values()), 'bots': rows,
             'weights': {n: round(v, 6) for n, v in w.items()}, 'unknown_failed': unknown}
 
 
@@ -202,13 +219,20 @@ def main(argv=None):
         print(f'bots.json REJECTED: {len(errors)} error(s); the loop must not use it', file=sys.stderr)
         return 1
     sha = config_sha256(args.config)
+    for note in warnings(cfg):
+        print(f'NOTE {note}', file=sys.stderr)
     if not args.plan:
         on = [n for n, b in cfg['bots'].items() if b['enabled']]
         print(f'bots.json OK sha256={sha} auto_chain={cfg["trainer"]["auto_chain"]} bots_enabled={len(on)} ({", ".join(on)})')
+        if not cfg['exam_guard']['enabled']:
+            print('NOTE exam guard OFF (owner order 2026-12-06): runs from this config are TRAINED-ON-EXAM; '
+                  'their frozen-exam grades are not held-out measurements')
         return 0
     plan = plan_mix(cfg, [x for x in args.failed.split(',') if x])
     plan['config_sha256'] = sha
     print(json.dumps(plan, indent=2))
+    if plan['trained_on_exam']:
+        print('NOTE exam guard OFF: this mix is TRAINED-ON-EXAM', file=sys.stderr)
     if plan['unknown_failed']:
         print(f'WARNING failed lanes with no bot: {plan["unknown_failed"]} (not boosted)', file=sys.stderr)
     return 0
