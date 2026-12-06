@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""Validate nexus-llm/curriculum/bots.json and plan the next run's mix from it.
+
+Stdlib only, so the VM bots and the repo's CI can both run it.
+
+  python3 nexus-llm/curriculum/check_bots.py                        # validate; exit 1 on any error
+  python3 nexus-llm/curriculum/check_bots.py --plan --failed shell,coding   # print the row plan for the next run
+
+The VM side (bots + mix builder) imports load_config() / validate() / plan_mix() / config_sha256() and records
+config_sha256 and the plan in each run's directory, so every grade traces back to the calibration that produced it.
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+NEXUS = os.path.dirname(HERE)
+DEFAULT_CONFIG = os.path.join(HERE, 'bots.json')
+MODEL_PY = os.path.join(NEXUS, 'loop-tree', 'train', 'model.py')
+# Tokens kept free inside the context for the frame around a row (630 of 640 is the limit admission already enforces).
+CTX_HEADROOM = 10
+WEIGHT_TOLERANCE = 1e-6
+BOT_KEYS = {'enabled', 'rows_per_cycle', 'mix_weight', 'max_tokens', 'focus'}
+
+
+def preset_contexts(model_py=MODEL_PY):
+    """Read each preset's ctx straight from the trainer, so this check can never drift from model.py."""
+    with open(model_py, encoding='utf-8') as f:
+        text = f.read()
+    found = {}
+    for name, body in re.findall(r'"([\w-]+)":\s*Config\(([^)]*)\)', text):
+        m = re.search(r'ctx=(\d+)', body)
+        if m:
+            found[name] = int(m.group(1))
+    return found
+
+
+def load_config(path=DEFAULT_CONFIG):
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def config_sha256(path=DEFAULT_CONFIG):
+    with open(path, 'rb') as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def _num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def validate(cfg, contexts=None, root=NEXUS):
+    """Return a list of error strings; empty means the config is safe to run."""
+    errors = []
+    contexts = preset_contexts() if contexts is None else contexts
+
+    trainer = cfg.get('trainer')
+    if not isinstance(trainer, dict):
+        return ['trainer: missing']
+    preset = trainer.get('preset')
+    if preset not in contexts:
+        errors.append(f'trainer.preset: {preset!r} is not a preset in model.py ({", ".join(sorted(contexts))})')
+    ctx = contexts.get(preset)
+    if not isinstance(trainer.get('auto_chain'), bool):
+        errors.append('trainer.auto_chain: must be true or false')
+    if trainer.get('total_rows') is not None and (not isinstance(trainer['total_rows'], int)
+                                                   or isinstance(trainer['total_rows'], bool) or trainer['total_rows'] <= 0):
+        errors.append('trainer.total_rows: null (train the full admitted pool) or a positive integer budget')
+    for key in ('steps', 'batch'):
+        if not isinstance(trainer.get(key), int) or isinstance(trainer.get(key), bool) or trainer[key] <= 0:
+            errors.append(f'trainer.{key}: must be a positive integer')
+    if not _num(trainer.get('lr')) or trainer['lr'] <= 0:
+        errors.append('trainer.lr: must be a number above 0')
+    if trainer.get('warm_start') not in ('previous_run', 'scratch'):
+        errors.append("trainer.warm_start: must be 'previous_run' or 'scratch'")
+    if not _num(trainer.get('base_share')) or not 0 <= trainer['base_share'] <= 1:
+        errors.append('trainer.base_share: must be a fraction from 0 to 1')
+
+    steering = cfg.get('steering') or {}
+    if not _num(steering.get('failed_lane_boost')) or steering['failed_lane_boost'] < 1:
+        errors.append('steering.failed_lane_boost: must be a number, 1 or more (1 = no boost)')
+    cap = steering.get('max_bot_weight')
+    if cap is not None and (not _num(cap) or not 0 < cap <= 1):
+        errors.append('steering.max_bot_weight: null (no cap) or a fraction above 0 and at most 1')
+
+    # Owner order 2026-12-06: no limits on what trains; the exam guard may be off. Off is allowed, never hidden:
+    # plan_mix() and the CLI label such a mix trained_on_exam, so its grades are never read as held-out measurements.
+    guard = cfg.get('exam_guard') or {}
+    if not isinstance(guard.get('enabled'), bool):
+        errors.append('exam_guard.enabled: must be true or false')
+    exams = guard.get('frozen_exams')
+    if not isinstance(exams, list):
+        errors.append('exam_guard.frozen_exams: must be a list of exam files')
+    elif guard.get('enabled') is True and not exams:
+        errors.append('exam_guard.frozen_exams: the guard is on but lists no exam files')
+    else:
+        for rel in exams:
+            if not os.path.isfile(os.path.join(root, rel)):
+                errors.append(f'exam_guard.frozen_exams: {rel} not found under nexus-llm/')
+
+    bots = cfg.get('bots')
+    if not isinstance(bots, dict) or not bots:
+        return errors + ['bots: missing or empty']
+    total_weight = 0.0
+    enabled = 0
+    for name, bot in bots.items():
+        where = f'bots.{name}'
+        if not re.fullmatch(r'[a-z][a-z0-9_]*', name):
+            errors.append(f'{where}: name must be lowercase letters, digits and underscores')
+        if not isinstance(bot, dict):
+            errors.append(f'{where}: must be an object')
+            continue
+        unknown = set(bot) - BOT_KEYS
+        missing = BOT_KEYS - set(bot)
+        if unknown:
+            errors.append(f'{where}: unknown keys {sorted(unknown)} (typo?)')
+        if missing:
+            errors.append(f'{where}: missing keys {sorted(missing)}')
+            continue
+        if not isinstance(bot['enabled'], bool):
+            errors.append(f'{where}.enabled: must be true or false')
+        if not isinstance(bot['rows_per_cycle'], int) or isinstance(bot['rows_per_cycle'], bool) or bot['rows_per_cycle'] < 0:
+            errors.append(f'{where}.rows_per_cycle: must be a whole number, 0 or more')
+        if not _num(bot['mix_weight']) or bot['mix_weight'] < 0:
+            errors.append(f'{where}.mix_weight: must be a number, 0 or more')
+        elif bot['enabled']:
+            total_weight += bot['mix_weight']
+            enabled += 1
+            if cap is not None and _num(cap) and bot['mix_weight'] > cap:
+                errors.append(f'{where}.mix_weight: {bot["mix_weight"]} is above steering.max_bot_weight')
+        if not isinstance(bot['max_tokens'], int) or isinstance(bot['max_tokens'], bool) or bot['max_tokens'] <= 0:
+            errors.append(f'{where}.max_tokens: must be a positive integer')
+        if not isinstance(bot['focus'], list) or not all(isinstance(x, str) for x in bot['focus']):
+            errors.append(f'{where}.focus: must be a list of strings')
+    if enabled == 0:
+        errors.append('bots: at least one bot must be enabled')
+    elif abs(total_weight - 1.0) > WEIGHT_TOLERANCE:
+        errors.append(f'bots: mix_weight of enabled bots must add up to 1.0 (now {total_weight:.4f})')
+    return errors
+
+
+def warnings(cfg, contexts=None):
+    """Advisory notes; never block a run. Owner order 2026-12-06: length is not a rejection, rows longer than the
+    context are split into context-sized pieces and train in parts."""
+    notes = []
+    contexts = preset_contexts() if contexts is None else contexts
+    preset = (cfg.get('trainer') or {}).get('preset')
+    ctx = contexts.get(preset)
+    for name, bot in (cfg.get('bots') or {}).items():
+        mt = bot.get('max_tokens') if isinstance(bot, dict) else None
+        if ctx is None or not isinstance(mt, int) or mt <= ctx - CTX_HEADROOM:
+            continue
+        fits = sorted((c, n) for n, c in contexts.items() if c - CTX_HEADROOM >= mt)
+        whole = f'{fits[0][1]} (ctx {fits[0][0]}) would train them whole' if fits else 'no preset holds them whole yet'
+        notes.append(f'bots.{name}.max_tokens {mt} > {preset} rows up to {ctx - CTX_HEADROOM}: '
+                     f'longer rows will train split into pieces; {whole}')
+    return notes
+
+
+def plan_mix(cfg, failed_lanes=()):
+    """Rows per bot for the next run. Failed lanes are boosted, then every weight is capped and renormalised.
+
+    With trainer.total_rows null (the default): no row budget. The run trains the full admitted pool; weights are the
+    sampling weights per bot pool, and 'bots'/'base' are None. With a number: returns row counts per bot that add up
+    to trainer.total_rows exactly.
+    """
+    trainer, steering = cfg['trainer'], cfg['steering']
+    active = {n: b['mix_weight'] for n, b in cfg['bots'].items() if b['enabled']}
+    failed = set(failed_lanes)
+    unknown = sorted(failed - set(cfg['bots']))
+    w = {n: v * (steering['failed_lane_boost'] if n in failed else 1.0) for n, v in active.items()}
+    cap = steering.get('max_bot_weight')
+    if cap is None:
+        cap = 1.0
+    # Cap-and-redistribute until stable: no bot may take more than the cap, the excess goes to the uncapped bots.
+    for _ in range(len(w) + 1):
+        total = sum(w.values()) or 1.0
+        w = {n: v / total for n, v in w.items()}
+        over = {n for n, v in w.items() if v > cap + WEIGHT_TOLERANCE}
+        if not over:
+            break
+        free = [n for n in w if n not in over]
+        if not free:
+            break
+        spill = sum(w[n] - cap for n in over)
+        free_total = sum(w[n] for n in free) or 1.0
+        for n in over:
+            w[n] = cap
+        for n in free:
+            w[n] += spill * w[n] / free_total
+
+    total_rows = trainer.get('total_rows')
+    if total_rows is None:
+        return {'mode': 'full_pool', 'trained_on_exam': not cfg['exam_guard']['enabled'], 'base': None, 'bots': None, 'base_share': trainer['base_share'],
+                'weights': {n: round(v, 6) for n, v in w.items()}, 'unknown_failed': unknown}
+    bot_rows_total = total_rows - round(total_rows * trainer['base_share'])
+    rows = {n: int(bot_rows_total * v) for n, v in w.items()}
+    # Hand the rounding remainder to the largest weights so the plan adds up exactly.
+    for n in sorted(w, key=lambda k: -w[k])[: bot_rows_total - sum(rows.values())]:
+        rows[n] += 1
+    return {'mode': 'budget', 'trained_on_exam': not cfg['exam_guard']['enabled'], 'base': total_rows - sum(rows.values()), 'bots': rows,
+            'weights': {n: round(v, 6) for n, v in w.items()}, 'unknown_failed': unknown}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument('--config', default=DEFAULT_CONFIG)
+    ap.add_argument('--plan', action='store_true', help='print the next run\'s row plan as JSON')
+    ap.add_argument('--failed', default='', help='comma-separated lanes that failed the last grade (boosted)')
+    args = ap.parse_args(argv)
+    cfg = load_config(args.config)
+    errors = validate(cfg)
+    if errors:
+        for e in errors:
+            print(f'ERROR {e}', file=sys.stderr)
+        print(f'bots.json REJECTED: {len(errors)} error(s); the loop must not use it', file=sys.stderr)
+        return 1
+    sha = config_sha256(args.config)
+    for note in warnings(cfg):
+        print(f'NOTE {note}', file=sys.stderr)
+    if not args.plan:
+        on = [n for n, b in cfg['bots'].items() if b['enabled']]
+        print(f'bots.json OK sha256={sha} auto_chain={cfg["trainer"]["auto_chain"]} bots_enabled={len(on)} ({", ".join(on)})')
+        if not cfg['exam_guard']['enabled']:
+            print('NOTE exam guard OFF (owner order 2026-12-06): runs from this config are TRAINED-ON-EXAM; '
+                  'their frozen-exam grades are not held-out measurements')
+        return 0
+    plan = plan_mix(cfg, [x for x in args.failed.split(',') if x])
+    plan['config_sha256'] = sha
+    print(json.dumps(plan, indent=2))
+    if plan['trained_on_exam']:
+        print('NOTE exam guard OFF: this mix is TRAINED-ON-EXAM', file=sys.stderr)
+    if plan['unknown_failed']:
+        print(f'WARNING failed lanes with no bot: {plan["unknown_failed"]} (not boosted)', file=sys.stderr)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
