@@ -153,7 +153,7 @@ def run_cycle(out, cfg_path=check_bots.DEFAULT_CONFIG, seed=None, extra_pools=()
                                  'over_max_tokens': stats['over_max_tokens'], 'weights_moved': {k: v for k, v in stats['weights'].items() if v != 1.0},
                                  'diversity': variety}
 
-    scout = coverage_scout.scout(bus, coverage_scout.pools_in(pools, *extra_pools), graph, run_id=cycle_id)
+    scout = coverage_scout.scout(bus, coverage_scout.pools_in(pools, *extra_pools), graph, run_id=cycle_id, cache_dir=pools)
     summary['coverage'] = {'rows': scout['counts']['rows'], 'routes': scout['counts']['routes'], 'floor': scout['floor'],
                            'gaps': {b: [i['tool'] for i in items] for b, items in scout['gaps'].items()}, 'unowned': scout['unowned']}
     with open(state_path, 'w') as f:

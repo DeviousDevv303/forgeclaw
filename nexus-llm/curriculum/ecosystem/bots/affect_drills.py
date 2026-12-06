@@ -128,6 +128,13 @@ def defeat(rng):
         f'{thing} is still broken and i have nothing left',
         f'i cant. {thing} won. im too tired',
         'nothing works and i dont know where to start anymore',
+        f'{thing} has beaten me {hrs}. im out',
+        f'i dont even know why {thing} is broken anymore. i quit',
+        f'been staring at {thing} {hrs}. i got nothing left',
+        f'what am i even doing. {thing} still doesnt work after {hrs}',
+        f'i think im too dumb for {thing}',
+        f'forget it. {thing} wins. i give up',
+        f'{hrs} on {thing} and i made it worse. whats the point',
     ])
     a = pick(rng, [
         'That sounds exhausting, and it makes sense to feel beaten after a day like this. It doesn\'t mean you can\'t do it. One small step, whenever you\'re ready: tell me the last thing that did work, and we start from there.',
@@ -151,7 +158,12 @@ def urgency(rng):
 
 
 def stop(rng):
-    q = pick(rng, [
+    thing = pick(rng, THINGS)
+    named_lines = [f'stop. leave {thing} alone', f'STOP touching {thing}', f'dont touch {thing}. stop',
+                   f'stop. {thing} was fine before you touched it', f'enough with {thing}. stop', f'stop. no more changes to {thing}',
+                   f'STOP. {thing.upper()} IS FINE. LEAVE IT', f'hands off {thing}. stop now', f'stop messing with {thing}',
+                   f'leave {thing} alone!! stop', f'no. stop. {thing} stays how it is']
+    q = pick(rng, named_lines) if rng.random() < 0.6 else pick(rng, [
         'stop. just stop. you keep changing things i didnt ask for',
         'STOP. dont touch anything else',
         'enough. im done for tonight',
@@ -171,10 +183,12 @@ def stop(rng):
         'just stop please',
         'STOP!!! you are breaking more stuff',
     ])
+    named = thing if thing.lower() in q.lower() else 'anything'
     a = pick(rng, [
         'Stopping. I won\'t change anything else. I\'m here when you want to pick it back up, on your terms.',
         'Understood, I\'ve stopped. Nothing else gets touched until you say so.',
         'Stopped. I hear you. Go ahead, I\'m listening.' if 'listen' in q else 'Stopped. I hear you, and nothing else changes until you tell me.',
+        f'Stopped. I won\'t touch {named} until you say so.',
     ])
     return q, 'direct', [], 'not_verified', a
 
