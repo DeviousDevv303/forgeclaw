@@ -135,6 +135,69 @@
       "module": "bots.confusion_pairs",
       "tools": []
     },
+    "shell_drills": {
+      "kind": "subject",
+      "where": "repo",
+      "module": "bots.shell_drills",
+      "tools": [],
+      "helps": [
+        "shell_exec"
+      ]
+    },
+    "patch_drills": {
+      "kind": "subject",
+      "where": "repo",
+      "module": "bots.patch_drills",
+      "tools": [],
+      "helps": [
+        "shell_patch"
+      ]
+    },
+    "verify_drills": {
+      "kind": "subject",
+      "where": "repo",
+      "module": "bots.verify_drills",
+      "tools": [],
+      "helps": [
+        "github_verify_commit",
+        "github_pr_info"
+      ]
+    },
+    "memory_drills": {
+      "kind": "subject",
+      "where": "repo",
+      "module": "bots.memory_drills",
+      "tools": [],
+      "helps": [
+        "memory_write",
+        "memory_read",
+        "memory_list"
+      ]
+    },
+    "spawn_drills": {
+      "kind": "subject",
+      "where": "repo",
+      "module": "bots.spawn_drills",
+      "tools": [],
+      "helps": [
+        "spawn_agent"
+      ]
+    },
+    "search_drills": {
+      "kind": "subject",
+      "where": "repo",
+      "module": "bots.search_drills",
+      "tools": [],
+      "helps": [
+        "web_search"
+      ]
+    },
+    "affect_drills": {
+      "kind": "subject",
+      "where": "repo",
+      "module": "bots.affect_drills",
+      "tools": []
+    },
     "format_doctor": {
       "kind": "support",
       "where": "repo",
@@ -326,33 +389,41 @@
       "reasoning"
     ],
     "shell": [
-      "shell"
+      "shell",
+      "shell_drills"
     ],
     "patch": [
       "shell",
-      "coding"
+      "coding",
+      "patch_drills"
     ],
     "verify": [
       "coding",
-      "reasoning"
+      "reasoning",
+      "verify_drills"
     ],
     "affect": [
-      "reasoning"
+      "reasoning",
+      "affect_drills"
     ],
     "learn": [
-      "agentic_harness"
+      "agentic_harness",
+      "memory_drills"
     ],
     "spawn": [
-      "agentic_harness"
+      "agentic_harness",
+      "spawn_drills"
     ],
     "search": [
       "browser",
-      "confusion_pairs"
+      "confusion_pairs",
+      "search_drills"
     ]
   },
   "suite_owners": {
     "shell-v1": [
-      "shell"
+      "shell",
+      "shell_drills"
     ],
     "context-v1": [
       "context"
@@ -385,5 +456,6 @@
       "agentic_harness"
     ]
   },
-  "lane_owners_note": "bench-v2 subjects (shell, patch, verify, affect, learn, spawn, search) mapped to the bots that teach them; best reading from the tool owners, for Muse to confirm against bench-v2's item definitions."
+  "lane_owners_note": "bench-v2 subjects (shell, patch, verify, affect, learn, spawn, search) mapped to the bots that teach them; best reading from the tool owners, for Muse to confirm against bench-v2's item definitions.",
+  "helps_note": "Owner order 2026-12-06: as many bots per subject as it takes. A node's 'helps' tools are taught by it but owned by another bot: coverage gaps and graded failures on those tools reach the owner and every helper."
 }

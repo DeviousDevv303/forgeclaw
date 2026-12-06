@@ -6,7 +6,7 @@ import os
 import re
 
 from . import grammar
-from .bus import tool_owner
+from .bus import tool_teachers
 
 _NAME = re.compile(r'<\|call\|>\{"name":\s*"([^"]+)"')
 _ROUTE = re.compile(r'^<\|route:(\w+)\|>')
@@ -30,19 +30,20 @@ def count(pool_paths):
 
 
 def gaps(counts, graph, min_share=0.005, min_calls=20):
-    """Tools under min(min_calls, min_share of all calls), grouped by owning bot. Unowned tools are listed separately."""
+    """Tools under min(min_calls, min_share of all calls), grouped by every bot that teaches them (owner and helpers).
+    Unowned tools are listed separately."""
     total = sum(counts['tools'].values())
     floor = max(min_calls, int(total * min_share)) if total else min_calls
-    owners = tool_owner(graph)
+    teachers = tool_teachers(graph)
     untaught = {t for v in graph['nodes'].values() for t in v.get('untaught', {})}
     by_bot, unowned = {}, []
     for tool in sorted(grammar.TOOLS):
         n = counts['tools'].get(tool, 0)
         if n >= floor or tool in untaught:
             continue
-        bot = owners.get(tool)
-        if bot:
-            by_bot.setdefault(bot, []).append({'tool': tool, 'calls': n})
+        if teachers.get(tool):
+            for bot in teachers[tool]:
+                by_bot.setdefault(bot, []).append({'tool': tool, 'calls': n})
         else:
             unowned.append(tool)
     return by_bot, unowned, floor

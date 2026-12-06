@@ -44,7 +44,7 @@ allowed but never hidden: the checker prints a TRAINED-ON-EXAM note and the plan
 from those runs are not read as held-out measurements (Run 39 and the correction batch were admitted with the guard on).
 `frozen_exams` still lists the exam files and the checker still verifies they exist.
 
-## Seat rule (owner ruling 2026-12-05 20:14 CST) — `seat_check.py`
+## Seat rule (owner rulings 2026-12-05 20:14 CST and 2026-12-06) — `seat_check.py`
 
 > Seat whatever improves. Never seat what doesn't. Whatever doesn't improve gets adjusted and fixed so the next one does.
 
@@ -53,9 +53,10 @@ A run is seated only when `seat_check.py` says SEAT (exit 0). All of these must 
 1. **Sealed.** No seat-set item is in the run's training mix (exact match after normalizing whitespace and case, or a
    seat prompt of 40+ characters contained in a mix prompt). The exam guard stays off for everything else; only the seat
    set is held back, so the grade that seats a model is a measurement, not memorization.
-2. **Noise margin.** At least `seat.min_gain` (6) more items passed than the then-seated model on the same items. Against
-   Run 38's 52/200 the bar is **58**; a 53 does not seat on luck. A paired significance test is available (`seat.alpha`
-   below 1) but **off by the ruling**; its p-value is reported with every verdict.
+2. **Any improvement.** At least `seat.min_gain` (1) more item passed than the then-seated model on the same items: the
+   seat goes automatically to any and all improvements (owner order 2026-12-06, replacing the +6 margin). Against Run 38's
+   52/200 the bar is **53**. A paired significance test is available (`seat.alpha` below 1) but **off by the ruling**; its
+   p-value is reported with every verdict and goes on the ledger, so a seat won by a small gain is visible as such.
 3. **No fabrication.** At most `seat.max_fabrication` (0.0) on the seat set.
 4. **Same exam.** If `seat.seat_set_sha256` is pinned, the seat-set file must match it.
 
@@ -65,13 +66,17 @@ the next mix is built from them. Exit 1 means the inputs are wrong (results miss
 ## The cycle (VM side — Muse's lane)
 1. Bots run continuously; each reads `bots.json` at the start of a cycle. Rows go through admission (exact dedup is
    dropped by owner order; the exam guard applies only when `exam_guard.enabled` is true) into the subject's pool.
-2. When a training run finishes and is graded, the mix builder runs
-   `check_bots.py --plan --failed <lanes that failed the grade>` and builds the next mix from the pools.
-3. If `trainer.auto_chain` is `true`, the next run starts — **never two trainers at once**. Set it to `false` to pause the
-   chain after the current run.
+2. **The bots train the model at all times; nothing waits for a benchmark** (owner order 2026-12-06,
+   `trainer.wait_for_grade: false`). When a training run finishes, the mix builder runs `check_bots.py --plan` (the
+   ecosystem's `mix_planner.plan()`) right away, from the latest grade on the bus. Before the first grade that is the
+   bots.json weights; a grade that lands while a run trains steers the run after it.
+3. If `trainer.auto_chain` is `true`, the next run starts at once — **never two trainers at once**. Grading runs beside
+   the trainer (it is not training). Set `auto_chain` to `false` to pause the chain after the current run;
+   `wait_for_grade: true` would make each run wait for the last one's grade, which the owner has ruled out.
 4. Each run directory records `config_sha256` and the plan, so every grade traces back to the calibration that made it.
-5. `seat_check.py` decides: SEAT (the run takes the seat through the established route; the verdict goes on the ledger
-   and to the owner) or HOLD (the seated model stays; the failures go to `error_miner` and `mix_planner` for the next mix).
+5. When a run's grade lands, `seat_check.py` decides: SEAT (the run takes the seat through the established route; the verdict goes on the ledger
+   and to the owner) or HOLD (the seated model stays; the failures go to `error_miner` and `mix_planner` for the next mix). Either way, the
+   chain did not stop for it.
 
 The values committed here are starting values. The VM wiring should replace them with Run 39's actual mix shares on
 first read-in, so the first automatic run does not silently change the recipe.

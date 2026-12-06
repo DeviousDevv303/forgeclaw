@@ -66,6 +66,8 @@ def validate(cfg, contexts=None, root=NEXUS):
     ctx = contexts.get(preset)
     if not isinstance(trainer.get('auto_chain'), bool):
         errors.append('trainer.auto_chain: must be true or false')
+    if not isinstance(trainer.get('wait_for_grade', False), bool):
+        errors.append('trainer.wait_for_grade: must be true or false (false = the chain never waits for a benchmark)')
     if trainer.get('schedule', 'mix') not in ('rotation', 'mix'):
         errors.append("trainer.schedule: 'rotation' (each run is one bot's turn on its subject) or 'mix' (every bot in every run)")
     if trainer.get('schedule') == 'rotation':
@@ -253,7 +255,10 @@ def plan_mix(cfg, failed_lanes=(), errors=None, history=()):
         for n in free:
             w[n] += spill * w[n] / free_total
 
-    turn_info = {'schedule': trainer.get('schedule', 'mix')}
+    # Owner order 2026-12-06: the bots train the model at all times; a benchmark is feedback, not a gate. With
+    # wait_for_grade false the next run is planned from whatever grade is on the bus when the last run ends (none yet =
+    # the bots.json weights), and a grade that lands mid-run steers the run after it.
+    turn_info = {'schedule': trainer.get('schedule', 'mix'), 'waits_for_grade': bool(trainer.get('wait_for_grade', False))}
     if turn_info['schedule'] == 'rotation':
         rotation, turn, done = next_turn(cfg, history, errors)
         share = trainer['turn_share']
@@ -301,6 +306,9 @@ def main(argv=None):
     if not args.plan:
         on = [n for n, b in cfg['bots'].items() if b['enabled']]
         print(f'bots.json OK sha256={sha} auto_chain={cfg["trainer"]["auto_chain"]} bots_enabled={len(on)} ({", ".join(on)})')
+        if cfg['trainer']['auto_chain'] and not cfg['trainer'].get('wait_for_grade', False):
+            print('FEEDBACK: the chain never waits for a benchmark. Each run starts as soon as the last one ends, planned from the '
+                  'latest grade on the bus; grades steer the next plan and decide seats, they never pause training')
         if cfg['trainer'].get('schedule') == 'rotation':
             print(f'SCHEDULE rotation: each run is one bot\'s turn ({cfg["trainer"]["turn_share"]:.0%} of the bot rows on its subject, '
                   f'the rest rehearsal), worst-graded subject first, every bot once per rotation')

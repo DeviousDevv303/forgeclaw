@@ -4,7 +4,7 @@ chosen tool, expected vs chosen route, malformed output — then sends each patt
 import json
 import re
 
-from .bus import tool_owner
+from .bus import tool_teachers
 
 _ROUTE = re.compile(r'<\|route:(\w+)\|>')
 _NAME = re.compile(r'<\|call\|>\s*\{\s*"name"\s*:\s*"([^"]+)"')
@@ -49,10 +49,9 @@ def mine(cases_path, preds_path, suite):
 
 
 def recipients(pattern, graph):
-    owners = tool_owner(graph)
+    teachers = tool_teachers(graph)
     out = set(graph.get('lane_owners', {}).get(pattern['lane'] or '', []))
-    if pattern['expected_tool'] in owners:
-        out.add(owners[pattern['expected_tool']])
+    out.update(teachers.get(pattern['expected_tool'], []))
     if pattern['pattern'] in ('wrong_tool', 'wrong_route'):
         out.add('confusion_pairs')
     return sorted(out & {n for n, v in graph['nodes'].items() if v['kind'] == 'subject'})

@@ -1,12 +1,14 @@
 # Nexus bot ecosystem
 
-Owner order 2026-12-06: a bot for every subject, training Nexus constantly, all working as one connected system. This
+Owner order 2026-12-06: a bot for every subject, training Nexus at all times (never waiting for a benchmark: grades are
+feedback), all working as one connected system, with as many bots per subject as it takes. This
 directory holds the bots that live in the repo, the wiring that connects them to each other and to the VM bots, and the
 bus they talk through.
 
 ## The bots
 
-**Subject bots** each write training rows for one subject. Seven run on the VM (Muse's lane); six live here.
+**Subject bots** each write training rows for a subject. Seven run on the VM (Muse's lane); thirteen live here. The second
+wave (`*_drills`) doubles up on the subjects Run 38 failed worst on bench-v2, so each of those has two or three bots.
 
 | Bot | Where | Teaches |
 |---|---|---|
@@ -16,6 +18,13 @@ bus they talk through.
 | `trading` | repo | market lookups, order book, balance, "did it fill?" honesty, owner price input, settling only from Kalshi's result; approve / place / settle / add money are owner-only. **Writes no funds_propose rows**: proposal numbers follow the desk's own conventions |
 | `automation` | repo | dispatched means queued, not done; check before reporting; name the broken step; cron cadence drift; prove a channel records before reading its silence; publish a site and verify it is built |
 | `command_surface` | repo | what you can type and exactly how, which commands are owner-only, and which do not exist. **Every fact is read from the app's source each cycle** (FUNDS_USAGE, the /sculpt, /patch and /shell parsers), so it cannot teach a stale command |
+| `shell_drills` | repo | shell (Run 38: 0/34). The exact `shell_exec` shape: command and flags, `working_directory`, `wait=false` = dispatched not done, a timed-out wait is never re-run, non-zero exit = failure with its cause, destructive commands confirmed first. Results in the app's own words (the command runs in a GitHub Actions workflow) |
+| `patch_drills` | repo | patch (0/6). `shell_patch` with real unified diffs (difflib; the tests apply every one with git), read the file first, one-line reason, "PR opened" never "merged", build failures, stale diffs, protected paths, ask when the change is not specified |
+| `verify_drills` | repo | verify (0/20). Check a claim with a tool before repeating it: push landed, right files, PR merged, the line is gone, tests pass; say so when the check contradicts the claim or cannot be made |
+| `memory_drills` | repo | learn (1/18). `memory_write` / `memory_read` / `memory_list`: save under a clear key, read before "like last time", nothing saved = say so, corrections become lessons, never store a secret. Memory alone is never `verified` |
+| `spawn_drills` | repo | spawn (2/5). `spawn_agent` for big separable work, with a role prompt, one task and read-only tools where it only reads; not for quick answers; a sub-agent's claim is checked before it is called verified |
+| `search_drills` | repo | search (6/20). Keyword queries, `timelimit` d/w for today and this week, refine a broad search, fetch the page to read it in full, say so when nothing is found or the search fails |
+| `affect_drills` | repo | affect (0/14). Built from the subject's definition only, never its items: read frustration, excitement, defeat or urgency from how a message is written, name it, match posture (own the miss and give the next step; share a win briefly; one small step for defeat; terse fastest-path for urgency); on "stop", halt and acknowledge with no new proposals; a plain question gets no emotion read into it. Direct answers, no tool calls |
 | `confusion_pairs` | repo | minimal pairs for the tool choices the model gets wrong (search vs research, fetch vs browser, read vs search code, status vs logs, make vs read image, forecast vs climate, know vs look up) |
 
 **Support bots** keep the system honest and route the signals.
@@ -48,6 +57,10 @@ That loop is what makes it work like a network: the grade is the error signal, i
 mix_planner, and it changes both *what* each bot writes (inbox steering) and *how much* of each subject trains next
 (mix weights).
 
+**More than one bot per subject.** A tool has one owner (`tools`) and any number of helpers (`helps`). Coverage gaps
+and graded failures on a tool reach the owner and every helper (`bus.tool_teachers`), and `lane_owners` lists every bot
+on a bench-v2 subject, so a failing subject raises the share of all of its bots in the next mix.
+
 **Steering inside a bot** (`bots/base.py`): each scenario family's weight is multiplied by 3 if it matches the bot's
 `focus` in bots.json, by 3 if a coverage gap names its tool, and by 1 + k (k capped at 5) for k graded failures on its
 tool, route or lane.
@@ -74,7 +87,7 @@ summary per cycle to `<out>/cycle-<id>.json`. The cycle refuses to run if bots.j
 
 ## Limits of what's here
 
-- **The six repo bots write synthetic rows from templates.** Kali and browser have almost no real records, so their rows
+- **The thirteen repo bots write synthetic rows from templates.** Kali and browser have almost no real records, so their rows
   start synthetic, as the program plans. Real traces should replace them as real work gets journaled.
 - **Nothing here has trained a model yet.** The rows validate against the grammar and the tool schemas, but whether they
   raise scores will show only when the first chain run that includes them is graded.
