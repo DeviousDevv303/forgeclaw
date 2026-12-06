@@ -169,6 +169,14 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
   `.keys.meta` holding both sizes): 0.026 s at 100k rows, the same counts. A pool written by anything else (a VM sync)
   changes its size, so the sidecar is rebuilt once from the pool. The sidecars are dotfiles that do not end in `.jsonl`, so
   no `*` or `*.jsonl` glob of the pools directory reads them as rows.
+- **The coverage scout reads only new rows.** It too parsed every pool in full each cycle (0.71 s at 60k rows, growing).
+  `coverage_scout.count(paths, cache_dir)` now keeps each pool's counts and the byte offset they reach in
+  `pools/.counts-<hash>.json` and reads only what was appended (0.003 s at 60k rows). The cache stands only while the
+  pool is at least as long and the 4 KB before the offset are unchanged; a rewritten or truncated pool is counted again
+  from the start, and a row still being written is counted without being cached. A test holds it equal to a full count.
+- **affect_drills, third look.** The `stop` family repeated 18 lines (141 rows → 18 distinct). It now names the thing
+  being touched in most rows ("stop. leave the deploy alone"), and `defeat` has more lines: 804 → 877 new distinct
+  prompts over ten cycles, still never voiced.
 - **30M-2k probe: approved as a side run** ("Yes, side run"). It runs on the VM in Muse's lane, beside the chain, never as
   a second trainer on the chain's turn, and the seat is untouched unless it wins under the seat rule like any other run.
 

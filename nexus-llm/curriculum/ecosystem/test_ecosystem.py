@@ -253,6 +253,36 @@ class CycleTest(unittest.TestCase):
             self.assertEqual(diversity(rows, pool), {'distinct_prompts': 2, 'distinct_rows': 2, 'new_to_pool': 1})
             self.assertEqual(len(rows), 3, 'a report must not touch the rows')
 
+    def test_scout_counts_only_new_rows_and_always_matches_a_full_count(self):
+        """The coverage scout read every pool in full each cycle (0.71s at 60k rows, growing). With a cache_dir it keeps
+        the counts and the byte offset they reach (0.003s), and must equal a full count after appends, rewrites,
+        truncation and a row still being written."""
+        rows, _ = base.author('shell_drills', shell_drills.FAMILIES, 120, seed=24)
+        with tempfile.TemporaryDirectory() as d:
+            pool, cache = os.path.join(d, 'p.jsonl'), os.path.join(d, 'cache')
+            os.makedirs(cache)
+
+            def write(rs, mode):
+                with open(pool, mode, encoding='utf-8') as f:
+                    f.write(''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rs))
+
+            write(rows[:60], 'w')
+            self.assertEqual(coverage_scout.count([pool], cache), coverage_scout.count([pool]))
+            write(rows[60:90], 'a')
+            self.assertEqual(coverage_scout.count([pool], cache), coverage_scout.count([pool]))
+            self.assertEqual(coverage_scout.count([pool], cache)['rows'], 90)
+            write(list(reversed(rows[:100])), 'w')  # rewritten, longer
+            self.assertEqual(coverage_scout.count([pool], cache), coverage_scout.count([pool]))
+            write(rows[:10], 'w')  # truncated
+            self.assertEqual(coverage_scout.count([pool], cache)['rows'], 10)
+            with open(pool, 'a', encoding='utf-8') as f:  # a row still being written
+                f.write(json.dumps(rows[0]))
+            first, second = coverage_scout.count([pool], cache), coverage_scout.count([pool], cache)
+            self.assertEqual(first, second)
+            self.assertEqual(first, coverage_scout.count([pool]))
+            self.assertEqual(first['rows'], 11)
+            self.assertEqual(coverage_scout.pools_in(d), [pool], 'the cache is never read as a pool')
+
     def test_pool_keys_sidecar_stays_in_step_and_rebuilds_after_outside_writes(self):
         """diversity() reads a keys sidecar instead of re-parsing the whole pool every cycle (0.61s -> 0.03s per bot at
         100k rows). It must count exactly what a full re-read counts, and never be read as rows."""
@@ -281,7 +311,7 @@ class DiversityTest(unittest.TestCase):
     pool many times a run, so a thin bot trains the same sentences over and over. These floors keep the rebuilt bots varied."""
     FLOORS = {'automation': 930, 'browser': 930, 'command_surface': 880, 'confusion_pairs': 940, 'kali': 940, 'trading': 930,
               'shell_drills': 940, 'patch_drills': 920, 'verify_drills': 880, 'memory_drills': 900, 'spawn_drills': 900,
-              'search_drills': 940, 'affect_drills': 740, 'followup_drills': 930}  # measured 2026-12-06, a few % below each
+              'search_drills': 940, 'affect_drills': 840, 'followup_drills': 930}  # measured 2026-12-06, a few % below each
 
     def test_rebuilt_bots_stay_varied_and_new_seeds_bring_new_prompts(self):
         self.assertEqual(set(self.FLOORS), {m.NAME for m in REPO_BOTS}, 'every repo bot has a floor')
