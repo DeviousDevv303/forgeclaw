@@ -141,8 +141,9 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
 
   `test_ecosystem.DiversityTest` holds these floors. The app's patch and search results are long (a failed repair run lists
   every step), so those families re-draw until a row fits 630 tokens by the stdlib estimate CI uses
-  (`base.within_estimate`, `grammar.estimate_len`); rows come out the same with or without sentencepiece. Each cycle reports `diversity` per bot (distinct prompts, distinct
-  rows, rows new to the pool) in its summary and on the bus. It is a report: it filters nothing.
+  (`base.within_estimate`, `grammar.estimate_len`); rows come out the same with or without sentencepiece. Each cycle
+  reports `diversity` per bot (distinct prompts, distinct rows, rows new to the pool) in its summary and on the bus. It is
+  a report: it filters nothing.
 - **30M-2k probe: approved as a side run** ("Yes, side run"). It runs on the VM in Muse's lane, beside the chain, never as
   a second trainer on the chain's turn, and the seat is untouched unless it wins under the seat rule like any other run.
 
