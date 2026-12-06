@@ -28,6 +28,10 @@ jobs:
       # nexus-llm intake producers (issue235 + owner-approved): stdlib-only Python tests, verified in a clean shallow clone.
       - name: Run nexus-llm intake tests
         run: python3 -B -m unittest discover -s nexus-llm/intake -p "test_*.py"
+      # nexus-llm curriculum: bots.json checker + the bot ecosystem (rows valid against the tool schemas, wiring, feedback).
+      # Stdlib only; without sentencepiece the token counts fall back to a high-side estimate.
+      - name: Run nexus-llm curriculum + ecosystem tests
+        run: python3 -B -m unittest discover -s nexus-llm/curriculum -p "test_*.py"
       - name: Run test suite
         run: npm run test:run
       - run: npm run build

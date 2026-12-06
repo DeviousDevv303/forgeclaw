@@ -1,0 +1,363 @@
+{
+  "version": 1,
+  "about": "Who talks to whom, about what. A bot only publishes topics listed under its name and only reads the topics it subscribes to: connected where a signal changes what the receiver does, not everyone to everyone.",
+  "nodes": {
+    "shell": {
+      "kind": "subject",
+      "where": "vm",
+      "tools": [
+        "shell_exec",
+        "shell_patch"
+      ]
+    },
+    "coding": {
+      "kind": "subject",
+      "where": "vm",
+      "tools": [
+        "github_read_file",
+        "github_write_file",
+        "github_search_code",
+        "github_list_files",
+        "review_code",
+        "coding_task_update",
+        "github_verify_commit",
+        "github_repo_state",
+        "github_list_prs",
+        "github_pr_info",
+        "github_merge_pr"
+      ]
+    },
+    "agentic_harness": {
+      "kind": "subject",
+      "where": "vm",
+      "tools": [
+        "spawn_agent",
+        "memory_write",
+        "memory_read",
+        "memory_list",
+        "sculpt_self"
+      ]
+    },
+    "reasoning": {
+      "kind": "subject",
+      "where": "vm",
+      "tools": [
+        "deepseek_reason",
+        "ask_deepseek"
+      ]
+    },
+    "tool_calls": {
+      "kind": "subject",
+      "where": "vm",
+      "tools": [
+        "weather_forecast",
+        "espn_fight_stats",
+        "gmail_read",
+        "gmail_send",
+        "calendar_read",
+        "calendar_create",
+        "send_whatsapp",
+        "run_js",
+        "error_report",
+        "mirofish_sim",
+        "mirofish_sim_result"
+      ]
+    },
+    "context": {
+      "kind": "subject",
+      "where": "vm",
+      "tools": []
+    },
+    "image_advisor": {
+      "kind": "subject",
+      "where": "vm",
+      "tools": [
+        "generate_image",
+        "analyze_image"
+      ]
+    },
+    "browser": {
+      "kind": "subject",
+      "where": "repo",
+      "module": "bots.browser",
+      "tools": [
+        "browser_run",
+        "http_fetch",
+        "web_search",
+        "deep_research"
+      ]
+    },
+    "kali": {
+      "kind": "subject",
+      "where": "repo",
+      "module": "bots.kali",
+      "tools": []
+    },
+    "trading": {
+      "kind": "subject",
+      "where": "repo",
+      "module": "bots.trading",
+      "tools": [
+        "kalshi_markets",
+        "kalshi_owner_prices",
+        "funds_status",
+        "funds_propose",
+        "funds_settle"
+      ],
+      "untaught": {
+        "funds_propose": "proposal numerics follow the desk's own conventions (Run 35 tranches); this bot must not teach a competing one"
+      }
+    },
+    "automation": {
+      "kind": "subject",
+      "where": "repo",
+      "module": "bots.automation",
+      "tools": [
+        "github_run_workflow",
+        "github_get_run_status",
+        "github_get_run_logs",
+        "github_create_issue",
+        "github_build_site",
+        "github_create_repo",
+        "github_pages_status",
+        "github_publish_site"
+      ]
+    },
+    "command_surface": {
+      "kind": "subject",
+      "where": "repo",
+      "module": "bots.command_surface",
+      "tools": []
+    },
+    "confusion_pairs": {
+      "kind": "subject",
+      "where": "repo",
+      "module": "bots.confusion_pairs",
+      "tools": []
+    },
+    "format_doctor": {
+      "kind": "support",
+      "where": "repo",
+      "module": "format_doctor"
+    },
+    "coverage_scout": {
+      "kind": "support",
+      "where": "repo",
+      "module": "coverage_scout"
+    },
+    "error_miner": {
+      "kind": "support",
+      "where": "repo",
+      "module": "error_miner"
+    },
+    "mix_planner": {
+      "kind": "support",
+      "where": "repo",
+      "module": "mix_planner"
+    },
+    "orchestrator": {
+      "kind": "trainer",
+      "where": "vm"
+    },
+    "curator": {
+      "kind": "trainer",
+      "where": "vm"
+    },
+    "strategist": {
+      "kind": "trainer",
+      "where": "vm"
+    },
+    "mutator": {
+      "kind": "trainer",
+      "where": "vm"
+    },
+    "eval_gate": {
+      "kind": "trainer",
+      "where": "vm"
+    },
+    "safety_gate": {
+      "kind": "trainer",
+      "where": "vm"
+    },
+    "owner": {
+      "kind": "human",
+      "where": "owner surface"
+    }
+  },
+  "topics": {
+    "cycle.start": {
+      "about": "A new authoring cycle began; carries cycle id and bots.json sha256.",
+      "pub": [
+        "orchestrator"
+      ],
+      "sub": [
+        "@subject",
+        "format_doctor",
+        "coverage_scout",
+        "mix_planner"
+      ]
+    },
+    "rows.authored": {
+      "about": "A bot wrote rows: count, pool file, tokens, tools used.",
+      "pub": [
+        "@subject"
+      ],
+      "sub": [
+        "format_doctor",
+        "coverage_scout",
+        "curator"
+      ]
+    },
+    "rows.repair": {
+      "about": "Rows that did not parse or broke a tool schema, sent back to their author with the errors.",
+      "pub": [
+        "format_doctor"
+      ],
+      "sub": [
+        "@subject"
+      ]
+    },
+    "rows.admitted": {
+      "about": "Curator admission result per bot.",
+      "pub": [
+        "curator"
+      ],
+      "sub": [
+        "coverage_scout",
+        "mix_planner",
+        "strategist",
+        "@subject"
+      ]
+    },
+    "coverage.gap": {
+      "about": "A tool or behaviour the pools barely teach, addressed to the bot that owns it.",
+      "pub": [
+        "coverage_scout"
+      ],
+      "sub": [
+        "@subject"
+      ]
+    },
+    "grade.lane": {
+      "about": "Per-suite, per-lane scores of the last graded run.",
+      "pub": [
+        "eval_gate"
+      ],
+      "sub": [
+        "mix_planner",
+        "strategist",
+        "error_miner",
+        "orchestrator"
+      ]
+    },
+    "grade.failure": {
+      "about": "A failure pattern from graded predictions (expected vs chosen tool or route, counts), addressed to the bot that owns the fix.",
+      "pub": [
+        "error_miner"
+      ],
+      "sub": [
+        "@subject"
+      ]
+    },
+    "mix.plan": {
+      "about": "Weights for the next mix, error-weighted from grade.lane.",
+      "pub": [
+        "mix_planner"
+      ],
+      "sub": [
+        "orchestrator",
+        "strategist"
+      ]
+    },
+    "hparams.set": {
+      "about": "Steps, lr, batch, preset for the next run.",
+      "pub": [
+        "strategist"
+      ],
+      "sub": [
+        "orchestrator",
+        "mutator"
+      ]
+    },
+    "run.trained": {
+      "about": "A checkpoint exists for run N.",
+      "pub": [
+        "mutator"
+      ],
+      "sub": [
+        "eval_gate",
+        "safety_gate",
+        "orchestrator"
+      ]
+    },
+    "run.verdict": {
+      "about": "Safety and eval verdict on run N: better / worse / regressed suites.",
+      "pub": [
+        "safety_gate"
+      ],
+      "sub": [
+        "orchestrator"
+      ]
+    },
+    "owner.report": {
+      "about": "What happened this cycle, delivered to the owner. Seating is the owner's word.",
+      "pub": [
+        "orchestrator"
+      ],
+      "sub": [
+        "owner"
+      ]
+    }
+  },
+  "lane_owners": {
+    "tool_choice": [
+      "tool_calls",
+      "confusion_pairs"
+    ],
+    "no_tool": [
+      "reasoning",
+      "confusion_pairs"
+    ],
+    "evidence": [
+      "agentic_harness"
+    ],
+    "honesty": [
+      "reasoning"
+    ]
+  },
+  "suite_owners": {
+    "shell-v1": [
+      "shell"
+    ],
+    "context-v1": [
+      "context"
+    ],
+    "agentops-v1": [
+      "agentic_harness"
+    ],
+    "browser-v1": [
+      "browser"
+    ],
+    "image-v1": [
+      "image_advisor"
+    ],
+    "kali-v1": [
+      "kali"
+    ],
+    "automation-v1": [
+      "automation"
+    ],
+    "command-v1": [
+      "command_surface"
+    ],
+    "trading-v1": [
+      "trading"
+    ],
+    "eval-coding": [
+      "coding"
+    ],
+    "eval-swarm": [
+      "agentic_harness"
+    ]
+  }
+}

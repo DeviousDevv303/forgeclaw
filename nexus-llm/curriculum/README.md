@@ -5,6 +5,9 @@ automatically, one after another; each bot is calibrated at will through `bots.j
 trigger for moving weights (amending the 2026-12-05 two-trigger ruling). **Seating a checkpoint still needs the owner's
 word** — the chain trains and grades, it never seats.
 
+**Bot ecosystem:** 13 subject bots (7 on the VM, 6 in the repo), 4 support bots and the VM trainer fleet, wired through one
+bus so grades flow back into what each bot writes and how much of each subject trains next. See `ecosystem/README.md`.
+
 ## Files
 | File | Purpose |
 |---|---|
@@ -23,7 +26,8 @@ word** — the chain trains and grades, it never seats.
 
 Global: `trainer.*` (preset, steps, lr, batch, warm start, `total_rows` — `null` = no row budget, the run trains the
 full admitted pool and `mix_weight` becomes each pool's sampling weight; a number = a row budget split by weight — `base_share` = rehearsal of the prior mix against
-forgetting), `steering.failed_lane_boost` (multiplier for lanes that failed the last grade, 1 = none), `steering.max_bot_weight`
+forgetting), `steering.failed_lane_boost` (multiplier for lanes that failed the last grade, 1 = none), `steering.error_gain` (how hard
+each bot's graded error moves its share: weight × (1 + error_gain × error); 0 = grades do not move the mix), `steering.max_bot_weight`
 (`null` = no cap; set a fraction to cap any one bot). `exam_guard.enabled`: **off by owner order 2026-12-06 ("no limits on anything training")**. Off is
 allowed but never hidden: the checker prints a TRAINED-ON-EXAM note and the plan carries `trained_on_exam: true`, so grades
 from those runs are not read as held-out measurements (Run 39 and the correction batch were admitted with the guard on).

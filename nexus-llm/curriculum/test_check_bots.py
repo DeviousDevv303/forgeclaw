@@ -56,7 +56,7 @@ class CheckBotsTest(unittest.TestCase):
     def test_disabled_bot_weight_ignored(self):
         cfg = copy.deepcopy(self.cfg)
         cfg['bots']['image_advisor']['enabled'] = False
-        cfg['bots']['context']['mix_weight'] = 0.20
+        cfg['bots']['context']['mix_weight'] += cfg['bots']['image_advisor']['mix_weight']
         self.assertEqual(self.errs(cfg), [])
         self.assertNotIn('image_advisor', cb.plan_mix(cfg)['weights'])
 
@@ -100,13 +100,10 @@ class CheckBotsTest(unittest.TestCase):
     def test_no_cap_by_default(self):
         self.assertIsNone(self.cfg['steering']['max_bot_weight'])
         cfg = copy.deepcopy(self.cfg)
+        others = [n for n in cfg['bots'] if n != 'shell']
+        for n in others:
+            cfg['bots'][n]['mix_weight'] = 0.35 / len(others)
         cfg['bots']['shell']['mix_weight'] = 0.65
-        cfg['bots']['coding']['mix_weight'] = 0.05
-        cfg['bots']['agentic_harness']['mix_weight'] = 0.05
-        cfg['bots']['reasoning']['mix_weight'] = 0.05
-        cfg['bots']['tool_calls']['mix_weight'] = 0.05
-        cfg['bots']['context']['mix_weight'] = 0.05
-        cfg['bots']['image_advisor']['mix_weight'] = 0.10
         self.assertEqual(self.errs(cfg), [])
 
     def test_long_rows_point_to_long_preset(self):
@@ -128,7 +125,7 @@ class CheckBotsTest(unittest.TestCase):
         self.assertAlmostEqual(sum(plan['weights'].values()), 1.0, places=5)
 
     def test_unknown_failed_lane_reported(self):
-        self.assertEqual(cb.plan_mix(self.cfg, ['kali'])['unknown_failed'], ['kali'])
+        self.assertEqual(cb.plan_mix(self.cfg, ['no_such_lane'])['unknown_failed'], ['no_such_lane'])
 
     def test_cli_exit_codes(self):
         self.assertEqual(cb.main([]), 0)
