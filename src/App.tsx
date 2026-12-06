@@ -1143,6 +1143,14 @@ function App() {
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [copiedCode, setCopiedCode] = useState<string | null>(null)
   const [speakingId, setSpeakingId] = useState<string | null>(null)
+  // Full-size viewer for a generated image (tap the image to open, tap anywhere to close).
+  const [viewerImage, setViewerImage] = useState<{ url: string; id: string } | null>(null)
+  useEffect(() => {
+    if (!viewerImage) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setViewerImage(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [viewerImage])
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([])
   // Language: shared store (persisted, mirrored to <html lang>); t() translates the interface.
   const { lang: selectedLanguage, setLang: setSelectedLanguage, t, locale } = useI18n()
@@ -3121,6 +3129,30 @@ function App() {
     navigator.clipboard.writeText(text); setCopiedId(id); setTimeout(() => setCopiedId(null), 2000)
   }
 
+    // Save a generated image to the device: fetch the bytes, wrap them in a
+  // same-origin blob URL, and click a temporary anchor with the per-message
+  // filename. Browsers ignore an anchor's download attribute for data URLs
+  // and cross-origin hrefs, which is why the old link-wrapped image could
+  // not be saved at all.
+  const handleImageDownload = async (url: string, messageId: string) => {
+    const name = imageDownloadName(messageId)
+    const saveVia = (href: string, revoke: boolean) => {
+      const a = document.createElement('a')
+      a.href = href
+      a.download = name
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      if (revoke) setTimeout(() => URL.revokeObjectURL(href), 4000)
+    }
+    try {
+      const res = await fetch(url)
+      if (!res.ok) throw new Error(`image fetch failed: ${res.status}`)
+      saveVia(URL.createObjectURL(await res.blob()), true)
+    } catch {
+      saveVia(url, false)
+    }
+  }
   const handleSpeak = (id: string, text: string) => {
     // Pressing the message that is already speaking stops it.
     if (speakingId === id) { speech.stop(); return }
@@ -3522,8 +3554,10 @@ function App() {
 
       {/* Throne backdrop (sibling before neural canvas in DOM order) */}
       <ThroneBackdrop opacity={0.35} />
-      {/* The throne scene is the default (owner ruling 2026-11-03: painted onto the backdrop, one scene; the ?rig=1 preview flag was removed by owner order 2026-11-10). Live spiders, bound to the real event stream; ?spiders=demo stays as an explicit demo override. */}
-      <ThroneRig state={neuralState} events={forgeOpsState.events} spiders={new URLSearchParams(window.location.search).get('spiders') === 'demo' ? 'demo' : 'live'} ambient={parseAmbientParams(window.location.search)} />
+      {/* The throne scene is the default (owner ruling 2026-11-03: painted onto the backdrop, one scene; the ?rig=1 preview flag was removed by owner order 2026-11-10). Owner ruling 2026-12-05: the spider rig is OUT of the default layout; ?spiders=demo is the only way it renders. */}
+      {new URLSearchParams(window.location.search).get('spiders') === 'demo' && (
+        <ThroneRig state={neuralState} events={forgeOpsState.events} spiders={'demo'} ambient={parseAmbientParams(window.location.search)} />
+      )}
       {/* Neural Network Background */}
       <NeuralNetworkBackground
         messageCount={messages.length}
@@ -4302,7 +4336,23 @@ function App() {
                       {/* Message bubble — clean response only */}
                       <div data-report-ledger={rawMsg.reportLedger ? JSON.stringify(rawMsg.reportLedger) : undefined} data-agent-phase={rawMsg.role === 'assistant' && !rawMsg.streaming ? rawMsg.agentPhase : undefined} style={{ maxWidth: '90%', padding: '12px 16px', borderRadius: '10px', background: msg.role === 'user' ? 'rgba(249, 115, 22, 0.9)' : 'rgba(18, 18, 18, 0.85)', color: msg.role === 'user' ? '#000' : '#ddd8cc', fontSize: msg.role === 'assistant' ? '15px' : '13px', lineHeight: '1.7', fontFamily: msg.role === 'assistant' ? "'Georgia', 'Times New Roman', serif" : 'inherit', fontStyle: msg.role === 'assistant' ? 'italic' : 'normal', border: msg.role === 'assistant' ? '1px solid rgba(40, 40, 40, 0.6)' : 'none', boxShadow: '0 2px 12px rgba(0,0,0,0.4)', width: msg.role === 'assistant' ? '100%' : undefined, minWidth: 0, boxSizing: 'border-box', overflowWrap: 'anywhere' }}>
                         {renderedImage && (msg.role === 'assistant' ? (
-                          <a href={msg.imageUrl} download={imageDownloadName(msg.id)} style={{ display: 'block' }}>{renderedImage}</a>
+                          <div style={{ position: 'relative', display: 'block' }}>
+                            <div
+                              role="button"
+                              title={t('chat.viewImage')}
+                              onClick={() => setViewerImage({ url: msg.imageUrl!, id: msg.id })}
+                              style={{ display: 'block', cursor: 'zoom-in' }}
+                            >
+                              {renderedImage}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => { void handleImageDownload(msg.imageUrl!, msg.id) }}
+                              style={{ position: 'absolute', top: '6px', right: '6px', background: 'rgba(10, 10, 10, 0.85)', border: '1px solid #3a3a3a', color: '#ddd8cc', borderRadius: '4px', padding: '5px 10px', cursor: 'pointer', fontSize: '10px', fontFamily: 'monospace', letterSpacing: '0.5px' }}
+                            >
+                              ⬇ {t('chat.download')}
+                            </button>
+                          </div>
                         ) : renderedImage)}
                         {msg.streaming ? (
                           <>
@@ -4367,6 +4417,32 @@ function App() {
               )}
               <div ref={messagesEndRef} />
             </div>
+            {/* Full-size image viewer — tap anywhere (or the ✕, or Escape) to close. */}
+            {viewerImage && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                onClick={() => setViewerImage(null)}
+                style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 90, background: 'rgba(0, 0, 0, 0.94)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '12px', boxSizing: 'border-box', cursor: 'zoom-out' }}
+              >
+                <img src={viewerImage.url} alt={t('chat.viewImage')} style={{ display: 'block', maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: '4px' }} />
+                <button
+                  type="button"
+                  aria-label={t('chat.screenTextClose')}
+                  onClick={() => setViewerImage(null)}
+                  style={{ position: 'absolute', top: '12px', right: '12px', background: 'rgba(20, 20, 20, 0.9)', border: '1px solid #3a3a3a', color: '#ddd8cc', borderRadius: '50%', width: '36px', height: '36px', cursor: 'pointer', fontSize: '16px', lineHeight: 1 }}
+                >
+                  ✕
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); void handleImageDownload(viewerImage.url, viewerImage.id) }}
+                  style={{ position: 'absolute', bottom: '16px', right: '16px', background: 'rgba(20, 20, 20, 0.9)', border: '1px solid #3a3a3a', color: '#ddd8cc', borderRadius: '4px', padding: '8px 14px', cursor: 'pointer', fontSize: '11px', fontFamily: 'monospace', letterSpacing: '0.5px' }}
+                >
+                  ⬇ {t('chat.download')}
+                </button>
+              </div>
+            )}
             
             {/* Synthetic Intuition ledger (/intuition): above the monitor and composer, clear of the fixed spiderling panel. */}
             {!isVisitor(ghToken) && (
