@@ -106,6 +106,52 @@ describe.each([['nexus-intelligence', 'nexus-run38'], ['qwen', 'qwen3-8b'], ['mo
     expect(call?.input.prompt).toBe(ask)
   })
 
+  // Owner report 2026-12-06: after an image request and a photo of the picture he wanted, "Re render your version of it"
+  // reached the Nexus language model, which answered with a garbled spawn_agent call. The redraw is resolved from the
+  // conversation and goes the same way as an image request: look up the earlier subject, then draw it as the photo shows.
+  const REDRAW_HISTORY: AIRequest['messages'] = [
+    { role: 'user', content: 'Make me an image of smart dust high tech iots' },
+    { role: 'assistant', content: '' },
+    { role: 'user', content: 'This is what we were aiming for' },
+    { role: 'assistant', content: "The image depicts a hand holding a small, glowing object that appears to be a miniature device.\n\nPhoto analyzed by ForgeClaw's vision workflow (Qwen/Qwen2-VL-2B-Instruct · run https://github.com/DeviousDevv303/forgeclaw/actions/runs/1); the text-only Nexus checkpoint was not asked to interpret the image." },
+  ]
+  it('"Re render your version of it" after a photo looks up the earlier subject, then draws it as the photo shows', async () => {
+    const ask = { role: 'user' as const, content: 'Re render your version of it' }
+    const first = await sendViaRouter({ model, systemPrompt: '', tools: TOOLS, messages: [...REDRAW_HISTORY, ask] }, '', provider)
+    expect(first.success).toBe(true)
+    if (!first.success) return
+    expect(first.response.toolCalls?.map(c => c.name)).toEqual(['web_search'])
+    expect(first.response.toolCalls?.[0]?.input.query).toBe('smart dust high tech iots')
+    const hit = '1. Smart dust - Wikipedia\n   https://en.wikipedia.org/wiki/Smartdust\n   A system of many tiny microelectromechanical sensors (motes).'
+    const second = await sendViaRouter({ model, systemPrompt: '', tools: TOOLS, messages: [
+      ...REDRAW_HISTORY, ask,
+      { role: 'assistant', content: '', tool_calls: [{ id: 'deterministic-image-research-1', name: 'web_search', input: { query: 'smart dust high tech iots' } }] },
+      { role: 'tool', tool_call_id: 'deterministic-image-research-1', content: hit },
+    ] }, '', provider)
+    expect(second.success).toBe(true)
+    if (!second.success) return
+    const call = second.response.toolCalls?.[0]
+    expect(call?.name).toBe('generate_image')
+    expect(call?.id.startsWith('direct-image-')).toBe(true)
+    const prompt = String(call?.input.prompt)
+    expect(prompt).toMatch(/^Make me an image of smart dust high tech iots\. It should look like this: The image depicts a hand holding/)
+    expect(prompt).toMatch(/microelectromechanical sensors/)
+    expect(prompt).not.toMatch(/Re render|aiming for|ForgeClaw|workflow/i)
+    expect(isRouterIssued(second.response.stopReason)).toBe(true)
+  })
+
+  it('"do it again" right after a picture draws the same subject; after something else it is not a picture', async () => {
+    const drawn = await sendViaRouter({ model, systemPrompt: '', tools: TOOLS.filter(t => t.name !== 'web_search'), messages: [
+      { role: 'user', content: 'make me an image of a red fox in snow' }, { role: 'assistant', content: '' }, { role: 'user', content: 'do it again' },
+    ] }, '', provider)
+    expect(drawn.success && drawn.response.toolCalls?.[0]).toMatchObject({ name: 'generate_image', input: { prompt: 'make me an image of a red fox in snow' } })
+    const other = await sendViaRouter({ model, systemPrompt: '', tools: TOOLS.filter(t => t.name !== 'web_search'), messages: [
+      { role: 'user', content: 'make me an image of a red fox in snow' }, { role: 'assistant', content: '' },
+      { role: 'user', content: 'what is a fox?' }, { role: 'assistant', content: 'A small wild canid.' }, { role: 'user', content: 'do it again' },
+    ] }, '', provider)
+    expect(other.success && other.response.toolCalls?.some(c => c.name === 'generate_image')).toBeFalsy()
+  })
+
   it('"no search" skips the look-up and draws on the first step', async () => {
     const result = await sendViaRouter({ model, systemPrompt: '', tools: TOOLS, messages: [{ role: 'user', content: "make me an image of a red fox in snow, don't search" }] }, '', provider)
     expect(result.success).toBe(true)

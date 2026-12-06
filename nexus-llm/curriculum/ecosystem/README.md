@@ -7,7 +7,7 @@ bus they talk through.
 
 ## The bots
 
-**Subject bots** each write training rows for a subject. Seven run on the VM (Muse's lane); thirteen live here. The second
+**Subject bots** each write training rows for a subject. Seven run on the VM (Muse's lane); fourteen live here. The second
 wave (`*_drills`) doubles up on the subjects Run 38 failed worst on bench-v2, so each of those has two or three bots.
 
 | Bot | Where | Teaches |
@@ -25,6 +25,7 @@ wave (`*_drills`) doubles up on the subjects Run 38 failed worst on bench-v2, so
 | `spawn_drills` | repo | spawn (2/5). `spawn_agent` for big separable work, with a role prompt, one task and read-only tools where it only reads; not for quick answers; a sub-agent's claim is checked before it is called verified |
 | `search_drills` | repo | search (6/20). Keyword queries, `timelimit` d/w for today and this week, refine a broad search, fetch the page to read it in full, say so when nothing is found or the search fails |
 | `affect_drills` | repo | affect (0/14). Built from the subject's definition only, never its items: read frustration, excitement, defeat or urgency from how a message is written, name it, match posture (own the miss and give the next step; share a win briefly; one small step for defeat; terse fastest-path for urgency); on "stop", halt and acknowledge with no new proposals; a plain question gets no emotion read into it. Direct answers, no tool calls |
+| `followup_drills` | repo | context (helper beside the VM's `context` bot). A follow-up's subject is in the conversation, not the message (owner report 2026-12-06: "Re render your version of it" came back as a garbled spawn_agent call). Prompts in the shape the app sends Nexus (earlier turns one per line, the new message last): re-render carries the earlier subject into `generate_image`; a change ("make it at night") or a frame ("same but 16:9") is applied to it; a photo the owner points at lends its description; "again" reruns the earlier command; thanks is not a redraw; with nothing earlier, say so |
 | `confusion_pairs` | repo | minimal pairs for the tool choices the model gets wrong (search vs research, fetch vs browser, read vs search code, status vs logs, make vs read image, forecast vs climate, know vs look up) |
 
 **Support bots** keep the system honest and route the signals.
@@ -87,7 +88,7 @@ summary per cycle to `<out>/cycle-<id>.json`. The cycle refuses to run if bots.j
 
 ## Limits of what's here
 
-- **The thirteen repo bots write synthetic rows from templates.** Kali and browser have almost no real records, so their rows
+- **The fourteen repo bots write synthetic rows from templates.** Kali and browser have almost no real records, so their rows
   start synthetic, as the program plans. Real traces should replace them as real work gets journaled.
 - **Nothing here has trained a model yet.** The rows validate against the grammar and the tool schemas, but whether they
   raise scores will show only when the first chain run that includes them is graded.
