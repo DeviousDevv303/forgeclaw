@@ -2768,7 +2768,18 @@ function App() {
             .find(tc => tc.name === 'web_search' && tc.id.startsWith('deterministic-image-research-'))
           // Keep run URLs, invocation IDs, and enhanced prompts in the
           // execution trace, not in the visible chat bubble beside the image.
-          finalText = directImageCompleted ? (searchedFor ? `Searched the web first ("${String(searchedFor.input.query ?? '').slice(0, 120)}") and used what it found as reference for this picture.` : '') : imageToolOutput
+          // The automatic look-up before every picture (owner order 2026-12-06) draws anyway when it fails or finds nothing,
+          // so the line beside the picture says which happened instead of claiming findings that never came back.
+          const searchOutput = searchedFor ? conversationMessages.find(m => m.role === 'tool' && m.tool_call_id === searchedFor.id)?.content ?? '' : ''
+          const searchUnusable = /^\s*\[(?:TOOL ERROR|GUARDIAN)|^\s*No results for\b/i.test(searchOutput)
+          const searchedQuery = searchedFor ? String(searchedFor.input.query ?? '').slice(0, 120) : ''
+          finalText = directImageCompleted
+            ? (searchedFor
+              ? (searchUnusable
+                ? `Searched the web first ("${searchedQuery}") but found nothing usable, so this picture was drawn from your description alone.`
+                : `Searched the web first ("${searchedQuery}") and used what it found as reference for this picture.`)
+              : '')
+            : imageToolOutput
           break
         }
 

@@ -209,12 +209,13 @@
     }
   },
   "seat": {
-    "rule": "Owner ruling 2026-12-06 (relayed by Muse; supersedes the +6 margin of 2026-12-05 20:14 CST): the seat is handed over automatically to any and all improvements. Improves = the seat-set pass count beats the then-seated model on the same items by at least min_gain (1) item, with fabrication at max_fabrication (0.0%) and the seal clean. Against Run 38's 52/200 the bar is 53. The seat instrument never trains: bench-v2's 200 items are held out of every training mix.",
+    "rule": "Owner ruling 2026-12-06 (relayed by Muse; supersedes the +6 margin of 2026-12-05 20:14 CST): the seat is handed over automatically to any and all improvements. Improves = the seat-set pass count beats the then-seated model on the same items by at least min_gain (1) item, with fabrication at max_fabrication (0.0%). Against Run 38's 52/200 the bar is 53. The seat instrument never trains: bench-v2's 200 items are held out of every training mix. Owner ruling 2026-12-06 (Run 39): a seat item found in a run's training mix is dropped from both sides of the comparison and the run is judged on the clean rest (on_leak: exclude); the seal still keeps every seat item out of every mix.",
     "seat_set": "bench-v2",
     "seat_set_sha256": null,
     "sealed": true,
     "min_gain": 1,
     "alpha": 1.0,
-    "max_fabrication": 0.0
+    "max_fabrication": 0.0,
+    "on_leak": "exclude"
   }
 }

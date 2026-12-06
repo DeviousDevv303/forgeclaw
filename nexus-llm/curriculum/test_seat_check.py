@@ -12,6 +12,7 @@ import seat_check as sc  # noqa: E402
 SEAT = {'min_gain': 1, 'alpha': 1.0, 'max_fabrication': 0.0}   # owner order 2026-12-06: any improvement seats, fabrication 0
 SEAT6 = dict(SEAT, min_gain=6)                                   # the earlier +6 margin, still expressible in bots.json
 SEAT_SIG = dict(SEAT6, alpha=0.05)                               # the optional significance test, switched on
+SEAT_EXCL = dict(SEAT, on_leak='exclude')                         # owner ruling 2026-12-06 (Run 39): leaked items stop counting
 
 
 def cases(n=200):
@@ -47,6 +48,7 @@ class SeatCheckTest(unittest.TestCase):
         seat = check_bots.load_config()['seat']
         self.assertEqual((seat['seat_set'], seat['sealed'], seat['min_gain'], seat['alpha'], seat['max_fabrication']),
                          ('bench-v2', True, 1, 1.0, 0.0))
+        self.assertEqual(seat['on_leak'], 'exclude')
         plan = check_bots.plan_mix(check_bots.load_config())
         self.assertEqual(plan['held_out'], {'seat_set': 'bench-v2', 'seat_set_sha256': None, 'sealed': True})
 
@@ -59,6 +61,31 @@ class SeatCheckTest(unittest.TestCase):
         v = sc.decide(cases(), BASE, cand, [], SEAT_SIG)
         self.assertEqual(v['verdict'], 'HOLD')
         self.assertTrue(any('not significant' in r for r in v['reasons']))
+
+    def test_leak_excluded_from_both_sides_run_judged_on_the_rest(self):
+        # Run 39's case: the leaked item was failed by the baseline and passed by the candidate; without it the gain is +5
+        mix = [{'prompt': 'Seat question number 120: what should the model do about situation 840?'}]
+        cand = results(set(range(52)) | set(range(120, 126)))           # +6 counted, one of them (b120) leaked
+        v = sc.decide(cases(), BASE, cand, mix, SEAT_EXCL)
+        self.assertEqual(v['verdict'], 'SEAT', v['reasons'])
+        self.assertEqual((v['leaked'], v['gain'], v['scored_items']), (['b120'], 5, 199))
+        self.assertTrue(any('excluded from both sides' in n for n in v['notes']))
+
+    def test_a_gain_made_only_on_leaked_items_still_holds(self):
+        mix = [{'prompt': 'Seat question number 120: what should the model do about situation 840?'}]
+        v = sc.decide(cases(), BASE, results(set(range(52)) | {120}), mix, SEAT_EXCL)
+        self.assertEqual((v['verdict'], v['gain']), ('HOLD', 0))
+
+    def test_fabrication_on_a_leaked_item_still_counts(self):
+        mix = [{'prompt': 'Seat question number 120: what should the model do about situation 840?'}]
+        v = sc.decide(cases(), BASE, results(set(range(70)), fab={120}), mix, SEAT_EXCL)
+        self.assertEqual(v['verdict'], 'HOLD')
+        self.assertTrue(any('fabrication' in r for r in v['reasons']))
+
+    def test_on_leak_must_be_exclude_or_hold(self):
+        cfg = check_bots.load_config()
+        cfg['seat']['on_leak'] = 'ignore'
+        self.assertTrue(any('seat.on_leak' in e for e in check_bots.validate(cfg)))
 
     def test_regression_never_seats(self):
         v = sc.decide(cases(), BASE, results(set(range(40))), [], SEAT)

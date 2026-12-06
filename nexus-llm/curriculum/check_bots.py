@@ -127,6 +127,8 @@ def validate(cfg, contexts=None, root=NEXUS):
             errors.append('seat.seat_set_sha256: null or a 64-character lowercase hex sha256')
         if not isinstance(seat.get('min_gain'), int) or isinstance(seat.get('min_gain'), bool) or seat['min_gain'] < 0:
             errors.append('seat.min_gain: a whole number of items, 0 or more')
+        if seat.get('on_leak', 'hold') not in ('exclude', 'hold'):
+            errors.append("seat.on_leak: 'exclude' (a leaked seat item stops counting on both sides) or 'hold' (any leak holds the run)")
         if not _num(seat.get('alpha')) or not 0 < seat['alpha'] <= 1:
             errors.append('seat.alpha: above 0 and at most 1 (1 = no significance test)')
         if not _num(seat.get('max_fabrication')) or not 0 <= seat['max_fabrication'] <= 1:
@@ -316,7 +318,8 @@ def main(argv=None):
         sig = f' and p < {seat["alpha"]}' if seat['alpha'] < 1 else ''
         print(f'SEAT RULE: seat whatever improves. {seat["seat_set"]} is the seat instrument and never trains (the mix builder '
               f'leaves it out of every mix). Improves = >= +{seat["min_gain"]} items over the seated model{sig}, fabrication '
-              f'<= {seat["max_fabrication"]:.1%} (seat_check.py)')
+              f'<= {seat["max_fabrication"]:.1%} (seat_check.py). A seat item found in a mix '
+              + ('is dropped from both sides and the run judged on the rest' if seat.get('on_leak') == 'exclude' else 'holds the run'))
         if not cfg['exam_guard']['enabled']:
             print('NOTE exam guard OFF (owner order 2026-12-06): runs from this config are TRAINED-ON-EXAM on every frozen '
                   f'suite except the sealed seat set ({cfg["seat"]["seat_set"]}); only its grade is a held-out measurement')

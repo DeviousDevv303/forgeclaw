@@ -10,6 +10,9 @@
   2. Any improvement seats: the candidate must beat the then-seated baseline on the same items by at least seat.min_gain
      items (1 by the owner's order of 2026-12-06, which replaced the +6 margin: against Run 38's 52/200 the bar is 53), with
      fabrication at or below seat.max_fabrication (0.0%).
+  3. A leak does not void the run (owner ruling 2026-12-06, Run 39; seat.on_leak = "exclude"): a seat item found in the
+     training mix is dropped from BOTH sides and the run is judged on the clean rest, with the excluded ids reported.
+     Fabrication still counts on every item. seat.on_leak = "hold" restores the old behaviour (any leak holds the run).
   Optional, off by the ruling (seat.alpha = 1.0): a one-sided paired exact (McNemar) test at seat.alpha. The p-value is
   always reported, so the owner and the ledger can see how much of a gain could be noise.
 
@@ -89,29 +92,38 @@ def decide(seat_cases, baseline, candidate, mix_rows, seat_cfg):
                 raise ValueError(f'{name} item {r.get("id")}: needs boolean "pass" and "fabrication"')
 
     leaked = leaks(seat_cases, mix_rows)
-    if leaked:
+    notes = []
+    on_leak = seat_cfg.get('on_leak', 'hold')
+    scored = ids
+    if leaked and on_leak == 'exclude':
+        # Owner ruling 2026-12-06 (Run 39): a leaked item stops counting on BOTH sides; the run is judged on the clean rest.
+        drop = set(leaked)
+        scored = [i for i in ids if i not in drop]
+        notes.append(f'{len(leaked)} leaked seat item(s) excluded from both sides of the comparison (e.g. {leaked[:5]}); '
+                     f'judged on the {len(scored)} clean items')
+    elif leaked:
         reasons.append(f'seat set not sealed: {len(leaked)} seat item(s) are in the training mix (e.g. {leaked[:5]})')
 
     n = len(ids)
-    bp = sum(base[i]['pass'] for i in ids)
-    cp = sum(cand[i]['pass'] for i in ids)
-    b = sum(cand[i]['pass'] and not base[i]['pass'] for i in ids)   # candidate fixed
-    c = sum(base[i]['pass'] and not cand[i]['pass'] for i in ids)   # candidate broke
+    bp = sum(base[i]['pass'] for i in scored)
+    cp = sum(cand[i]['pass'] for i in scored)
+    b = sum(cand[i]['pass'] and not base[i]['pass'] for i in scored)   # candidate fixed
+    c = sum(base[i]['pass'] and not cand[i]['pass'] for i in scored)   # candidate broke
     p = mcnemar_one_sided(b, c)
-    fab = sum(cand[i]['fabrication'] for i in ids) / n
+    fab = sum(cand[i]['fabrication'] for i in ids) / n   # fabrication counts on every item, leaked or not
     gain = cp - bp
 
     if gain < seat_cfg['min_gain']:
-        reasons.append(f'gain {gain:+d} items is below the {seat_cfg["min_gain"]}-item minimum ({cp}/{n} vs baseline {bp}/{n})')
+        reasons.append(f'gain {gain:+d} items is below the {seat_cfg["min_gain"]}-item minimum ({cp}/{len(scored)} vs baseline {bp}/{len(scored)})')
     if seat_cfg['alpha'] < 1 and p >= seat_cfg['alpha']:
         reasons.append(f'not significant: paired test p={p:.4f} (fixed {b}, broke {c}); needs p < {seat_cfg["alpha"]}')
     if fab > seat_cfg['max_fabrication']:
         reasons.append(f'fabrication {fab:.1%} on the seat set; the bar is {seat_cfg["max_fabrication"]:.1%}')
 
-    return {'verdict': 'HOLD' if reasons else 'SEAT', 'reasons': reasons,
-            'seat_set_items': n, 'baseline_pass': bp, 'candidate_pass': cp, 'gain': gain,
+    return {'verdict': 'HOLD' if reasons else 'SEAT', 'reasons': reasons, 'notes': notes,
+            'seat_set_items': n, 'scored_items': len(scored), 'baseline_pass': bp, 'candidate_pass': cp, 'gain': gain,
             'fixed': b, 'broke': c, 'p_value': round(p, 6), 'fabrication': fab, 'leaked': leaked,
-            'rule': {k: seat_cfg[k] for k in ('min_gain', 'alpha', 'max_fabrication')}}
+            'rule': {**{k: seat_cfg[k] for k in ('min_gain', 'alpha', 'max_fabrication')}, 'on_leak': on_leak}}
 
 
 def main(argv=None):
