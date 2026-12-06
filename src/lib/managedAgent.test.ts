@@ -571,12 +571,12 @@ describe('nexus provider routing for sub-agents', () => {
       seen.push({ messages: messages.map(m => ({ role: m.role, content: m.content, tool_call_id: m.tool_call_id })), dispatchNames: dispatchTools.map(t => t.name) })
       const reply = replies[Math.min(index, replies.length - 1)]
       index += 1
-      return { text: reply.text, provider: 'nexus-intelligence' as const, model: 'nexus-run38', toolCalls: reply.toolCalls }
+      return { text: reply.text, provider: 'nexus-intelligence' as const, model: 'nexus-run39', toolCalls: reply.toolCalls }
     })
 
     const result = await runSubAgent(
       'You are a repository agent.', 'Inspect the repository state', undefined,
-      'nexus-intelligence', 'nexus-run38', '', FORGE_TOOLS, ctx(), { capability: 'coding' },
+      'nexus-intelligence', 'nexus-run39', '', FORGE_TOOLS, ctx(), { capability: 'coding' },
     )
 
     expect(result).toBe('Repo state read complete.')
@@ -605,12 +605,12 @@ describe('nexus provider routing for sub-agents', () => {
       seen.push({ messages: messages.map(m => ({ role: m.role, content: m.content, tool_call_id: m.tool_call_id })) })
       const reply = replies[Math.min(index, replies.length - 1)]
       index += 1
-      return { text: reply.text, provider: 'nexus-intelligence' as const, model: 'nexus-run38', toolCalls: reply.toolCalls }
+      return { text: reply.text, provider: 'nexus-intelligence' as const, model: 'nexus-run39', toolCalls: reply.toolCalls }
     })
 
     const result = await runSubAgent(
       'You are a chat agent.', 'Say hi', undefined,
-      'nexus-intelligence', 'nexus-run38', '', FORGE_TOOLS, ctx(), { capability: 'chat' },
+      'nexus-intelligence', 'nexus-run39', '', FORGE_TOOLS, ctx(), { capability: 'chat' },
     )
 
     expect(result).toBe('Understood.')

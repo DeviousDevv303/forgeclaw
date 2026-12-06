@@ -5,7 +5,7 @@
  * The owner-typed swarm: `/swarm <task>`. Rules only; swarmRunner.ts is the glue.
  *
  * Why it exists (2026-11-15): the swarm's transport is built (spawn_agent -> runSubAgent, through executeTool and Guardian),
- * but the Nexus Run 38 checkpoint does not form spawn calls: 5 of 25 frozen rows matched and both live probes emitted none
+ * but the Nexus Run 39 checkpoint does not form spawn calls: 5 of 25 frozen rows matched and both live probes emitted none
  * (nexus-llm/eval/harness/SWARM-RESULTS.md). Until a checkpoint can, the owner can run one directly. A hosted model plans
  * it, the children run on the existing sub-agent loop, and the reply says plainly that Nexus did not form it.
  *
