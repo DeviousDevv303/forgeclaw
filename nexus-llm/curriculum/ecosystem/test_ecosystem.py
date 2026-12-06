@@ -164,8 +164,16 @@ class RotationTest(unittest.TestCase):
         self.cfg = check_bots.load_config()
         self.enabled = [n for n, b in self.cfg['bots'].items() if b['enabled']]
 
-    def test_committed_schedule_is_rotation(self):
-        self.assertEqual(self.cfg['trainer']['schedule'], 'rotation')
+    def test_committed_schedule_is_the_tag_team(self):
+        self.assertEqual(self.cfg['trainer']['schedule'], 'mix')
+        p = check_bots.plan_mix(self.cfg)
+        self.assertNotIn('turn', p)
+        enabled = [n for n, b in self.cfg['bots'].items() if b['enabled']]
+        self.assertEqual(sorted(p['weights']), sorted(enabled))
+        self.assertTrue(all(v > 0 for v in p['weights'].values()), 'every bot trains in every run')
+
+    def test_rotation_turn_takes_its_share(self):
+        self.cfg['trainer']['schedule'] = 'rotation'
         p = check_bots.plan_mix(self.cfg)
         self.assertEqual((p['rotation'], p['turn']), (1, self.enabled[0]))
         self.assertAlmostEqual(p['weights'][p['turn']], self.cfg['trainer']['turn_share'], places=5)
@@ -173,6 +181,7 @@ class RotationTest(unittest.TestCase):
         self.assertTrue(all(v > 0 for v in p['weights'].values()), 'every other subject keeps a rehearsal share')
 
     def test_worst_graded_goes_first_and_every_bot_gets_one_turn(self):
+        self.cfg['trainer']['schedule'] = 'rotation'
         errors = {'kali': 0.9, 'shell': 0.95, 'browser': 0.5}
         history, seen = [], []
         for _ in range(len(self.enabled)):
@@ -184,13 +193,14 @@ class RotationTest(unittest.TestCase):
         p = check_bots.plan_mix(self.cfg, errors=errors, history=history)
         self.assertEqual((p['rotation'], p['turn']), (2, 'shell'))
 
-    def test_mix_schedule_still_available(self):
+    def test_rotation_schedule_still_available(self):
         cfg = json.loads(json.dumps(self.cfg))
-        cfg['trainer']['schedule'] = 'mix'
+        cfg['trainer']['schedule'] = 'rotation'
         self.assertEqual(check_bots.validate(cfg), [])
-        self.assertNotIn('turn', check_bots.plan_mix(cfg))
+        self.assertIn('turn', check_bots.plan_mix(cfg))
 
     def test_planner_remembers_turns_through_the_bus(self):
+        self.cfg['trainer']['schedule'] = 'rotation'
         g = busmod.load_graph()
         with tempfile.TemporaryDirectory() as d:
             b = busmod.Bus(os.path.join(d, 'bus.jsonl'), g)

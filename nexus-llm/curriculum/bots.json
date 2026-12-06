@@ -3,7 +3,7 @@
   "ruling": "Owner orders 2026-12-05/06: training runs chain automatically, one after another, never two trainers at once. No limits on what trains (exam guard off, no row cap) except the seat instrument: the 200 bench-v2 items never enter a mix. Standing seat rule (2026-12-05 20:11 CST): seat whatever improves, never seat what doesn't; whatever doesn't improve gets adjusted and fixed so the next one does. Seats are executed on seat_check.py's verdict and recorded on the ledger.",
   "trainer": {
     "auto_chain": true,
-    "schedule": "rotation",
+    "schedule": "mix",
     "turn_share": 0.7,
     "turn_steps": 1000,
     "preset": "small-copy-ind",
