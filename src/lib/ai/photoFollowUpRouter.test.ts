@@ -12,7 +12,7 @@ describe('a follow-up question about an analyzed photo (Nexus provider)', () => 
   ]
 
   it('goes to the vision workflow with the new question, not to the text-only checkpoint', async () => {
-    const request: AIRequest = { model: 'nexus-run38', systemPrompt: '', tools: TOOLS, messages: [...history, { role: 'user', content: 'what color is the car?', image_url: IMAGE }] }
+    const request: AIRequest = { model: 'nexus-run39', systemPrompt: '', tools: TOOLS, messages: [...history, { role: 'user', content: 'what color is the car?', image_url: IMAGE }] }
     const result = await sendViaRouter(request, '', 'nexus-intelligence')
     expect(result.success).toBe(true)
     if (!result.success) return
@@ -21,7 +21,7 @@ describe('a follow-up question about an analyzed photo (Nexus provider)', () => 
   })
 
   it('an unrelated follow-up still reaches the Nexus dispatch', async () => {
-    const request: AIRequest = { model: 'nexus-run38', systemPrompt: '', tools: TOOLS, messages: [...history, { role: 'user', content: 'what is the capital of France?' }] }
+    const request: AIRequest = { model: 'nexus-run39', systemPrompt: '', tools: TOOLS, messages: [...history, { role: 'user', content: 'what is the capital of France?' }] }
     const result = await sendViaRouter(request, '', 'nexus-intelligence')
     expect(result.success).toBe(true)
     if (!result.success) return

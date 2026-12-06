@@ -94,7 +94,7 @@ describe('NEXUS page against the real store', () => {
     const model = screen.getByTestId('nexus-model').textContent ?? ''
     expect(model).toContain(NEXUS_MODEL_STATE.label)
     expect(model).toContain('4.48M parameters · 640-token window')
-    expect(model).toContain('v1 65/84 (77.4%) · domains 42/47 (89.4%) · closed loop 13/18 · fabrication 0.0%')
+    expect(model).toContain('v1 63/84 (75.0%) · domains 43/47 (91.5%) · closed loop 15/18 · fabrication 0.0%')
     expect(model).toContain(`sha256 ${NEXUS_MODEL_STATE.sha256.slice(0, 16)}`)
     const page = screen.getByTestId('nexus-page').textContent ?? ''
     expect(page).not.toMatch(/not a model yet|LoRA|fine-tune/i)

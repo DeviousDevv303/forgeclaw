@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // A typed operator shell command (pwd, git diff, grep ...) is dispatched without a model turn, so the
 // result bubble must not be stamped with the active provider/model. Found in the 2026-11-13 audit: under
-// Nexus Intelligence a direct `pwd` result was labelled "nexus-intelligence · nexus-run38" although no
+// Nexus Intelligence a direct `pwd` result was labelled "nexus-intelligence · nexus-run39" although no
 // model ran, which misattributes tool output to the model.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -45,7 +45,7 @@ describe('direct shell result provenance', () => {
     expect(executeCalls[0].call.input.command).toBe('pwd')
     await screen.findByText(/operator shell output/, {}, { timeout: 8000 })
     // The per-message label is "<provider> · <model>"; none may be rendered for a tool-only result.
-    expect(screen.queryByText(/^nexus-intelligence · nexus-run38$/)).toBeNull()
+    expect(screen.queryByText(/^nexus-intelligence · nexus-run39$/)).toBeNull()
     expect(screen.queryByText(new RegExp(`^${provider} · `))).toBeNull()
   }, 20000)
 })

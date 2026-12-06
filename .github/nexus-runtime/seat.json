@@ -1,22 +1,31 @@
 {
   "about": "The checkpoint this app serves. Written by nexus-llm/curriculum/seat_publish.py when seat_check.py seats a run, together with the model.pt.b64.part-* files beside it; the workflows (nexus_model.py, nexus_intelligence.py) and the app (src/lib/ai/nexusSeat.ts) read every name, hash and grade from here, so a seat changes no source file. Rollback: revert the seat commit.",
-  "model": "nexus-run38",
-  "run": 38,
-  "sha256": "21d24937f5e8adc13236f3e863631505f3d9c617dfc781f66bdf673b4696624a",
+  "model": "nexus-run39",
+  "run": 39,
+  "sha256": "4cbbcf102698b7daf65b12af599cec7b2309d8fce9c8903b57def3fb61c29fe9",
   "bytes": 17932720,
   "parameters": "4.48M",
   "context_tokens": 640,
-  "seated": "2026-12-01",
-  "seated_by": "owner ruling 2026-12-01 ('Seat it if it passed')",
+  "seated": "2026-12-05",
+  "seated_by": "owner ruling 2026-12-05 ('Seat Run 39'): bench-v2 58/200 vs nexus-run38 52/200, gain +6 (+5 excluding the one seal-contested item bv2-unr-u-data-03); the seal binds from chain Run 41 on, Run 39 judged on its admission-era basis",
   "graded": {
-    "on": "2026-12-01",
-    "verdict": "PASS",
-    "gate": "ELIGIBLE",
-    "v1": {"hits": 65, "n": 84},
-    "domains": {"hits": 42, "n": 47},
-    "closed_loop": {"hits": 13, "n": 18},
+    "on": "2026-12-05",
+    "verdict": "SEATED",
+    "gate": "SEATED",
+    "v1": {
+      "hits": 63,
+      "n": 84
+    },
+    "domains": {
+      "hits": 43,
+      "n": 47
+    },
+    "closed_loop": {
+      "hits": 15,
+      "n": 18
+    },
     "fabrication": "0.0%",
-    "source": "nexus-llm/loop-state.json · run38"
+    "source": "nexus-llm/loop-state.json \u00b7 run39"
   },
   "seat_check": null
 }
