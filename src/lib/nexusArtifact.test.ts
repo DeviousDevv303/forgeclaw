@@ -1,7 +1,7 @@
 // ForgeClaw — Nexus browser-to-Actions result bridge regressions.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { executeTool, type ToolContext } from './forgeTools'
-import { NEXUS_CHECKPOINT_SHA256 } from './ai/nexusIntelligenceContext'
+import { NEXUS_CHECKPOINT_SHA256, NEXUS_MODEL_ID, NEXUS_RUN_LABEL } from './ai/nexusSeat'
 
 const RUN_URL = 'https://github.com/DeviousDevv303/forgeclaw/actions/runs/431'
 
@@ -76,7 +76,7 @@ afterEach(() => {
 })
 
 describe('Nexus Actions result integrity', () => {
-  it('returns a successful segment only when the runner attests the pinned Run 25 SHA', async () => {
+  it('returns a successful segment only when the runner attests the seated checkpoint SHA', async () => {
     installNexusFetch({
       conclusion: 'success',
       result: '<|ev:verified|><|answer|>The Nexus workflow completed.<|/answer|><|end|>',
@@ -85,7 +85,7 @@ describe('Nexus Actions result integrity', () => {
 
     const output = await runNexus()
 
-    expect(output).toContain('checkpoint=nexus-run38-sha256-21d24937f5e8')
+    expect(output).toContain(`checkpoint=${NEXUS_MODEL_ID}-sha256-${NEXUS_CHECKPOINT_SHA256.slice(0, 12)}`)
     expect(output).toContain('The Nexus workflow completed.')
   })
 
@@ -102,7 +102,7 @@ describe('Nexus Actions result integrity', () => {
     const output = await runNexus()
 
     expect(output).toContain('[TOOL ERROR]')
-    expect(output).toContain('did not verify the Run 38 checkpoint')
+    expect(output).toContain(`did not verify the ${NEXUS_RUN_LABEL} checkpoint`)
     expect(output).not.toContain('Unverified answer.')
   })
 

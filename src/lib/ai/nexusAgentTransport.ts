@@ -15,6 +15,7 @@ import type { ToolCall, ToolDef } from '../forgeTools'
 import type { CallResult, ChatMessage } from '../modelProviders'
 import { sendViaRouter } from './providerRouter'
 import type { AIRequest } from './types'
+import { NEXUS_MODEL_ID } from './nexusSeat'
 
 export async function callNexusViaRouter(
   model: string,
@@ -40,7 +41,7 @@ export async function callNexusViaRouter(
   const request: AIRequest = {
     systemPrompt,
     messages: foldedMessages,
-    model: model || 'nexus-run38',
+    model: model || NEXUS_MODEL_ID,
     tools: dispatchTools,
     signal: options.signal,
     maxTokens: options.maxTokens,

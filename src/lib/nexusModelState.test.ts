@@ -30,7 +30,30 @@ describe('the model the NEXUS tab describes is the model the app serves', () => 
     expect(M.label).toContain(`Run ${M.run}`)
   })
 
-  it('every graded number is in the run verdict the loop recorded', () => {
+  it('the manifest names the checkpoint the parts reassemble to', () => {
+    const dir = join(root, '.github/nexus-runtime')
+    const seat = JSON.parse(readFileSync(join(dir, 'seat.json'), 'utf8')) as { model: string; run: number; bytes: number }
+    const parts = readdirSync(dir).filter(f => f.startsWith('model.pt.b64.part-')).sort()
+    const bytes = Buffer.from(parts.map(f => readFileSync(join(dir, f), 'utf8')).join('').replace(/\s+/g, ''), 'base64')
+    expect(bytes.length).toBe(seat.bytes)
+    expect(seat.model).toBe(`nexus-run${seat.run}`)
+    expect(M.id).toBe(seat.model)
+  })
+
+  // An automatic seat (seat_publish.py) carries seat_check.py's decision; the build refuses one that does not meet the seat
+  // rule the owner set in bots.json (gain of at least min_gain items on the seat suite, fabrication at most max_fabrication).
+  it.runIf(M.seatCheck !== null)('an automatic seat meets the seat rule', () => {
+    const cfg = JSON.parse(readFileSync(join(root, 'nexus-llm/curriculum/bots.json'), 'utf8')) as { seat: { seat_set: string; min_gain: number; max_fabrication: number } }
+    const check = M.seatCheck!
+    expect(check.verdict).toBe('SEAT')
+    expect(check.suite).toBe(cfg.seat.seat_set)
+    expect(check.gain).toBe(check.candidate_pass - check.baseline_pass)
+    expect(check.gain).toBeGreaterThanOrEqual(cfg.seat.min_gain)
+    expect(check.fabrication).toBeLessThanOrEqual(cfg.seat.max_fabrication)
+  })
+
+  // A seat made by hand before seat_publish.py existed (Run 38) is checked against the prose verdict the loop recorded.
+  it.runIf(M.seatCheck === null)('every graded number is in the run verdict the loop recorded', () => {
     const state = JSON.parse(readFileSync(join(root, 'nexus-llm/loop-state.json'), 'utf8')) as { verdicts: Record<string, string>; last_check: string }
     const verdict = state.verdicts[`run${M.run}`]
     expect(verdict.toLowerCase()).toContain(M.graded.verdict.toLowerCase())

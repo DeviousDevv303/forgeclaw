@@ -1,19 +1,20 @@
 // ForgeClaw — Nexus Intelligence provider contract (provider id 'nexus-intelligence').
-// The model is the owner's trained Nexus checkpoint (Run 25), served ALONE by the
+// The model is the owner's seated Nexus checkpoint (.github/nexus-runtime/seat.json), served ALONE by the
 // repository-owned nexus-intelligence.yml workflow — no Qwen, no walk. Like the Qwen
 // provider, send() never runs here: chat dispatches through the provider router and the
 // nexus_reason tool (forgeTools), which is where the workflow is actually invoked.
 import type { AIProvider } from '../types'
+import { NEXUS_MODEL_ID, NEXUS_MODEL_LABEL, NEXUS_SEAT } from '../nexusSeat'
 
 export const nexusProvider: AIProvider = {
   id: 'nexus-intelligence',
   label: 'Nexus Intelligence',
   requiresKey: false,
   models: [{
-    id: 'nexus-run38',
-    label: 'Nexus Intelligence · Run 38 checkpoint',
-    contextK: 0.64,
-    note: 'Your trained Nexus model alone (4.48M params, 640-token window); no Qwen, no walk',
+    id: NEXUS_MODEL_ID,
+    label: NEXUS_MODEL_LABEL,
+    contextK: NEXUS_SEAT.context_tokens / 1000,
+    note: `Your trained Nexus model alone (${NEXUS_SEAT.parameters} params, ${NEXUS_SEAT.context_tokens}-token window); no Qwen, no walk`,
   }],
   isConfigured(): boolean { return true },
   supportsTools(): boolean { return false },
