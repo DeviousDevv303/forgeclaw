@@ -1,0 +1,1 @@
+<|route:tool|><|call|>{"name":"spawn_agent","arguments":{"system_prompt":"github_read_file, and the verifier.","tools":"github_read_file, and theation a read dects. Read-only: report any never change auces (ver (ver’s a read dects. 2) Keep ture verifier,"
