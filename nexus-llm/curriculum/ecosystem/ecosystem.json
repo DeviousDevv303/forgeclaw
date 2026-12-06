@@ -192,6 +192,12 @@
         "web_search"
       ]
     },
+    "affect_drills": {
+      "kind": "subject",
+      "where": "repo",
+      "module": "bots.affect_drills",
+      "tools": []
+    },
     "format_doctor": {
       "kind": "support",
       "where": "repo",
@@ -397,7 +403,8 @@
       "verify_drills"
     ],
     "affect": [
-      "reasoning"
+      "reasoning",
+      "affect_drills"
     ],
     "learn": [
       "agentic_harness",

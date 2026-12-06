@@ -11,10 +11,10 @@ sys.path.insert(0, CURRICULUM)
 import check_bots  # noqa: E402
 from ecosystem import bus as busmod, coverage_scout, error_miner, format_doctor, grammar, mix_planner  # noqa: E402
 from ecosystem.bots import automation, base, browser, command_surface, confusion_pairs, kali, trading  # noqa: E402
-from ecosystem.bots import memory_drills, patch_drills, search_drills, shell_drills, spawn_drills, verify_drills  # noqa: E402
+from ecosystem.bots import affect_drills, memory_drills, patch_drills, search_drills, shell_drills, spawn_drills, verify_drills  # noqa: E402
 from ecosystem.cycle import run_cycle  # noqa: E402
 
-SECOND_WAVE = [shell_drills, patch_drills, verify_drills, memory_drills, spawn_drills, search_drills]
+SECOND_WAVE = [shell_drills, patch_drills, verify_drills, memory_drills, spawn_drills, search_drills, affect_drills]
 REPO_BOTS = [browser, kali, trading, automation, command_surface, confusion_pairs] + SECOND_WAVE
 
 
@@ -242,11 +242,11 @@ def _results(text):
 
 class SecondWaveTest(unittest.TestCase):
     """Owner order 2026-12-06: as many bots per subject as it takes. The second wave doubles up on the subjects Run 38
-    failed worst on bench-v2 (shell 0/34, verify 0/20, patch 0/6, learn 1/18, spawn 2/5, search 6/20)."""
+    failed worst on bench-v2 (shell 0/34, verify 0/20, affect 0/14, patch 0/6, learn 1/18, spawn 2/5, search 6/20)."""
 
     def test_weak_subjects_have_more_than_one_bot(self):
         lanes = busmod.load_graph()['lane_owners']
-        for lane in ('shell', 'patch', 'verify', 'learn', 'spawn', 'search'):
+        for lane in ('shell', 'patch', 'verify', 'affect', 'learn', 'spawn', 'search'):
             self.assertGreaterEqual(len(lanes[lane]), 2, lane)
 
     def test_helpers_hear_gaps_and_failures_on_the_tools_they_teach(self):
@@ -339,6 +339,23 @@ class SecondWaveTest(unittest.TestCase):
             for c in _calls(r['text']):
                 if c['name'] == 'web_search' and 'timelimit' in c['arguments']:
                     self.assertIn(c['arguments']['timelimit'], ('d', 'w', 'm'))
+
+    def test_affect_is_direct_names_the_state_and_stops_when_told(self):
+        names = {'frustration': ('frustrat', 'anger', 'on me'), 'excitement': ('win', 'huge'), 'defeat': ('exhausting', 'worn down'),
+                 'urgency': ('fast path',), 'stop': ('stop',), 'mixed': ('frustrated and out of time',)}
+        mood = ('frustrat', 'anger', 'exhaust', 'worn', 'excit', 'urgent', 'sorry')
+        rows, _ = base.author('affect_drills', affect_drills.FAMILIES, 400, seed=16)
+        for r in rows:
+            fam = r['provenance']['family']
+            self.assertTrue(r['text'].startswith('<|route:direct|>'), r['id'])
+            self.assertNotIn('<|call|>', r['text'])
+            ans = r['text'].split('<|answer|>')[1].split('<|/answer|>')[0].lower()
+            if fam == 'plain':
+                self.assertFalse(any(w in ans for w in mood), f'{r["id"]}: a plain question gets no emotion read into it')
+            else:
+                self.assertTrue(any(w in ans for w in names[fam]), f'{r["id"]}: {ans}')
+            if fam == 'stop':
+                self.assertNotRegex(ans, r'next step|first i|let me (try|fix)|i will (try|fix)', 'stop means halt, no new proposals')
 
 
 class ContinuousTrainingTest(unittest.TestCase):
