@@ -1,0 +1,1 @@
+<|route:tool|><|call|>{"name":"spawn_agent","arguments":{"system_prompt":"y the ForgeClaw of or not auUME to each out pUy-15) Tnameing0000651,","task":":{","tools":" Name test to each pUy-runs7651,"}}<|/call|>
