@@ -13,11 +13,10 @@ import { newRubikRunner, rubikTurning, stepRubik } from './rubikTurns'
 import { solveProgress, turnMode } from './cubeMotion'
 import type { NeuralState } from '../hooks/useNeuralState'
 import type { AgentEvent } from '../types/forgeOps'
-import { useNow, useSpiderDemoEvents, useSpiderlings } from '../hooks/useSpiderlings'
+import { useSpiderDemoEvents, useSpiderlings } from '../hooks/useSpiderlings'
 import { drawAmbient, drawSpiders } from './spiderDraw'
 import { AMBIENT_NODES, DEFAULT_AMBIENT_SEED, ambientScene, ambientSignature, type AmbientConfig } from './spiderAmbient'
 import { chooseAnchors, type AnchorSet, type Pt } from './spiderRoutes'
-import { SpiderPanel } from './SpiderPanel'
 
 /** The backdrop is 1536×1024; every anchor below is in that image's pixels. */
 const IMG_W = 1536
@@ -55,7 +54,6 @@ export const ThroneRig: React.FC<Props> = ({ state, opacity = 0.9, events = [], 
   useEffect(() => { feedRef.current = spiders === 'demo' ? demoEvents : events }, [spiders, demoEvents, events])
   const ledgerRef = useRef(ledger)
   useEffect(() => { ledgerRef.current = ledger }, [ledger])
-  const now = useNow()
   const ambientRef = useRef(ambient)
   useEffect(() => { ambientRef.current = ambient }, [ambient])
   const reducedMotion = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -166,8 +164,8 @@ export const ThroneRig: React.FC<Props> = ({ state, opacity = 0.9, events = [], 
 
   return (
     <>
-      <canvas ref={canvasRef} aria-hidden="true" style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', zIndex: 0, pointerEvents: 'none', opacity }} />
-      <SpiderPanel ledger={ledger} now={now} ambient={ambient.enabled && !reducedMotion ? { seed: ambient.seed, freezeMs: ambient.freezeMs } : null} />
+      <canvas ref={canvasRef} data-testid="throne-rig" data-spiders={spiders} aria-hidden="true" style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', zIndex: 0, pointerEvents: 'none', opacity }} />
+      {/* No SpiderPanel here (owner correction 2026-12-05): the little "in flight / returned" tab sat over the chat entry and is removed. The spiders themselves stay — he never asked to remove them. */}
     </>
   )
 }

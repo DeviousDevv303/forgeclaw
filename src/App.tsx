@@ -3570,8 +3570,8 @@ function App() {
 
       {/* Throne backdrop (sibling before neural canvas in DOM order) */}
       <ThroneBackdrop opacity={0.35} />
-      {/* The throne scene is the default (owner ruling 2026-11-03: painted onto the backdrop, one scene; the ?rig=1 preview flag was removed by owner order 2026-11-10). The SPIDERS are out of the default layout (owner order 2026-12-05: the in-flight spider swarm sits in the way of the whole layout) — the event stream and the ambient life are opt-in only, via ?spiders=live, ?spiders=demo, and ?ambient=1. */}
-      <ThroneRig state={neuralState} events={new URLSearchParams(window.location.search).get('spiders') ? forgeOpsState.events : []} spiders={new URLSearchParams(window.location.search).get('spiders') === 'demo' ? 'demo' : 'live'} ambient={{ ...parseAmbientParams(window.location.search), enabled: new URLSearchParams(window.location.search).get('ambient') === '1' }} />
+      {/* The throne scene is the default (owner ruling 2026-11-03: painted onto the backdrop, one scene; the ?rig=1 preview flag was removed by owner order 2026-11-10). Live spiders, bound to the real event stream; ?spiders=demo stays as an explicit demo override. The spiders STAY (owner correction 2026-12-05: he never asked to remove them — only the SpiderPanel tab that covered the chat entry; that tab is removed inside ThroneRig). */}
+      <ThroneRig state={neuralState} events={forgeOpsState.events} spiders={new URLSearchParams(window.location.search).get('spiders') === 'demo' ? 'demo' : 'live'} ambient={parseAmbientParams(window.location.search)} />
       {/* Neural Network Background */}
       <NeuralNetworkBackground
         messageCount={messages.length}
