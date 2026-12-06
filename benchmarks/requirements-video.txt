@@ -1,0 +1,14 @@
+# Temporary CPU video benchmark only (benchmarks/cpu_video_benchmark.py). Shares the image
+# generator's verified pins; adds what video needs. Torch is installed separately (CPU index).
+accelerate==1.15.0
+diffusers==0.41.0
+huggingface_hub==1.33.0
+numpy==2.4.6
+Pillow==13.0.0
+safetensors==0.8.0
+transformers==5.20.1
+psutil
+ftfy
+sentencepiece
+imageio
+imageio-ffmpeg

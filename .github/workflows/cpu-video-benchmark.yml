@@ -1,0 +1,99 @@
+# TEMPORARY scratch benchmark: CPU feasibility of open video generation models.
+# Lives only on branch ccr-ef02627d-0pa2u6. Not a production workflow: it changes no files,
+# pushes nothing, spends no GPU (free ubuntu-24.04 CPU runner only), and only uploads an artifact.
+# Each candidate runs as its own independent job (fail-fast off), so a Wan failure cannot hide
+# an AnimateDiff result. Script: benchmarks/cpu_video_benchmark.py.
+name: CPU Video Benchmark (scratch)
+run-name: CPU video benchmark ${{ github.event_name }} ${{ inputs.invocation_id || github.sha }}
+
+on:
+  # workflow_dispatch only registers once a workflow is on the default branch, so a push to the
+  # scratch branch touching the benchmark files is the trigger while this stays off main.
+  push:
+    branches: [ccr-ef02627d-0pa2u6]
+    paths:
+      - .github/workflows/cpu-video-benchmark.yml
+      - benchmarks/cpu_video_benchmark.py
+      - benchmarks/requirements-video.txt
+  workflow_dispatch:
+    inputs:
+      invocation_id:
+        description: Correlation identifier
+        required: false
+        default: manual
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpu-video-benchmark-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    name: ${{ matrix.candidate }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - candidate: animatediff-lightning
+            step_timeout: 120
+          - candidate: wan21-1.3b
+            step_timeout: 320
+    steps:
+      - name: Check out scratch branch
+        uses: actions/checkout@v4
+
+      - name: Record runner and free disk
+        run: |
+          set -euo pipefail
+          mkdir -p benchmark-output
+          {
+            echo "## before cleanup"; df -h /; free -h; nproc; lscpu | head -20
+          } | tee benchmark-output/runner-before.txt
+          # Remove preinstalled toolchains this job never uses, so model downloads fit on disk.
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          { echo "## after cleanup"; df -h /; } | tee -a benchmark-output/runner-before.txt
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install pinned CPU dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install torch==2.14.1+cpu --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r benchmarks/requirements-video.txt
+          python -m pip freeze > benchmark-output/pip-freeze-${{ matrix.candidate }}.txt
+          ffmpeg -version | head -1 || true
+
+      - name: Run benchmark
+        timeout-minutes: ${{ matrix.step_timeout }}
+        env:
+          CANDIDATE: ${{ matrix.candidate }}
+          PYTHONUNBUFFERED: '1'
+          HF_HUB_DISABLE_TELEMETRY: '1'
+        run: |
+          set -o pipefail
+          /usr/bin/time -v -o "benchmark-output/${CANDIDATE}-time-v.txt" \
+            python benchmarks/cpu_video_benchmark.py 2>&1 | tee "benchmark-output/${CANDIDATE}-log.txt"
+
+      - name: Record end state
+        if: always()
+        run: |
+          { echo "## end"; df -h /; free -h; } | tee benchmark-output/runner-after-${{ matrix.candidate }}.txt
+          cat "benchmark-output/${{ matrix.candidate }}/result.json" 2>/dev/null | head -c 20000 || echo "no result.json"
+
+      - name: Upload benchmark artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpu-video-${{ matrix.candidate }}-${{ inputs.invocation_id || github.sha }}
+          path: benchmark-output
+          if-no-files-found: warn
+          retention-days: 30
