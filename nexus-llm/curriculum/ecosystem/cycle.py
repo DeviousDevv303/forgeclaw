@@ -36,7 +36,10 @@ def run_cycle(out, cfg_path=check_bots.DEFAULT_CONFIG, seed=None, extra_pools=()
     pools = os.path.join(out, 'pools')
     os.makedirs(pools, exist_ok=True)
     state_path = os.path.join(out, 'state.json')
-    state = json.load(open(state_path)) if os.path.exists(state_path) else {'cycle': 0, 'cursors': {}}
+    state = {'cycle': 0, 'cursors': {}}
+    if os.path.exists(state_path):
+        with open(state_path, encoding='utf-8') as f:
+            state = json.load(f)
     state['cycle'] += 1
     cycle_id = f'c{state["cycle"]:05d}'
     seed = state['cycle'] if seed is None else seed

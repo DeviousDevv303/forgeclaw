@@ -16,7 +16,10 @@ SRC = os.path.join(REPO, 'src')
 
 def _read(rel):
     p = os.path.join(REPO, rel)
-    return open(p, encoding='utf-8').read() if os.path.exists(p) else ''
+    if not os.path.exists(p):
+        return ''
+    with open(p, encoding='utf-8') as f:
+        return f.read()
 
 
 def _funds_usage():
@@ -46,8 +49,9 @@ def _present(pattern):
     for path in glob.glob(os.path.join(SRC, '**', '*.ts*'), recursive=True):
         if '.test.' in path:
             continue
-        if re.search(pattern, open(path, encoding='utf-8').read()):
-            return True
+        with open(path, encoding='utf-8') as f:
+            if re.search(pattern, f.read()):
+                return True
     return False
 
 
