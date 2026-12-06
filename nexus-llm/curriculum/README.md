@@ -152,11 +152,11 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
   | shell_drills | 171 | 995 | rebuilt on banks: 15 families, real shell_exec text, a no-match grep is exit 1 |
   | confusion_pairs | 192 | 992 | banks and the app's result text for every pair |
   | browser | 291 | 978 | banks; a recovery is one failed round, then the next turn keeps the session id |
-  | verify_drills | 556 | 936 | the owner's voice on every one-line ask (`base.voiced`) |
+  | verify_drills | 556 | 995 | the owner's voice, then rebuilt on the app's real verify/PR/file results (below) |
   | followup_drills | 555 | 990 | 40 subjects, more changes and frames, a voiced follow-up line, new `stack_changes` |
   | kali / trading / automation | 761 / 548 / 548 | 991 / 983 / 987 | the owner's voice on every one-line ask |
   | command_surface | 767 | 942 | /swarm, /intuition and /qwen from source; more gap commands; voiced shell asks |
-  | affect_drills | 589 | 804 | wider banks and pasted errors; emotional prompts are still never voiced |
+  | affect_drills | 589 | 888 | wider banks, pasted errors, named things in `stop`/`defeat`; emotional prompts are never voiced |
   | search / memory / patch / spawn | 998 / 961 / 983 / 965 | 997 / 960 / 974 / 970 | kept |
 
   Two defects fixed on the way. command_surface told the model the typed commands were /funds, /sculpt, /patch and
@@ -177,6 +177,18 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
 - **affect_drills, third look.** The `stop` family repeated 18 lines (141 rows → 18 distinct). It now names the thing
   being touched in most rows ("stop. leave the deploy alone"), and `defeat` has more lines: 804 → 877 new distinct
   prompts over ten cycles, still never voiced.
+- **verify_drills rebuilt on the app's real results.** It taught `github_verify_commit` "not found" as a tool error and
+  "{sha} is on main" as the tool's words. The app returns `✓ VERIFIED — commit exists in …` and
+  `✗ VERIFICATION FAILED — commit … not found … (GitHub 422).` as ordinary results, and its `branchCheck` only says whether
+  the branch resolves, so no answer claims a branch holds the commit. PR state is `prInfo.ts` text, "is it gone" reads
+  the file (`github_read_file`), and test claims cover vitest, one test file, eslint, tsc and the build. 936 → 995 new
+  distinct prompts over ten cycles; a test pins every format. affect_drills' defeat answer no longer names a duration
+  the owner never gave (888).
+- **Measuring the VM bots: `python3 -m ecosystem.pool_audit <pool dirs or files> [--json]`.** Their code lives on the VM,
+  so CI cannot hold them to the floors above. The audit reads any pool (rows with or without provenance) and prints, per
+  bot: rows, distinct prompts, prompts new in each cycle, the share of the last cycle already seen, the family that
+  repeats most, prompts with a garbled lead, and rows over 630 tokens. Read-only; it filters nothing. Run it on the VM:
+  `python3 -m ecosystem.pool_audit ~/workspace/ecosystem/pools <vm pools dir>`.
 - **30M-2k probe: approved as a side run** ("Yes, side run"). It runs on the VM in Muse's lane, beside the chain, never as
   a second trainer on the chain's turn, and the seat is untouched unless it wins under the seat rule like any other run.
 

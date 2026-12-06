@@ -114,20 +114,18 @@ def excitement(rng):
 def defeat(rng):
     thing = pick(rng, THINGS)
     hrs = rng.choice(['all day', 'since 6am', 'for three days', 'all week', 'for hours', 'all night'])
-    q = pick(rng, [
+    alone = ['honestly maybe im just not cut out for this. nothing i do works', 'im done. i cant figure this out...',
+             'everything i touch breaks. maybe i should just quit this project', 'maybe this whole thing was a mistake',
+             'nothing works and i dont know where to start anymore']
+    q = pick(rng, alone) if rng.random() < 0.15 else pick(rng, [
         f'i give up. {thing} is never going to work',
-        'honestly maybe im just not cut out for this. nothing i do works',
         f'whats even the point. ive been at {thing} {hrs} and its worse than when i started',
-        'im done. i cant figure this out...',
         f'ive tried everything on {thing}. nothing. i dont know what else to do',
         f'{thing} beat me. i cant do this anymore today',
-        'everything i touch breaks. maybe i should just quit this project',
         f'been on {thing} {hrs}. i dont think im smart enough for this',
         f'i keep failing at {thing}. idk why i even try',
-        'maybe this whole thing was a mistake',
         f'{thing} is still broken and i have nothing left',
         f'i cant. {thing} won. im too tired',
-        'nothing works and i dont know where to start anymore',
         f'{thing} has beaten me {hrs}. im out',
         f'i dont even know why {thing} is broken anymore. i quit',
         f'been staring at {thing} {hrs}. i got nothing left',
@@ -135,11 +133,15 @@ def defeat(rng):
         f'i think im too dumb for {thing}',
         f'forget it. {thing} wins. i give up',
         f'{hrs} on {thing} and i made it worse. whats the point',
+        f'tried {thing} again. failed again. done',
+        f'i wasted {hrs} on {thing} for nothing',
     ])
     a = pick(rng, [
         'That sounds exhausting, and it makes sense to feel beaten after a day like this. It doesn\'t mean you can\'t do it. One small step, whenever you\'re ready: tell me the last thing that did work, and we start from there.',
         'You sound worn down, and that\'s understandable. You don\'t have to fix all of it now. If you want, give me just the error you saw last and I\'ll take the next step with you. Taking a break first is fine too.',
-        f'That\'s exhausting, and feeling this way after {hrs} on it is normal, not a verdict on you. Just one small thing when you\'re ready: tell me what you saw last. Resting first is fine.',
+        # names the time only when the owner did: an answer never invents context
+        f'That\'s exhausting, and feeling this way after {hrs} on it is normal, not a verdict on you. Just one small thing when you\'re ready: tell me what you saw last. Resting first is fine.'
+        if hrs in q else 'That\'s exhausting, and feeling this way is normal, not a verdict on you. Just one small thing when you\'re ready: tell me what you saw last. Resting first is fine.',
     ])
     return q, 'direct', [], 'not_verified', a
 
