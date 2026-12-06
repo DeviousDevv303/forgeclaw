@@ -717,6 +717,9 @@ jobs:
                   f'invocation_id={invocation_id}\n'
                   f'model={model_used}\n'
                   f'role={note}\n'
+                  # The Qwen harvest (nexus-llm/intake/qwen_harvest.py) trains Nexus on chat runs only, never on an exam.
+                  f'profile={PROFILE or "chat"}\n'
+                  f'exam={str(bool(EXAM_MODE)).lower()}\n'
                   f'degraded={str(degraded).lower()}\n'
                   f'creative_retry_attempted={str(creative_retry_attempted).lower()}\n'
                   f'creative_retry_succeeded={str(creative_retry_succeeded).lower()}\n'
@@ -753,6 +756,7 @@ jobs:
         continue-on-error: true
         env:
           INVOCATION_ID: ${{ inputs.invocation_id }}
+          TASK: ${{ inputs.task }}
         run: |
           set -euo pipefail
           trap 'echo "::warning::mirror publish FAILED at line $LINENO; the artifact remains the fallback"' ERR
@@ -771,7 +775,11 @@ jobs:
           mkdir -p /tmp/qwen-results-worktree/qwen-results
           cp result.txt "/tmp/qwen-results-worktree/qwen-results/${INVOCATION_ID}.txt"
           cp result_meta.txt "/tmp/qwen-results-worktree/qwen-results/${INVOCATION_ID}.meta.txt"
-          git -C /tmp/qwen-results-worktree add "qwen-results/${INVOCATION_ID}.txt" "qwen-results/${INVOCATION_ID}.meta.txt"
+          # Owner ruling 2026-12-06 (named authorization, amends W1): every owner Qwen run trains Nexus (qwen_harvest.py), which
+          # needs the question beside the answer. The task text only (the owner's message; it is already in the public run
+          # log), never the conversation context. Public-visitor runs never reach this step (mirror=false).
+          printf '%s' "$TASK" > "/tmp/qwen-results-worktree/qwen-results/${INVOCATION_ID}.task.txt"
+          git -C /tmp/qwen-results-worktree add "qwen-results/${INVOCATION_ID}.txt" "qwen-results/${INVOCATION_ID}.meta.txt" "qwen-results/${INVOCATION_ID}.task.txt"
           # W1: the fitted prompt is mirrored only for swarm-exam dispatches (prompt_final.txt exists only then), so ordinary
           # chat context never lands on the public results branch.
           if [ -f prompt_final.txt ]; then
