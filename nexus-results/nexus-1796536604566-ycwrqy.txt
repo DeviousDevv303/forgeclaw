@@ -1,0 +1,1 @@
+<|route:tool|><|call|>{"name":"github_read_file","arguments":{"path":"github_read_file, not auge,","repo":"github_read_file, so the task"}}<|/call|>
