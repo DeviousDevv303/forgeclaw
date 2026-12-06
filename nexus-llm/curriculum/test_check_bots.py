@@ -21,6 +21,7 @@ class CheckBotsTest(unittest.TestCase):
         ctx = cb.preset_contexts()
         self.assertEqual(ctx['small-copy-ind'], 640)
         self.assertEqual(ctx['nexus-30m'], 640)  # the bigger preset buys capacity only, not context
+        self.assertEqual(ctx['small-copy-ind-2k'], 2048)
 
     def test_exam_guard_cannot_be_disabled(self):
         cfg = copy.deepcopy(self.cfg)
@@ -69,8 +70,31 @@ class CheckBotsTest(unittest.TestCase):
         after = cb.plan_mix(self.cfg, ['coding'])['bots']['coding']
         self.assertGreater(after, before)
 
+    def test_no_cap_by_default(self):
+        self.assertIsNone(self.cfg['steering']['max_bot_weight'])
+        cfg = copy.deepcopy(self.cfg)
+        cfg['bots']['shell']['mix_weight'] = 0.65
+        cfg['bots']['coding']['mix_weight'] = 0.05
+        cfg['bots']['agentic_harness']['mix_weight'] = 0.05
+        cfg['bots']['reasoning']['mix_weight'] = 0.05
+        cfg['bots']['tool_calls']['mix_weight'] = 0.05
+        cfg['bots']['context']['mix_weight'] = 0.05
+        cfg['bots']['image_advisor']['mix_weight'] = 0.10
+        self.assertEqual(self.errs(cfg), [])
+
+    def test_long_rows_point_to_long_preset(self):
+        cfg = copy.deepcopy(self.cfg)
+        cfg['bots']['coding']['max_tokens'] = 933
+        self.assertTrue(any('small-copy-ind-1k' in e or 'nexus' in e for e in self.errs(cfg)))
+        cfg['trainer']['preset'] = 'small-copy-ind-1k'
+        self.assertEqual(self.errs(cfg), [])
+        cfg['bots']['coding']['max_tokens'] = 2000
+        cfg['trainer']['preset'] = 'small-copy-ind-2k'
+        self.assertEqual(self.errs(cfg), [])
+
     def test_cap_holds_under_boost(self):
         cfg = copy.deepcopy(self.cfg)
+        cfg['steering']['max_bot_weight'] = 0.35
         cfg['steering']['failed_lane_boost'] = 3
         plan = cb.plan_mix(cfg, ['shell'])
         self.assertLessEqual(plan['weights']['shell'], cfg['steering']['max_bot_weight'] + 1e-6)

@@ -42,7 +42,12 @@ cfg = PRESETS[a.preset]
 cfg.vocab_size = SP.get_piece_size()
 # Rows may carry run-8 fields (mode, copySpans); legacy rows encode exactly as before (no mode token, weights = mask).
 enc = [encode_row_w(r["prompt"], r["text"], r.get("mode"), r.get("copySpans") or ()) for r in rows]
+_n_all = len(enc)
 enc = [(i, m, w) for i, m, w in enc if len(i) <= cfg.ctx]
+# Never drop silently: say how many rows were too long for this preset and which preset would take them.
+if len(enc) < _n_all:
+    _fit = [n for n, c in PRESETS.items() if c.ctx > cfg.ctx]
+    print(f"WARNING: {_n_all - len(enc)} rows longer than ctx {cfg.ctx} NOT TRAINED; longer-context presets: {_fit}")
 n_copy_rows = sum(1 for r in rows if r.get("mode") == "copy")
 print(f"preset {a.preset}: {len(enc)} rows (of {len(rows)}), max len {max(len(i) for i, _, _ in enc)}, vocab {cfg.vocab_size}, copy rows {n_copy_rows}, copy loss weight {COPY_LOSS_WEIGHT}")
 model = NexusLM(cfg)

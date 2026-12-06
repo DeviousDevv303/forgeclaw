@@ -13,7 +13,7 @@
   },
   "steering": {
     "failed_lane_boost": 1.5,
-    "max_bot_weight": 0.35
+    "max_bot_weight": null
   },
   "exam_guard": {
     "enabled": true,
@@ -29,12 +29,56 @@
     ]
   },
   "bots": {
-    "shell":           { "enabled": true, "rows_per_cycle": 100, "mix_weight": 0.20, "max_tokens": 630, "focus": [] },
-    "coding":          { "enabled": true, "rows_per_cycle": 100, "mix_weight": 0.15, "max_tokens": 630, "focus": ["short diffs that fit the 630-token limit"] },
-    "agentic_harness": { "enabled": true, "rows_per_cycle": 100, "mix_weight": 0.15, "max_tokens": 630, "focus": [] },
-    "reasoning":       { "enabled": true, "rows_per_cycle": 100, "mix_weight": 0.15, "max_tokens": 630, "focus": [] },
-    "tool_calls":      { "enabled": true, "rows_per_cycle": 100, "mix_weight": 0.15, "max_tokens": 630, "focus": [] },
-    "context":         { "enabled": true, "rows_per_cycle": 100, "mix_weight": 0.10, "max_tokens": 630, "focus": [] },
-    "image_advisor":   { "enabled": true, "rows_per_cycle": 100, "mix_weight": 0.10, "max_tokens": 630, "focus": [] }
+    "shell": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.2,
+      "max_tokens": 630,
+      "focus": []
+    },
+    "coding": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.15,
+      "max_tokens": 630,
+      "focus": [
+        "short diffs that fit the 630-token limit"
+      ]
+    },
+    "agentic_harness": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.15,
+      "max_tokens": 630,
+      "focus": []
+    },
+    "reasoning": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.15,
+      "max_tokens": 630,
+      "focus": []
+    },
+    "tool_calls": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.15,
+      "max_tokens": 630,
+      "focus": []
+    },
+    "context": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.1,
+      "max_tokens": 630,
+      "focus": []
+    },
+    "image_advisor": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.1,
+      "max_tokens": 630,
+      "focus": []
+    }
   }
 }

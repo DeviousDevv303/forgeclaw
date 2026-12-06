@@ -18,12 +18,12 @@ word** — the chain trains and grades, it never seats.
 | `enabled` | Bot on/off. Off = writes nothing and gets no share of the mix. |
 | `rows_per_cycle` | Rows the bot proposes per cycle (before admission). |
 | `mix_weight` | Its share of the bot part of the next mix. Enabled bots must add up to 1.0. |
-| `max_tokens` | Length limit for its rows. Checked against the preset's context read from `loop-tree/train/model.py` (ctx − 10). Raising it past 630 needs a new, longer-context preset — trained from scratch. |
+| `max_tokens` | Length limit for its rows. Must fit the preset's context (read from `loop-tree/train/model.py`, ctx − 10). For long rows, switch `trainer.preset`: `small-copy-ind-1k` (rows up to 1014), `small-copy-ind-2k` (up to 2038), `nexus-30m-2k` (bigger model, up to 2038). The checker names the preset that fits. A preset switch starts that run from scratch. |
 | `focus` | Free-text emphasis for the bot's authoring. |
 
 Global: `trainer.*` (preset, steps, lr, batch, warm start, total rows, `base_share` = rehearsal of the prior mix against
-forgetting), `steering.failed_lane_boost` (multiplier for lanes that failed the last grade), `steering.max_bot_weight`
-(cap on any one bot after boosting). `exam_guard.enabled` must be `true` — frozen exam items never enter training
+forgetting), `steering.failed_lane_boost` (multiplier for lanes that failed the last grade, 1 = none), `steering.max_bot_weight`
+(`null` = no cap; set a fraction to cap any one bot). `exam_guard.enabled` must be `true` — frozen exam items never enter training
 (program law §3.1); the checker rejects any config that turns it off, and checks every listed exam file exists.
 
 ## The cycle (VM side — Muse's lane)

@@ -69,18 +69,19 @@ def validate(cfg, contexts=None, root=NEXUS):
     for key in ('steps', 'batch', 'total_rows'):
         if not isinstance(trainer.get(key), int) or isinstance(trainer.get(key), bool) or trainer[key] <= 0:
             errors.append(f'trainer.{key}: must be a positive integer')
-    if not _num(trainer.get('lr')) or not 0 < trainer['lr'] < 0.01:
-        errors.append('trainer.lr: must be a number between 0 and 0.01')
+    if not _num(trainer.get('lr')) or trainer['lr'] <= 0:
+        errors.append('trainer.lr: must be a number above 0')
     if trainer.get('warm_start') not in ('previous_run', 'scratch'):
         errors.append("trainer.warm_start: must be 'previous_run' or 'scratch'")
-    if not _num(trainer.get('base_share')) or not 0 <= trainer['base_share'] < 1:
-        errors.append('trainer.base_share: must be at least 0 and below 1 (rehearsal of the prior mix guards against forgetting)')
+    if not _num(trainer.get('base_share')) or not 0 <= trainer['base_share'] <= 1:
+        errors.append('trainer.base_share: must be a fraction from 0 to 1')
 
     steering = cfg.get('steering') or {}
-    if not _num(steering.get('failed_lane_boost')) or not 1 <= steering['failed_lane_boost'] <= 3:
-        errors.append('steering.failed_lane_boost: must be between 1 and 3')
-    if not _num(steering.get('max_bot_weight')) or not 0 < steering['max_bot_weight'] <= 1:
-        errors.append('steering.max_bot_weight: must be above 0 and at most 1')
+    if not _num(steering.get('failed_lane_boost')) or steering['failed_lane_boost'] < 1:
+        errors.append('steering.failed_lane_boost: must be a number, 1 or more (1 = no boost)')
+    cap = steering.get('max_bot_weight')
+    if cap is not None and (not _num(cap) or not 0 < cap <= 1):
+        errors.append('steering.max_bot_weight: null (no cap) or a fraction above 0 and at most 1')
 
     guard = cfg.get('exam_guard') or {}
     if guard.get('enabled') is not True:
@@ -121,13 +122,15 @@ def validate(cfg, contexts=None, root=NEXUS):
         elif bot['enabled']:
             total_weight += bot['mix_weight']
             enabled += 1
-            if bot['mix_weight'] > steering.get('max_bot_weight', 1):
+            if cap is not None and _num(cap) and bot['mix_weight'] > cap:
                 errors.append(f'{where}.mix_weight: {bot["mix_weight"]} is above steering.max_bot_weight')
         if not isinstance(bot['max_tokens'], int) or isinstance(bot['max_tokens'], bool) or bot['max_tokens'] <= 0:
             errors.append(f'{where}.max_tokens: must be a positive integer')
         elif ctx is not None and bot['max_tokens'] > ctx - CTX_HEADROOM:
-            errors.append(f'{where}.max_tokens: {bot["max_tokens"]} exceeds what {preset} can train '
-                          f'(ctx {ctx} minus {CTX_HEADROOM} headroom = {ctx - CTX_HEADROOM}); rows that long would be dropped')
+            fits = sorted((c, n) for n, c in contexts.items() if c - CTX_HEADROOM >= bot['max_tokens'])
+            hint = f'set trainer.preset to {fits[0][1]} (ctx {fits[0][0]})' if fits else 'no preset is that long yet; add one in model.py'
+            errors.append(f'{where}.max_tokens: {bot["max_tokens"]} is longer than {preset} can hold '
+                          f'(ctx {ctx}, rows up to {ctx - CTX_HEADROOM}); {hint}')
         if not isinstance(bot['focus'], list) or not all(isinstance(x, str) for x in bot['focus']):
             errors.append(f'{where}.focus: must be a list of strings')
     if enabled == 0:
@@ -148,7 +151,9 @@ def plan_mix(cfg, failed_lanes=()):
     failed = set(failed_lanes)
     unknown = sorted(failed - set(cfg['bots']))
     w = {n: v * (steering['failed_lane_boost'] if n in failed else 1.0) for n, v in active.items()}
-    cap = steering['max_bot_weight']
+    cap = steering.get('max_bot_weight')
+    if cap is None:
+        cap = 1.0
     # Cap-and-redistribute until stable: no bot may take more than the cap, the excess goes to the uncapped bots.
     for _ in range(len(w) + 1):
         total = sum(w.values()) or 1.0
