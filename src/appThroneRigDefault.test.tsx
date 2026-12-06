@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-// Owner order 2026-11-10: the throne swarm is the default scene. Before this change ThroneRig mounted in
-// App.tsx only behind ?rig=1, so the plain app never showed the rig at all. These tests pin the new law at
-// the App level: with NO query params the rig mounts in live mode (spiders bound to the real event stream),
-// and demo still requires its explicit ?spiders=demo override (labelled DEMO, fed by scripted events only).
+// Owner order 2026-12-05 SUPERSEDES the 2026-11-10 default-scene order: the spider rig is OUT of the
+// default layout (it sat in the way of the whole chat layout). These tests pin the new law at the App
+// level: with NO query params no rig mounts at all, and the rig renders ONLY behind its explicit
+// ?spiders=demo override (labelled DEMO, fed by scripted events only).
 //
 // Timeouts: the explicit 30s test / 10s find timeouts are an instrument adjustment, not weaker assertions.
 // The first test in a file pays the cold transform + import of the whole App module graph, which on this
@@ -25,13 +25,14 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.resetModules(); window.history.pushState({}, '', '/') })
 
-describe('throne rig is the default scene', () => {
-  it('mounts the rig in live mode with no query params at all', async () => {
+describe('throne rig renders only under ?spiders=demo', () => {
+  it('mounts NO rig with no query params at all', async () => {
     expect(window.location.search).toBe('')
     const { default: App } = await import('./App')
     render(<App />)
-    const panel = await screen.findByTestId('spider-panel', undefined, { timeout: 10000 })
-    expect(panel.getAttribute('data-source')).toBe('live')
+    // Let the app finish mounting anything it is going to mount, then assert the rig is absent.
+    await new Promise((r) => setTimeout(r, 1500))
+    expect(screen.queryByTestId('spider-panel')).toBeNull()
     expect(screen.queryByTestId('spider-demo-flag')).toBeNull()
   }, 30000)
 
@@ -44,12 +45,12 @@ describe('throne rig is the default scene', () => {
     expect(screen.getByTestId('spider-demo-flag')).toBeTruthy()
   }, 30000)
 
-  it('ignores the retired ?rig=1 flag: live mode either way', async () => {
+  it('ignores the retired ?rig=1 flag: still no rig', async () => {
     window.history.pushState({}, '', '/?rig=1')
     const { default: App } = await import('./App')
     render(<App />)
-    const panel = await screen.findByTestId('spider-panel', undefined, { timeout: 10000 })
-    expect(panel.getAttribute('data-source')).toBe('live')
+    await new Promise((r) => setTimeout(r, 1500))
+    expect(screen.queryByTestId('spider-panel')).toBeNull()
     expect(screen.queryByTestId('spider-demo-flag')).toBeNull()
   }, 30000)
 })
