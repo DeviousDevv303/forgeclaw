@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { FAMILY_CODE_KEY, getFamilyCode, isVisitor, setFamilyCode } from './publicRelay'
+import { FAMILY_CODE_KEY, getFamilyCode, isVisitor, setFamilyCode, validateFamilyCode } from './publicRelay'
 
 class MemoryStorage implements Storage {
   private values = new Map<string, string>()
@@ -32,5 +32,25 @@ describe('family code', () => {
     expect(isVisitor('ghp_x', 'https://relay.example')).toBe(false)
     // No relay configured: not a public visitor in the first place.
     expect(isVisitor('', '')).toBe(false)
+  })
+
+  it('validates through the existing read-only allowlisted runs endpoint', async () => {
+    const fetchImpl = vi.fn(async () => new Response('{}', { status: 200 }))
+    await expect(validateFamilyCode(' lighthouse7 ', { relayUrl: 'https://relay.example/', fetchImpl })).resolves.toBeUndefined()
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'https://relay.example/v1/family/repos/DeviousDevv303/forgeclaw/actions/workflows/qwen3-8b.yml/runs?per_page=1',
+      { method: 'GET', headers: { Authorization: 'Bearer lighthouse7' } },
+    )
+  })
+
+  it('rejects invalid codes and reports relay/config/network failures without echoing credentials', async () => {
+    await expect(validateFamilyCode('secret-code', { relayUrl: 'https://relay.example', fetchImpl: vi.fn(async () => new Response('{}', { status: 401 })) }))
+      .rejects.toThrow('That family code was not accepted.')
+    await expect(validateFamilyCode('secret-code', { relayUrl: '', fetchImpl: vi.fn() }))
+      .rejects.toThrow('Family access is not configured')
+    await expect(validateFamilyCode('secret-code', { relayUrl: 'https://relay.example', fetchImpl: vi.fn(async () => { throw new Error('secret-code') }) }))
+      .rejects.toThrow('Could not reach family access validation')
+    await expect(validateFamilyCode('secret-code', { relayUrl: 'https://relay.example', fetchImpl: vi.fn(async () => new Response('{}', { status: 503 })) }))
+      .rejects.toThrow('Family access is not configured on the relay.')
   })
 })

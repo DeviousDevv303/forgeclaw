@@ -110,6 +110,57 @@ describe('ForgeClaw Local Mode v0.1 smoke path', () => {
     }
   })
 
+  it('aggregates fragmented native streamed tool-call deltas', async () => {
+    const originalFetch = globalThis.fetch
+    const chunks = [
+      { index: 0, id: 'vendor_call_73', type: 'function', function: { name: 'lookup_', arguments: '{"city":' } },
+      { index: 0, function: { name: 'weather', arguments: '"Oslo","units":"metric"}' } },
+    ]
+    globalThis.fetch = (async () => new Response([
+      ...chunks.map(toolCall => `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [toolCall] } }] })}`),
+      'data: [DONE]',
+      '',
+    ].join('\n'), { status: 200 })) as typeof fetch
+    try {
+      const result = await localInferenceProvider.send({
+        systemPrompt: 'system',
+        messages: [{ role: 'user', content: 'Check the weather' }],
+        model: 'local-model',
+        tools: [{ name: 'lookup_weather', description: 'Lookup weather', parameters: { type: 'object' } }],
+        onToken: () => undefined,
+      }, 'http://127.0.0.1:8080/v1')
+      expect(result.toolCalls).toEqual([{
+        id: 'vendor_call_73',
+        name: 'lookup_weather',
+        input: { city: 'Oslo', units: 'metric' },
+      }])
+      expect(result.text).toBe('')
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+
+  it('does not turn malformed streamed native arguments into an empty tool call', async () => {
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = (async () => new Response([
+      `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_bad', function: { name: 'lookup_weather', arguments: '{"city":' } }] } }] })}`,
+      'data: [DONE]',
+      '',
+    ].join('\n'), { status: 200 })) as typeof fetch
+    try {
+      const result = await localInferenceProvider.send({
+        systemPrompt: 'system',
+        messages: [{ role: 'user', content: 'Check the weather' }],
+        model: 'local-model',
+        tools: [{ name: 'lookup_weather', description: 'Lookup weather', parameters: { type: 'object' } }],
+        onToken: () => undefined,
+      }, 'http://127.0.0.1:8080/v1')
+      expect(result.toolCalls).toBeUndefined()
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+
   it('normalizes qwenreason and nexuslearn aliases', async () => {
     const originalFetch = globalThis.fetch
     globalThis.fetch = (async () => new Response(JSON.stringify({

@@ -188,6 +188,7 @@ import { ledgerContinuationLimit, ledgerContinuationPrompt, owedItems, parseRequ
 import { extractThinking, DEFAULT_GUARDIAN_POSTURE, type GuardianPosture } from './lib/guardianGate'
 import type { ToolCall, ToolResult } from './lib/forgeTools'
 import { takeGeneratedImage } from './lib/imageArtifact'
+import { takeSuccessfulGeneratedImage } from './lib/generatedImageAttachment'
 import { imageDownloadName } from './lib/imageDownloadName'
 import { runSubAgent, toolsForCapability } from './lib/managedAgent'
 import { isSimulationRequest } from './lib/simulationRequest'
@@ -222,7 +223,7 @@ import { lessonsForPrompt, PROMPT_CANDIDATE_WINDOW, summarizeLearning } from './
 import { heuristicsForPrompt } from './lib/nexusHeuristics'
 import { skillForPrompt } from './lib/skills'
 import { browserPlaybooksForPrompt } from './lib/browserLearning'
-import { getFamilyCode, isVisitor, PUBLIC_RELAY_URL, setFamilyCode } from './lib/publicRelay'
+import { getFamilyCode, isVisitor, PUBLIC_RELAY_URL, setFamilyCode, validateFamilyCode } from './lib/publicRelay'
 import { toolFetch } from './lib/githubFetch'
 import { checkGithubReadArgs } from './lib/githubArgCheck'
 import { acknowledgeChannelCalls, CHANNEL_CALL_POLL_MS, fetchNewChannelCalls, mergeChannelCalls, readPendingChannelCalls, savePendingChannelCalls, type ChannelCall } from './lib/channelCalls'
@@ -640,22 +641,6 @@ function renderWithLinks(text: string, attested: ReadonlySet<string>): React.Rea
   return nodes
 }
 
-// ─── Corpus retrieval — keyword overlap, used to inject relevant past Q&A ──────
-function findRelevant(corpus: CorpusEntry[], query: string, topK = 3): CorpusEntry[] {
-  const qWords = new Set(query.toLowerCase().split(/\W+/).filter(w => w.length > 3))
-  if (qWords.size === 0) return []
-  return [...corpus]
-    .map(e => {
-      const words = (e.prompt + ' ' + e.response).toLowerCase().split(/\W+/)
-      const score = words.filter(w => qWords.has(w)).length
-      return { e, score }
-    })
-    .filter(x => x.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, topK)
-    .map(x => x.e)
-}
-
 const CORPUS_MAX = 10_000
 
 // ─── App ──────────────────────────────────────────────────────────────────────
@@ -926,7 +911,7 @@ function App() {
   // family code set, toolFetch reroutes Actions API calls through the relay's family tier.
   // A plain fetch could never take that path.
   const githubApiRequest: GithubRequest = (url, init) => toolFetch({
-    familyCode: getFamilyCode() || undefined,
+    familyCode: familyCode || undefined,
     familyRelayUrl: PUBLIC_RELAY_URL || undefined,
   }, url, init ?? {})
   const transcribeClip = async (audio: string): Promise<string> => {
@@ -940,7 +925,7 @@ function App() {
   }
   const startRecording = async () => {
     if (!recorderSupportedHere) { showDictationError(t('chat.dictateUnsupported')); return }
-    if (!resolveGithubToken() && !getFamilyCode()) { showDictationError(t('chat.audioNeedsToken')); return }
+    if (!resolveGithubToken() && !familyCode) { showDictationError(t('chat.audioNeedsToken')); return }
     if (dictationErrorTimerRef.current) clearTimeout(dictationErrorTimerRef.current)
     setDictationError('')
     let stream: MediaStream
@@ -1130,13 +1115,46 @@ function App() {
   // panel row both read this one value (see waCredentialsConfigured).
   const waConfigured = waCredentialsConfigured(safeGetItem('wa_credentials'))
   const [ghOwner, setGhOwner] = useState(() => safeGetItem('fc_gh_owner') || '')
-  const [familyCode, setFamilyCodeState] = useState(() => getFamilyCode())
+  const [familyCode, setFamilyCodeState] = useState('')
+  const familyCodeRef = useRef('')
+  useEffect(() => { familyCodeRef.current = familyCode }, [familyCode])
+  const [familyCodeSettingsDraft, setFamilyCodeSettingsDraft] = useState(() => getFamilyCode())
+  const [familyCodeError, setFamilyCodeError] = useState('')
+  const [familyCodeChecking, setFamilyCodeChecking] = useState(false)
   // Draft for the locked-screen family-code entry (the chat surface a family member
   // actually lands on); applied only on Unlock, never per keystroke. The entry starts
   // as a labelled button and expands into the field on tap, so the locked chat keeps
   // exactly one text box (the composer) until the family member asks for the field.
   const [familyCodeDraft, setFamilyCodeDraft] = useState('')
   const [familyEntryOpen, setFamilyEntryOpen] = useState(false)
+  useEffect(() => {
+    const saved = getFamilyCode()
+    if (!saved) return
+    let cancelled = false
+    setFamilyCodeChecking(true)
+    validateFamilyCode(saved).then(() => {
+      if (!cancelled) setFamilyCodeState(saved)
+    }).catch(() => {
+      if (!cancelled) { setFamilyCode(''); setFamilyCodeSettingsDraft(''); setFamilyCodeError('The saved family code could not be verified. Enter a valid code to unlock family access.') }
+    }).finally(() => { if (!cancelled) setFamilyCodeChecking(false) })
+    return () => { cancelled = true }
+  }, [])
+  const submitFamilyCode = async (rawCode: string) => {
+    const code = rawCode.trim()
+    if (!code) return
+    setFamilyCodeError('')
+    setFamilyCodeChecking(true)
+    try {
+      await validateFamilyCode(code)
+      setFamilyCode(code)
+      setFamilyCodeState(code)
+      setFamilyCodeSettingsDraft(code)
+      setFamilyCodeDraft('')
+      setFamilyEntryOpen(false)
+    } catch (error) {
+      setFamilyCodeError(error instanceof Error ? error.message : 'Family access could not be verified.')
+    } finally { setFamilyCodeChecking(false) }
+  }
   const [ghRepo, setGhRepo] = useState(() => safeGetItem('fc_gh_repo') || '')
   const [corpus, setCorpus] = useState<CorpusEntry[]>(() => {
     const saved = safeGetItem('forgemind_corpus')
@@ -1343,7 +1361,7 @@ function App() {
   useEffect(() => {
     let cancelled = false
     autoSettleKalshiPositions({
-      visitor: isVisitor(ghToken),
+      visitor: isVisitor(ghToken, PUBLIC_RELAY_URL, familyCodeRef.current),
       onFailure: n => emitFailure({ source: 'kalshi', severity: 'warning', message: n.message, context: { stage: n.stage } }),
     }).then(notices => { if (!cancelled && notices.length) setSettledNotices(notices) }).catch(() => {})
     return () => { cancelled = true }
@@ -1357,7 +1375,7 @@ function App() {
     const poll = async () => {
       if (document.visibilityState !== 'visible') return
       const token = resolveGithubToken()
-      if (isVisitor(token)) return
+      if (isVisitor(token, PUBLIC_RELAY_URL, familyCodeRef.current)) return
       try {
         const calls = await fetchNewChannelCalls({ token })
         if (cancelled || !calls.length) return
@@ -1570,7 +1588,7 @@ function App() {
     const qwenProvider = isQwenProvider(activeProvider)
     // A public visitor (no token, relay configured) reaches the model through the relay instead.
     // /intuition is a local, read-only view: it needs no token because it dispatches nothing.
-    if (qwenProvider && !ghToken?.trim() && !isVisitor(ghToken || '') && parseIntuitionCommand(promptText) === null && parseSwarmCommand(promptText) === null) {
+    if (qwenProvider && !ghToken?.trim() && !isVisitor(ghToken || '', PUBLIC_RELAY_URL, familyCode) && parseIntuitionCommand(promptText) === null && parseSwarmCommand(promptText) === null) {
       const errorMsg: Message = {
         id: Date.now().toString(),
         role: 'assistant',
@@ -1698,18 +1716,18 @@ function App() {
     // A question about the picture just analyzed arrives with no attachment of its own. For the providers that have it
     // analyzed on Actions (Qwen, Nexus), the same picture rides this turn so the vision workflow answers the new
     // question; without it the text-only model answered from the analysis text alone (photoFollowUp.ts).
-    const photoFollowImage = !imageUrl && (activeProvider === 'nexus-intelligence' || (isQwenProvider(activeProvider) && activeProvider !== 'corpus')) && !isVisitor(ghToken || '')
+    const photoFollowImage = !imageUrl && (activeProvider === 'nexus-intelligence' || (isQwenProvider(activeProvider) && activeProvider !== 'corpus')) && !isVisitor(ghToken || '', PUBLIC_RELAY_URL, familyCode)
       ? photoFollowUpImage(messagesRef.current, promptText)
       : undefined
     const attachedImage = imageUrl ?? photoFollowImage
     rememberAttachedImage(attachedImage)
     // Claude and Kimi see the picture; Qwen has it analyzed on Actions (owner token). The corpus
     // model and free mode have no way to see it, so they say so instead of answering blind.
-    if (imageUrl && !HOSTED_TOOL_PROVIDERS.has(activeProvider) && (activeProvider === 'corpus' || isVisitor(ghToken || ''))) {
+    if (imageUrl && !HOSTED_TOOL_PROVIDERS.has(activeProvider) && (activeProvider === 'corpus' || isVisitor(ghToken || '', PUBLIC_RELAY_URL, familyCode))) {
       setMessages(prev => [...prev, userMsg, {
         id: `${Date.now() + 1}`,
         role: 'assistant',
-        content: visionUnavailableReply(isVisitor(ghToken || ''), selectedLanguage),
+        content: visionUnavailableReply(isVisitor(ghToken || '', PUBLIC_RELAY_URL, familyCode), selectedLanguage),
         timestamp: Date.now(),
         source: 'local',
         provider: 'ForgeClaw',
@@ -1814,20 +1832,7 @@ function App() {
     // tool outcomes the run produced (Activity/Diagnostics must reflect reality).
     const runToolResults: ToolResult[] = []
 
-    // Corpus retrieval — inject up to 3 relevant past interactions as few-shot context
-    const relevant = findRelevant(corpus, promptText, 3)
-      .filter(e => {
-        // Filter out stale entries that don't share the current task's intent.
-        // A corpus entry is only relevant if it shares at least 2 significant keywords
-        // with the current prompt AND is less than 1 hour old.
-        // Prevents stale context (e.g. 18h-old SHA Q&A) from poisoning Qwen.
-        const ageMs = Date.now() - new Date(e.timestamp).getTime()
-        if (Number.isNaN(ageMs) || ageMs >= 60 * 60 * 1000) return false
-        const entryWords = new Set(e.prompt.toLowerCase().split(/\W+/).filter(w => w.length > 4))
-        const promptWords = new Set(promptText.toLowerCase().split(/\W+/).filter(w => w.length > 4))
-        const overlap = [...entryWords].filter(w => promptWords.has(w)).length
-        return overlap >= 2
-      })
+    // Legacy corpus entries are unreviewed prompt/response history; never use them as trusted system guidance.
     const languageInstruction = RESPONSE_LANGUAGE_INSTRUCTIONS[selectedLanguage] ?? RESPONSE_LANGUAGE_INSTRUCTIONS.en
     const codingTask = isCodingTaskRequest(promptText, { hasAttachment })
     const usesCodingAgentState = codingTask || resumesCodingTask
@@ -1939,7 +1944,7 @@ function App() {
     const finalTools = [...new Set([...relevantTools, ...coreToolDefs])]
       .filter(tool => sculptUnlocked || !SCULPT_TOOLS.has(tool.name))
       // The cloud browser runs as the owner's Actions workflow; a free-mode visitor has no token and never gets it.
-      .filter(tool => !(isVisitor(ghToken) && tool.name === 'browser_run'))
+      .filter(tool => !(isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && tool.name === 'browser_run'))
       // Claude and Kimi already see an attached picture; a caption saying "picture" must not hand them the slow Actions vision job.
       .filter(tool => !(imageUrl && isHostedReasoner && tool.name === 'analyze_image'))
 
@@ -1963,21 +1968,18 @@ function App() {
           ? '\n\nPRIMARY REASONING POLICY\nUse qwen_reason for this complex task, then continue reasoning from its actual tool result. Do not claim the tool ran until the dispatcher returns its result.'
           : '\n\nPRIMARY REASONING POLICY\nUse qwen_reason for tasks that require delegated reasoning, then formulate the final response from the tool result.'
         : '\n\nPRIMARY REASONING POLICY\nAnswer the user directly and clearly. Do not emit tool syntax, code, token IDs, or internal runtime instructions.'
-    const ownerScaffold = isVisitor(ghToken) ? '' : loadOwnerScaffold()
+    const ownerScaffold = isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) ? '' : loadOwnerScaffold()
     const baseSystemPrompt = `${forgemindSystemPrompt(ownerScaffold)}\n\nCURRENT DATE\n${currentDateNote()}${needsCurrentInfo(promptText) && finalTools.some(t => t.name === 'deep_research') ? ' This question is about what is current: call deep_research first and answer from its sources.' : ''}\n\nRESPONSE LANGUAGE\n${languageInstruction}\n\nRUNTIME TOOL AVAILABILITY\n${runtimeToolInstruction}${primaryInstruction}`
     
     // NEXUS recursive learning: recurring failures of the tools offered now, as counted evidence.
     const nexusLessons = lessonsForPrompt(summarizeLearning(corpusRepository.listCandidates(PROMPT_CANDIDATE_WINDOW)), runtimeTools.map(tool => tool.name))
     // The owner's approved heuristics (NEXUS page) apply to every model; visitors' browsers have none.
-    const ownerHeuristics = isVisitor(ghToken) ? '' : heuristicsForPrompt()
-    const browsingPlaybooks = !isVisitor(ghToken) && runtimeTools.some(tool => tool.name === 'browser_run') ? browserPlaybooksForPrompt(promptText) : ''
+    const ownerHeuristics = isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) ? '' : heuristicsForPrompt()
+    const browsingPlaybooks = !isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && runtimeTools.some(tool => tool.name === 'browser_run') ? browserPlaybooksForPrompt(promptText) : ''
     // A bundled skill (src/skills) whose triggers match this message: a reviewed procedure, text only (skills.ts).
     const bundledSkill = skillForPrompt(promptText || '')
     const lessonedSystemPrompt = [baseSystemPrompt, ownerHeuristics, nexusLessons, browsingPlaybooks, bundledSkill].filter(Boolean).join('\n\n')
-    const finalSystemPrompt = relevant.length > 0
-      ? lessonedSystemPrompt + '\n\nRelevant past interactions with this user:\n' +
-        relevant.map(e => `User: ${e.prompt.slice(0, 200)}\nYou: ${e.response.slice(0, 300)}`).join('\n---\n')
-      : lessonedSystemPrompt
+    const finalSystemPrompt = lessonedSystemPrompt
     
     // Native function calling is not required: the router injects a compact
     // manual protocol when runtimeTools are present and the App loop parses it.
@@ -2069,7 +2071,7 @@ function App() {
       }
 
       // /intuition: read-only view of the Synthetic Intuition ledger. Owner-typed only; a public visitor never sees it.
-      const intuitionCmd = isVisitor(ghToken) ? null : parseIntuitionCommand(promptText)
+      const intuitionCmd = isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) ? null : parseIntuitionCommand(promptText)
       if (intuitionCmd) {
         if (controller.signal.aborted || activeRunRef.current?.id !== runId) return
         setIntuitionOpen(intuitionCmd.kind === 'open')
@@ -2087,7 +2089,7 @@ function App() {
       // Approving a Kalshi proposal executes the order (kalshiExecution.ts): re-quote, balance check, placement.
       const fundsReply = await runFundsCommandWithExecution(promptText, {
         runId: learningRunRef.current || undefined,
-        visitor: isVisitor(ghToken),
+        visitor: isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode),
         onFailure: n => emitFailure({
           source: 'kalshi', severity: 'warning', message: n.message,
           context: {
@@ -2121,7 +2123,7 @@ function App() {
       // provider that ran it, so real swarm work reaches CORPUS whichever model did it.
       const swarmCommand = imageUrl ? null : parseSwarmCommand(promptText)
       if (swarmCommand) {
-        const swarm = isVisitor(ghToken) ? { ok: false, text: SWARM_VISITOR_NOTICE }
+        const swarm = isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) ? { ok: false, text: SWARM_VISITOR_NOTICE }
           : swarmCommand.kind === 'usage' ? { ok: false, text: swarmCommand.message }
           : await runSwarmRequest(swarmCommand.task, {
               active: activeProvider,
@@ -2756,6 +2758,9 @@ function App() {
           emitForge({ type: 'THREAD_MERGE', threadId: call.id })
         }
         allToolResults.push(...iterResults)
+        if (!result.toolCalls.some(call => call.id.startsWith('direct-image-'))) {
+          generatedImageUrl = takeSuccessfulGeneratedImage(result.toolCalls, iterResults, takeGeneratedImage) ?? generatedImageUrl
+        }
         // Live supervision: attach this step's tool outcomes to its ledger step, classified
         // from the result text (the supervision directive's rule), cross-checked against the
         // loop's own error verdict so a failure the text rule misses is never recorded clean.
@@ -3084,7 +3089,7 @@ function App() {
         // GitHub Actions first and the transcript — labeled as a voice-message transcript —
         // is what the model receives. A failure keeps the text and the attachment in place
         // and says why, visibly; nothing is sent half-heard.
-        if (!resolveGithubToken() && !getFamilyCode()) { showDictationError(t('chat.audioNeedsToken')); return }
+        if (!resolveGithubToken() && !familyCode) { showDictationError(t('chat.audioNeedsToken')); return }
         setTranscribing(true)
         try {
           const transcript = await transcribeClip(attachedFile.content)
@@ -3233,7 +3238,7 @@ function App() {
   }
   /** 🔥 👍 👎 on a picture (the owner's own, or one ForgeClaw generated): NEXUS learns how he likes things to look. */
   const renderTasteButtons = (msg: Message, idleColor: string, border: string): React.ReactNode => {
-    if (!msg.imageUrl || msg.imageKind === 'sim-world' || isVisitor(ghToken)) return null
+    if (!msg.imageUrl || msg.imageKind === 'sim-world' || isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode)) return null
     return (
       <>
         <span style={{ color: idleColor, fontSize: '10px', fontFamily: 'monospace' }}>{t('chat.taste')}</span>
@@ -3481,7 +3486,7 @@ function App() {
     { id: 'forgemind',   label: t('tab.forge') },
     { id: 'agents',      label: t('tab.agents') },
     // NEXUS is the owner's private training data: never shown to free-mode visitors.
-    ...(isVisitor(ghToken) ? [] : [{ id: 'nexus' as Tab, label: t('tab.nexus') }]),
+    ...(isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) ? [] : [{ id: 'nexus' as Tab, label: t('tab.nexus') }]),
     { id: 'activity',    label: t('tab.activity'), badge: unresolvedCount > 0 ? String(unresolvedCount) : activityLog.some(e => e.status === 'running') ? '•' : undefined },
     { id: 'settings',    label: t('tab.settings') },
   ]
@@ -3986,8 +3991,8 @@ function App() {
 
               </SettingsSection>
               <SettingsSection title="Sculpt & Reasoning">
-              {!isVisitor(ghToken) && <SculptKeyPanel />}
-              {!isVisitor(ghToken) && <ReasoningFrameworkPanel />}
+              {!isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && <SculptKeyPanel />}
+              {!isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && <ReasoningFrameworkPanel />}
               </SettingsSection>
               <SettingsSection title="GitHub">
               {/* GitHub Token */}              <div style={{ marginTop: '8px', borderTop: '1px solid #1a1a1a', paddingTop: '14px' }}>
@@ -4036,13 +4041,17 @@ function App() {
                   <input
                     type="text"
                     placeholder="Enter the family code"
-                    value={familyCode}
-                    onChange={e => { setFamilyCodeState(e.target.value); setFamilyCode(e.target.value) }}
+                    value={familyCodeSettingsDraft}
+                    onChange={e => setFamilyCodeSettingsDraft(e.target.value)}
                     style={{ width: '100%', background: '#0a0a0a', color: '#ccc', border: `1px solid ${familyCode ? '#22c55e44' : '#222'}`, borderRadius: '4px', padding: '8px', fontSize: '12px', fontFamily: 'monospace', outline: 'none', boxSizing: 'border-box' }}
                   />
                   <div style={{ color: '#444', fontSize: '10px', marginTop: '6px' }}>
                     Family only: the code the owner shares with you. It unlocks everything on this device — chat, Nexus, tools and unlimited images — with no GitHub token.
                   </div>
+                  <button type="button" disabled={familyCodeChecking} onClick={() => void submitFamilyCode(familyCodeSettingsDraft)} style={{ marginTop: '6px' }}>
+                    {familyCodeChecking ? 'Checking…' : 'Verify family code'}
+                  </button>
+                  {familyCodeError && <div role="alert" style={{ color: '#f87171', fontSize: '11px', marginTop: '6px' }}>{familyCodeError}</div>}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <div>
@@ -4073,7 +4082,7 @@ function App() {
               {/* Kalshi trading keys — this section replaced the old third-party search
                   key slot (owner removed that key 2026-10-23; web_search uses DuckDuckGo).
                   Hidden in visitor mode: a public visitor never sees the trading keys. */}
-              {!isVisitor(ghToken) && (<div style={{ marginTop: '8px', borderTop: '1px solid #1a1a1a', paddingTop: '14px' }}>
+              {!isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && (<div style={{ marginTop: '8px', borderTop: '1px solid #1a1a1a', paddingTop: '14px' }}>
                 <label style={{ display: 'block', color: '#888', fontSize: '10px', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                   {t('settings.kalshiTitle')}
                 </label>
@@ -4248,16 +4257,17 @@ function App() {
         {activeTab === 'forgemind' && (
           <>
             <div style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', display: 'flex', flexDirection: 'column', gap: '24px', paddingBottom: '20px', minHeight: 0 }}>
-              {isVisitor(ghToken) && (
+              {isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && (
                 <div role="note" style={{ border: '1px solid #3a2a05', background: '#120d02', color: '#eab308', borderRadius: '6px', padding: '8px 12px', fontSize: '11px', fontFamily: 'monospace', lineHeight: 1.5 }}>{t('public.notice')}</div>
               )}
+              {familyCodeError && isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && <div role="alert" style={{ color: '#f87171', fontSize: '11px', fontFamily: 'monospace' }}>{familyCodeError}</div>}
               {/* Family-code entry on the locked surface itself: the only other place to enter
                   the code is Settings → GitHub, which a family member who cannot reach or
                   find Settings never sees (owner's report from Layla's iPhone, 2026-11-22:
                   no visible sign-in anywhere). Shown only while locked — no token and no
                   code yet — and gone the moment a code is entered. The relay still checks
                   the code on every call; this entry changes no enforcement. */}
-              {isVisitor(ghToken) && (
+              {isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && (
                 <div
                   data-testid="family-code-entry"
                   style={{ border: '1px solid #14532d', background: '#07130b', borderRadius: '6px', padding: '10px 12px', fontFamily: 'monospace' }}
@@ -4282,12 +4292,7 @@ function App() {
                     <form
                       onSubmit={e => {
                         e.preventDefault()
-                        const code = familyCodeDraft.trim()
-                        if (!code) return
-                        setFamilyCode(code)
-                        setFamilyCodeState(code)
-                        setFamilyCodeDraft('')
-                        setFamilyEntryOpen(false)
+                        void submitFamilyCode(familyCodeDraft)
                       }}
                     >
                       <div style={{ display: 'flex', gap: '8px' }}>
@@ -4305,11 +4310,13 @@ function App() {
                         />
                         <button
                           type="submit"
+                          disabled={familyCodeChecking}
                           style={{ background: '#14532d', border: '1px solid #22c55e', color: '#bbf7d0', borderRadius: '4px', padding: '8px 14px', minHeight: '40px', cursor: 'pointer', fontSize: '11px', fontFamily: 'monospace', fontWeight: 'bold', whiteSpace: 'nowrap', touchAction: 'manipulation' }}
                         >
-                          Unlock
+                          {familyCodeChecking ? 'Checking…' : 'Unlock'}
                         </button>
                       </div>
+                      {familyCodeError && <div role="alert" style={{ color: '#f87171', fontSize: '11px', marginTop: '6px' }}>{familyCodeError}</div>}
                       <div style={{ color: '#5b7a63', fontSize: '10px', marginTop: '6px', lineHeight: 1.5 }}>
                         Family only: the code the owner shares with you. It unlocks everything on this device — chat, Nexus, tools and images — with no GitHub token.
                       </div>
@@ -4495,7 +4502,7 @@ function App() {
             )}
 
             {/* Synthetic Intuition ledger (/intuition): above the monitor and composer, clear of the fixed spiderling panel. */}
-            {!isVisitor(ghToken) && (
+            {!isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && (
               <IntuitionPanel open={intuitionOpen} registry={INTUITION_REGISTRY} onClose={() => setIntuitionOpen(false)} />
             )}
             {/* System Monitor — pinned above input */}
@@ -4506,7 +4513,7 @@ function App() {
               proposals={proposals}
               onAcknowledge={handleAcknowledge}
               onReject={handleReject}
-              ownerView={!isVisitor(ghToken)}
+              ownerView={!isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode)}
             />
             
               {/* ── Autonomy mode toggle ── */}
@@ -4677,7 +4684,7 @@ function App() {
                 <ConnectionToast notice={connectionNotice} reconnectingText={t('chat.reconnecting')} backText={t('chat.reconnected')} />
                 {/* Funds panel (PR B item 6): hidden in visitor mode, like the Kalshi
                     trading keys below — a public visitor never sees the owner's ledger. */}
-                {!isVisitor(ghToken) && (
+                {!isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && (
                   <FundsPanel onCommand={text => { void sendPromptRef.current(text) }} refreshKey={fundsTick} />
                 )}
                 {/* Kalshi auto-settle pop-ups (item: settled from Kalshi on open) */}
@@ -4929,7 +4936,7 @@ function App() {
         )}
 
         {/* ── NEXUS Recursive Learning (replaced the MIC tab; voice input stays on the chat bar) ── */}
-        {activeTab === 'nexus' && !isVisitor(ghToken) && (
+        {activeTab === 'nexus' && !isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && (
           <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
             <NexusLearningPanel />
           </div>
