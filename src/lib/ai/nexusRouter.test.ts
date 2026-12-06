@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { getBestProvider, isNexusIntelligenceProvider, NEXUS_TEXT_ANSWER_NOTE, sendViaRouter } from './providerRouter'
+import { getBestProvider, isNexusIntelligenceProvider, NEXUS_QWEN_ANSWER_STOP_REASON, NEXUS_TEXT_ANSWER_NOTE, sendViaRouter } from './providerRouter'
 import type { AIRequest } from './types'
-import { NEXUS_MODEL_ID } from './nexusSeat'
+import { NEXUS_DIRECT_ANSWERS, NEXUS_MODEL_ID } from './nexusSeat'
+import { buildNexusPrompt, NEXUS_QWEN_ANSWER_NOTE } from './nexusIntelligenceContext'
 import { FORGE_TOOLS } from '../forgeTools'
-import { isRouterIssued, nexusDispatchToolNames } from '../toolExposure'
+import { isModelChosen, isRouterIssued, nexusDispatchToolNames } from '../toolExposure'
 
 const TOOLS = [{ name: 'nexus_reason', description: 'reason', parameters: {} }]
 const CALL_SEGMENT = '<|route:tool|><|call|>{"name":"github_read_file","arguments":{"path":"package.json"}}<|/call|>'
@@ -394,5 +395,93 @@ describe('Nexus Intelligence router loop', () => {
       expect(result.response.text).not.toContain('arguments')
       expect(result.response.text).not.toContain('max_stake')
     }
+  })
+})
+
+// Owner ruling 2026-12-06, "Qwen answers, Nexus learns" (seat.json direct_answers 'qwen'). The live turn that prompted it:
+// nexus-1796536244077-o7xk3q answered "What's your theory on life" with a subword loop, shown to the owner verbatim.
+describe('Nexus text answers are written by Qwen while the seat says so', () => {
+  const LOOP = '<|route:direct|><|ev:not_verified|><|answer|>Agentelligentelow as a more systems own evidence. intelligentelligentelligentelligent property.<|/answer|><|end|>'
+  const turn = (segment: string, extra: AIRequest['messages'] = []): AIRequest => ({
+    model: 'nexus-run38', systemPrompt: '', tools: TOOLS,
+    messages: [
+      { role: 'user', content: 'Give me a crazy theory on Intelligence' },
+      { role: 'assistant', content: 'Intelligence is an emergent property of complex information processing.' },
+      { role: 'user', content: "What's your theory on life" },
+      { role: 'assistant', content: '', tool_calls: [{ id: 'n1', name: 'nexus_reason', input: { task: "What's your theory on life" } }] },
+      { role: 'tool', tool_call_id: 'n1', content: nexusResult(segment) },
+      ...extra,
+    ],
+  })
+
+  it('the seated manifest hands text answers to Qwen (the ruling, as served)', () => {
+    expect(NEXUS_DIRECT_ANSWERS).toBe('qwen')
+  })
+
+  it('a first segment that answers in text dispatches Qwen with the question, never the segment', async () => {
+    for (const segment of [LOOP, '<|route:defer|><|ev:blocked|><|answer|>Not mine to answer.<|/answer|><|end|>']) {
+      const result = await sendViaRouter(turn(segment), '', 'nexus-intelligence')
+      expect(result).toMatchObject({ success: true, response: { provider: 'nexus-intelligence', stopReason: NEXUS_QWEN_ANSWER_STOP_REASON } })
+      if (!result.success) continue
+      const call = result.response.toolCalls?.[0]
+      expect(call?.name).toBe('qwen_reason')
+      expect(String(call?.input.task)).toMatch(/^What's your theory on life\n\nToday's date is /)
+      const context = String(call?.input.context ?? '')
+      expect(context).toContain('emergent property of complex information processing')  // the real conversation rides
+      expect(context).not.toContain('intelligentelligent')                               // the checkpoint's segment does not
+      expect(context).not.toContain('nexus_reason')
+      expect(result.response.text).toBe('')
+      expect(isRouterIssued(result.response.stopReason)).toBe(true)
+      expect(isModelChosen(result.response.stopReason)).toBe(false)
+    }
+  })
+
+  it("Qwen's answer ends the turn, labelled as Qwen's, and the loop is never shown", async () => {
+    const result = await sendViaRouter(turn(LOOP, [
+      { role: 'assistant', content: '', tool_calls: [{ id: 'q1', name: 'qwen_reason', input: { task: "What's your theory on life" } }] },
+      { role: 'tool', tool_call_id: 'q1', content: '✓ Qwen/Qwen3-8B completed as qwen-1; checkpoint=qwen3-8b\n\nLife is matter that learned to keep a record of itself.' },
+    ]), '', 'nexus-intelligence')
+    expect(result).toMatchObject({ success: true, response: { provider: 'nexus-intelligence', stopReason: 'nexus-qwen-answer-complete' } })
+    if (!result.success) return
+    expect(result.response.text).toBe(`Life is matter that learned to keep a record of itself.\n\n${NEXUS_QWEN_ANSWER_NOTE}`)
+    expect(result.response.text).not.toContain('intelligentelligent')
+    expect(result.response.model).toMatch(/^Qwen\/Qwen3-8B Actions/)
+    expect(NEXUS_QWEN_ANSWER_NOTE).toContain('Qwen3-8B wrote this answer')
+  })
+
+  it('a failed Qwen run ends the turn as an error, not with the checkpoint text', async () => {
+    const result = await sendViaRouter(turn(LOOP, [
+      { role: 'assistant', content: '', tool_calls: [{ id: 'q2', name: 'qwen_reason', input: { task: "What's your theory on life" } }] },
+      { role: 'tool', tool_call_id: 'q2', content: '[TOOL ERROR] qwen_reason: workflow run failed (timeout)' },
+    ]), '', 'nexus-intelligence')
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      expect(result.error.message).toContain('workflow run failed')
+      expect(result.error.message).not.toContain('intelligentelligent')
+    }
+  })
+
+  it('tool decisions stay with Nexus, and so does an answer after its own tool calls', async () => {
+    const call = await sendViaRouter(turn(CALL_SEGMENT), '', 'nexus-intelligence')
+    expect(call).toMatchObject({ success: true, response: { stopReason: 'nexus-tool-call' } })
+    const afterTool = await sendViaRouter({
+      model: 'nexus-run38', systemPrompt: '', tools: TOOLS,
+      messages: [
+        { role: 'user', content: 'github_read_file path="package.json"' },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'b1', name: 'nexus_reason', input: {} }] },
+        { role: 'tool', tool_call_id: 'b1', content: nexusResult(CALL_SEGMENT) },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'c1', name: 'github_read_file', input: { path: 'package.json' } }] },
+        { role: 'tool', tool_call_id: 'c1', content: '{"name":"forgeclaw"}' },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'b2', name: 'nexus_reason', input: {} }] },
+        { role: 'tool', tool_call_id: 'b2', content: nexusResult('<|route:direct|><|ev:verified|><|answer|>The package is named forgeclaw.<|/answer|><|end|>', 'nexus-2') },
+      ],
+    }, '', 'nexus-intelligence')
+    expect(afterTool).toMatchObject({ success: true, response: { stopReason: 'nexus-synthesis-complete' } })
+    if (afterTool.success) expect(afterTool.response.text).toBe(`The package is named forgeclaw.\n\n${NEXUS_TEXT_ANSWER_NOTE}`)
+  })
+
+  it("Qwen's answer reaches later Nexus prompts as conversation, without the note", () => {
+    const prompt = buildNexusPrompt([{ role: 'assistant', content: `Life is a record.\n\n${NEXUS_QWEN_ANSWER_NOTE}\n\n— ForgeClaw` }], 'and death?')
+    expect(prompt).toBe('Life is a record.\nand death?')
   })
 })

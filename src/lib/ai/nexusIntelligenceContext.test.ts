@@ -157,4 +157,19 @@ describe('Nexus follow-up context: ForgeClaw-authored text is not conversation',
     expect(buildNexusPrompt([{ role: 'assistant', content: viaNexus }], 'what color is the car?')).toBe(`${analysis}\nwhat color is the car?`)
     expect(buildNexusPrompt([{ role: 'assistant', content: viaQwen }], 'what color is the car?')).toBe(`${analysis}\nwhat color is the car?`)
   })
+
+  // The live prompt of 2026-12-06 05:50 (nexus-1796536244077-o7xk3q): the BLOCKED notice of an earlier turn reached the
+  // checkpoint as a line of conversation ahead of "What's your theory on life".
+  it('drops the completion notices the app appends (STATUS / PRIMARY REASONING) and keeps the words before them', () => {
+    const blockedOnly = "STATUS: BLOCKED\nA requested tool execution failed and was not successfully resolved; the task was not accepted as complete.\n\n— ForgeClaw"
+    const withAnswer = 'Here is the plan.\n\nSTATUS: BLOCKED\nRepository evidence was not obtained from an actual GitHub tool result; the model response was not accepted as completion.'
+    const primary = 'Partial answer.\n\nPRIMARY REASONING: Qwen failed at dispatch. No fallback model was invoked.\nworkflow not found'
+    const prior = [
+      { role: 'user', content: 'Generate me Rick and Morty image of an unseen episode' }, { role: 'assistant', content: blockedOnly },
+      { role: 'user', content: 'make a plan' }, { role: 'assistant', content: withAnswer },
+      { role: 'user', content: 'go on' }, { role: 'assistant', content: primary },
+    ]
+    expect(buildNexusPrompt(prior, "What's your theory on life")).toBe(
+      "Generate me Rick and Morty image of an unseen episode\nmake a plan\nHere is the plan.\ngo on\nPartial answer.\nWhat's your theory on life")
+  })
 })

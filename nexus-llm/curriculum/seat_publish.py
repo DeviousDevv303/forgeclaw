@@ -33,6 +33,9 @@ PART_CHARS = 400_000
 PART_PREFIX = 'model.pt.b64.part-'
 REPO = 'DeviousDevv303/forgeclaw'
 GRADED_KEYS = ('on', 'verdict', 'gate', 'v1', 'domains', 'closed_loop', 'fabrication', 'source')
+# Who writes a text answer under the Nexus provider (owner ruling 2026-12-06, "Qwen answers, Nexus learns"; nexusSeat.ts).
+# Carried forward from the seated manifest unless --direct-answers names it.
+DIRECT_ANSWERS = ('qwen', 'nexus')
 
 
 class SeatRefused(Exception):
@@ -79,9 +82,12 @@ def reassemble(runtime=RUNTIME):
     return base64.b64decode(''.join(p.read_text() for p in parts))
 
 
-def build_seat(run, blob, decision, graded, previous, today):
+def build_seat(run, blob, decision, graded, previous, today, direct_answers=None):
     if set(graded) != set(GRADED_KEYS):
         raise SeatRefused(f'graded needs exactly {GRADED_KEYS}; got {sorted(graded)}')
+    direct_answers = direct_answers or previous.get('direct_answers', 'qwen')
+    if direct_answers not in DIRECT_ANSWERS:
+        raise SeatRefused(f'direct_answers must be one of {DIRECT_ANSWERS}; got {direct_answers!r}')
     return {
         'about': previous.get('about', ''),
         'model': f'nexus-run{run}',
@@ -90,6 +96,7 @@ def build_seat(run, blob, decision, graded, previous, today):
         'bytes': len(blob),
         'parameters': previous['parameters'],
         'context_tokens': previous['context_tokens'],
+        'direct_answers': direct_answers,
         'seated': today,
         'seated_by': f'seat_check.py (automatic): {decision["suite"]} {decision["candidate_pass"]}/{decision["scored_items"]} vs '
                      f'{decision["incumbent_model"] or previous["model"]} {decision["baseline_pass"]}/{decision["scored_items"]}, '
@@ -99,7 +106,7 @@ def build_seat(run, blob, decision, graded, previous, today):
     }
 
 
-def publish(checkpoint, run, decision, graded, runtime=RUNTIME, config=check_bots.DEFAULT_CONFIG, today=None):
+def publish(checkpoint, run, decision, graded, runtime=RUNTIME, config=check_bots.DEFAULT_CONFIG, today=None, direct_answers=None):
     """Write the parts and seat.json for a SEAT decision. Returns the new manifest. Writes nothing when refused."""
     cfg = check_bots.load_config(config)
     errs = check_bots.validate(cfg)
@@ -111,7 +118,7 @@ def publish(checkpoint, run, decision, graded, runtime=RUNTIME, config=check_bot
         raise SeatRefused(f'run {run} is not newer than the seated run {previous["run"]}')
     decision = check_decision({'incumbent_model': previous['model'], **decision}, cfg['seat'])
     blob = pathlib.Path(checkpoint).read_bytes()
-    seat = build_seat(run, blob, decision, graded, previous, today or datetime.date.today().isoformat())
+    seat = build_seat(run, blob, decision, graded, previous, today or datetime.date.today().isoformat(), direct_answers)
     write_parts(blob, runtime)
     if hashlib.sha256(reassemble(runtime)).hexdigest() != seat['sha256']:
         raise SeatRefused('the written parts do not reassemble to the checkpoint')  # never expected; the manifest is not written
@@ -155,10 +162,13 @@ def main(argv=None):
     ap.add_argument('--run', type=int, required=True)
     ap.add_argument('--decision', required=True, help='seat_check.py output (JSON) for this run')
     ap.add_argument('--graded', required=True, help=f'the run\'s grade for the NEXUS tab (JSON with {", ".join(GRADED_KEYS)})')
+    ap.add_argument('--direct-answers', choices=DIRECT_ANSWERS,
+                    help='who writes text answers under the Nexus provider from this seat on (default: carried forward)')
     ap.add_argument('--push', action='store_true', help='commit to seat/run<N>, open the PR and enable auto-merge (GITHUB_TOKEN)')
     a = ap.parse_args(argv)
     try:
-        seat = publish(a.checkpoint, a.run, json.loads(pathlib.Path(a.decision).read_text()), json.loads(pathlib.Path(a.graded).read_text()))
+        seat = publish(a.checkpoint, a.run, json.loads(pathlib.Path(a.decision).read_text()), json.loads(pathlib.Path(a.graded).read_text()),
+                       direct_answers=a.direct_answers)
     except (SeatRefused, KeyError, ValueError) as e:
         print(f'REFUSED {e}', file=sys.stderr)
         return 2

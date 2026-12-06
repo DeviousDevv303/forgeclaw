@@ -258,7 +258,7 @@ import { autoImageResearchQuery, imageResearchQuery } from './lib/imageResearch'
 import { isRedrawRequest } from './lib/imageRedraw'
 import { isImageGenerationRequest } from './lib/imageRequest'
 import { photoFollowUpImage } from './lib/photoFollowUp'
-import { baselineToolNames, BROWSER_GUIDANCE, continuesImageTurn, isFollowUp, mergeRequested, nexusDispatchToolNames, toolsForUrls, ERROR_PLAN_GUIDANCE, FUNDS_GUIDANCE, HOSTED_TOOL_PROVIDERS, isRouterIssued, NO_TOOLS_NOTICE, repeatedCallLimit, RESEARCH_GUIDANCE, SELF_SCULPT_GUIDANCE, SHELL_EXEC_GUIDANCE, SITE_DEPLOY_GUIDANCE, toolCallRefusal, truncatedToolCallResult } from './lib/toolExposure'
+import { baselineToolNames, BROWSER_GUIDANCE, continuesImageTurn, isFollowUp, mergeRequested, nexusDispatchToolNames, toolsForUrls, ERROR_PLAN_GUIDANCE, FUNDS_GUIDANCE, HOSTED_TOOL_PROVIDERS, isModelChosen, isRouterIssued, NO_TOOLS_NOTICE, repeatedCallLimit, RESEARCH_GUIDANCE, SELF_SCULPT_GUIDANCE, SHELL_EXEC_GUIDANCE, SITE_DEPLOY_GUIDANCE, toolCallRefusal, truncatedToolCallResult } from './lib/toolExposure'
 import { withForgeClawSignature } from './lib/signature'
 import { attestedUrlsForConversation, isAttestedLink } from './lib/linkAttestation'
 import { compactToolHistory } from './lib/historyCompaction'
@@ -2647,7 +2647,7 @@ function App() {
     continue
   }
   const priorRepoCreations = [...allToolResults, ...iterResults].filter(r => r.name === 'github_create_repo' && !r.isError).length
-  const refusal = toolCallRefusal(call.name, offeredToolNames, routerIssued, priorRepoCreations)
+  const refusal = toolCallRefusal(call.name, offeredToolNames, routerIssued, priorRepoCreations, isModelChosen(result.stopReason))
   if (refusal) {
     iterResults.push({ toolCallId: call.id, name: call.name, output: refusal, isError: true, reasoningStepId: 'guardian_block' })
     void recordLearning({ channel: 'tool', input: `${call.name} ${JSON.stringify(call.input)}`, result: refusal, outcome: 'blocked', toolName: call.name, actor: 'agent', origin: promptOrigin(promptText) })

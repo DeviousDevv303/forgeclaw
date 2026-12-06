@@ -62,6 +62,15 @@ class SeatPublishTest(unittest.TestCase):
         self.assertEqual(on_disk['parameters'], '4.48M')
         self.assertIn('gain +5', on_disk['seated_by'])
 
+    def test_direct_answers_carry_forward_unless_named(self):
+        self.assertEqual(self.publish(decision())['direct_answers'], 'qwen')  # PREVIOUS has none: the ruling's default
+        (self.runtime / 'seat.json').write_text(json.dumps({**PREVIOUS, 'run': 39, 'direct_answers': 'nexus'}))
+        self.assertEqual(self.publish(decision(), run=40)['direct_answers'], 'nexus')
+        seat = seat_publish.publish(self.ckpt, 41, decision(), GRADED, runtime=self.runtime, today='2026-12-06', direct_answers='qwen')
+        self.assertEqual(seat['direct_answers'], 'qwen')
+        with self.assertRaises(seat_publish.SeatRefused):
+            seat_publish.publish(self.ckpt, 42, decision(), GRADED, runtime=self.runtime, today='2026-12-06', direct_answers='kimi')
+
     def test_stale_parts_are_removed(self):
         for i in range(12):
             (self.runtime / f'model.pt.b64.part-{i:03d}').write_text('old')
