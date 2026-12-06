@@ -92,7 +92,7 @@ describe('Qwen self-sculpt chain in the router', () => {
   it('hands Nexus self-sculpt to Qwen and labels the completed result as Qwen', async () => {
     const nexusTools = ['github_read_file', 'qwen_reason', 'sculpt_self'].map(name => ({ name, description: name, parameters: {} }))
     const nexusTurn = (results: Array<[string, string]>): AIRequest => ({
-      model: 'nexus-run38', systemPrompt: '', tools: nexusTools,
+      model: 'nexus-run39', systemPrompt: '', tools: nexusTools,
       messages: [{ role: 'user', content: 'Improve src/lib/elapsed.ts so it shows milliseconds under one second' }, ...results.flatMap(([name, content], i) => [
         { role: 'assistant' as const, content: '', tool_calls: [{ id: `n${i}`, name, input: {} }] },
         { role: 'tool' as const, content, tool_call_id: `n${i}` },
