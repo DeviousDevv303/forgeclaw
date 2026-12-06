@@ -12,7 +12,7 @@ import { corpusProvider } from './providers/corpusProvider'
 import { nexusProvider } from './providers/nexusProvider'
 import { buildNexusPrompt, buildNexusTranscript, parseNexusSegment, NEXUS_IMAGE_GENERATOR_NOTE, NEXUS_MAX_CALLS, NEXUS_MAX_SEGMENT_RETRIES, NEXUS_MODEL_ID, NEXUS_SEGMENT_RETRY_STOP_REASON, NEXUS_TEXT_ANSWER_NOTE, NEXUS_TRIM_NOTE } from './nexusIntelligenceContext'
 import { extractImagePrompt, inferImageDimensions, inferImageStyle, isImageGenerationRequest } from '../imageRequest'
-import { imagePromptFromResearch, imageResearchQuery } from '../imageResearch'
+import { autoImageResearchQuery, imagePromptFromResearch, imageResearchQuery } from '../imageResearch'
 import { isSimulationRequest, SIMULATION_UNAVAILABLE_NOTICE } from '../simulationRequest'
 import { DEFAULT_PROVIDER } from '../providerDefaults'
 import { buildQwenTaskPayload, extractOriginalQwenTask, formatQwenConversation } from './qwenContext'
@@ -227,18 +227,27 @@ function nextImageStep(request: AIRequest, model: string, selected: ProviderId):
  * picture presented as researched when it was not would misstate what happened. The calls are router-issued
  * (stopReason 'deterministic-*'), so they run through executeTool and Guardian like any other call; the image
  * call keeps the 'direct-image-' id prefix the chat keys on to attach the picture and end the turn.
+ *
+ * Owner order 2026-12-06: every image request now searches for its subject first (imageResearch.autoImageResearchQuery),
+ * because the generator renders only the words it gets and cannot know what an unfamiliar subject looks like. That
+ * automatic search was not asked for, so when it fails or finds nothing the picture is still drawn, from the description
+ * alone, and the chat says the search found nothing usable (App.tsx).
  */
 function nextImageResearchStep(request: AIRequest, model: string, selected: ProviderId): { success: true; response: AIResponse } | { success: false; error: AIError } | undefined {
   if (!request.tools?.some(t => t.name === 'web_search')) return undefined
-  const query = imageResearchQuery(latestUserTask(request))
+  const task = latestUserTask(request)
+  const explicit = imageResearchQuery(task)
+  const query = explicit ?? autoImageResearchQuery(task)
   if (!query || hasToolResult(request, 'generate_image')) return undefined
   const found = toolResultFor(request, 'web_search')
   if (found === undefined) return success({ text: '', provider: selected, model, toolCalls: [{ id: `deterministic-image-research-${Date.now()}`, name: 'web_search', input: { query, count: 5 } }], stopReason: 'deterministic-image-research' })
-  if (isFailure(found)) return { success: false, error: classifyError(new Error(`The web search for this image failed, so no picture was generated from guesses. ${found.replace(/^\s*\[TOOL ERROR\]\s*/i, '').trim().slice(0, 400)} Retry, or ask for the picture without the search.`), selected) }
-  if (/^\s*No results for\b/i.test(found)) return { success: false, error: classifyError(new Error(`The web search for "${query}" returned no results, so no picture was generated from guesses. Rephrase the search, or ask for the picture without it.`), selected) }
-  const prompt = imagePromptFromResearch(latestUserTask(request), found)
+  const failed = isFailure(found)
+  const empty = !failed && /^\s*No results for\b/i.test(found)
+  if (explicit && failed) return { success: false, error: classifyError(new Error(`The web search for this image failed, so no picture was generated from guesses. ${found.replace(/^\s*\[TOOL ERROR\]\s*/i, '').trim().slice(0, 400)} Retry, or ask for the picture without the search.`), selected) }
+  if (explicit && empty) return { success: false, error: classifyError(new Error(`The web search for "${query}" returned no results, so no picture was generated from guesses. Rephrase the search, or ask for the picture without it.`), selected) }
+  const prompt = failed || empty ? extractImagePrompt(task) : imagePromptFromResearch(task, found)
   const nexus = isNexusIntelligenceProvider(selected)
-  const dimensions = inferImageDimensions(latestUserTask(request))
+  const dimensions = inferImageDimensions(task)
   return success({
     text: '', provider: selected, model: nexus ? NEXUS_MODEL_ID : model,
     toolCalls: [{ id: `${nexus ? NEXUS_IMAGE_GUARANTEE_ID : 'direct-image-'}${Date.now()}`, name: 'generate_image', input: { prompt, style: inferImageStyle(prompt), ...dimensions } }],
@@ -341,29 +350,28 @@ function buildQwenToolInput(request: AIRequest): { task: string; context?: strin
 export async function sendViaRouter(request: AIRequest, apiKey: string, providerId: ProviderId = DEFAULT_PROVIDER): Promise<{ success: true; response: AIResponse } | { success: false; error: AIError }> {
   const choice = await getBestProvider(apiKey, providerId, request.model || ''); const selected = choice.providerId; const provider = providers[selected]
   const lastUser = [...request.messages].reverse().find(m => isTaskUserMessage(m))
-  // Nexus Intelligence is deliberately exempt from this intercept (owner's correction,
-  // 2026-11-11: "Nexus has an image generator"). The generate-image workflow is part of Nexus
-  // Intelligence (ForgeClaw is its body), so an image request under the Nexus provider falls
-  // through to the Nexus dispatch below like any other turn: Nexus decides. If its segment
-  // calls generate_image, the call executes through the nexus-tool-call route and the result
-  // is labelled as Nexus Intelligence's image generator naming the Stable Diffusion pipeline;
-  // if Nexus answers in text instead, the turn ends as a normal Nexus text turn. No
-  // deterministic intercept under this provider — the pre-correction behavior (diffusion
-  // dispatched for every provider and the turn attributed to Nexus without Nexus deciding)
-  // mislabelled the picture's maker, which the owner flagged on 2026-11-09.
-  // THE GUARANTEE (owner, 2026-11-11: "Need to make sure it actually calls on the Nexus
-  // Intelligence LLM image generator we made it"): Nexus still decides first, but an image
-  // request under this provider can no longer end without the generator being called. If the
-  // Nexus segment does not call generate_image (the Run 39 checkpoint answered an image request
-  // in its trading register, 2026-11-11 10:15 CST), the Nexus branch below issues the call
-  // itself (stopReason 'deterministic-nexus-image-generator') and the turn then says plainly
-  // that the generator was called by ForgeClaw's router, not by the language model.
-  // A search-first image request researches before it draws, under every provider (nextImageResearchStep).
+  // Image requests go straight to the Nexus image generator under every provider (owner order 2026-12-06: "it should go
+  // straight to the Nexus image generator, which is Flux Klein"). The generate-image workflow is Nexus Intelligence's image
+  // generator (FLUX.2 klein 4B at up to 512x512). Before this order the Nexus language model decided first, under the
+  // 2026-11-11 correction ("Nexus has an image generator"): the Run 38 checkpoint answered image requests with garbled tool
+  // calls (2026-12-06: "make me an image of smart dust" came back as a broken github_read_file call), and the picture only
+  // came from the image guarantee a whole Nexus run later. Attribution stays truthful: under Nexus the call carries the
+  // guaranteed prefix and stopReason 'deterministic-nexus-image-generator', so the turn says ForgeClaw's router called the
+  // generator and the language model did not (NEXUS_IMAGE_GENERATOR_NOTE). The guarantee after a Nexus segment below stays
+  // as a safety net. Every image request searches for its subject first (nextImageResearchStep).
   const researchStep = lastUser && isImageGenerationRequest(lastUser.content) ? nextImageResearchStep(request, choice.model, selected) : undefined
   if (researchStep) return researchStep
-  if (lastUser && isImageGenerationRequest(lastUser.content) && !isNexusIntelligenceProvider(selected)) {
+  // A turn where Nexus was already asked (a session from before this order) keeps the guarantee path below, so a call the
+  // model issued itself is still attributed to the model.
+  if (lastUser && isImageGenerationRequest(lastUser.content) && !hasToolResult(request, 'generate_image')
+    && !(isNexusIntelligenceProvider(selected) && hasToolResult(request, 'nexus_reason'))) {
     const prompt = extractImagePrompt(lastUser.content)
-    return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `direct-image-${Date.now()}`, name: 'generate_image', input: { prompt, style: inferImageStyle(prompt), ...inferImageDimensions(prompt) } }], stopReason: 'direct-image-intent' })
+    const nexus = isNexusIntelligenceProvider(selected)
+    return success({
+      text: '', provider: selected, model: nexus ? NEXUS_MODEL_ID : choice.model,
+      toolCalls: [{ id: `${nexus ? NEXUS_IMAGE_GUARANTEE_ID : 'direct-image-'}${Date.now()}`, name: 'generate_image', input: { prompt, style: inferImageStyle(prompt), ...inferImageDimensions(prompt) } }],
+      stopReason: nexus ? 'deterministic-nexus-image-generator' : 'direct-image-intent',
+    })
   }
   const prior = latestCurrentToolResult(request)
   // A picture comes first: greetings, repository evidence and research would all answer without it.

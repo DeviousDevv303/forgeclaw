@@ -202,21 +202,28 @@ describe('Nexus Intelligence router loop', () => {
     })
   })
 
-  it('routes an image request through the Nexus dispatch — no refusal, no intercept', async () => {
-    // Owner's correction (2026-11-11): "Nexus has an image generator." The generate-image
-    // workflow is part of Nexus Intelligence (ForgeClaw is its body), so an image request
-    // under the Nexus provider dispatches to Nexus like any other turn (bootstrap
-    // nexus_reason, the image request as the task). The retired behaviors: the refusal
-    // ('nexus-image-not-served') and the silent direct-image intercept that dispatched
-    // diffusion and attributed the turn to Nexus without Nexus deciding.
+  it('sends an image request straight to the Nexus image generator, not through the language model', async () => {
+    // Owner order 2026-12-06: "it should go straight to the Nexus image generator, which is Flux Klein". The 2026-11-11
+    // behaviour (Nexus decides first) sent "make me an image of smart dust" to the Run 38 checkpoint, which answered with a
+    // garbled github_read_file call; the picture came only a whole Nexus run later, from the image guarantee. The call is
+    // router-issued and says so: the guaranteed id prefix and stopReason, never the model's.
     const request: AIRequest = { model: 'nexus-run39', systemPrompt: '', messages: [{ role: 'user', content: 'generate an image of a lighthouse' }], tools: TOOLS }
     const result = await sendViaRouter(request, '', 'nexus-intelligence')
-    expect(result).toMatchObject({ success: true, response: { provider: 'nexus-intelligence', stopReason: 'deterministic-nexus-reasoning' } })
+    expect(result).toMatchObject({ success: true, response: { provider: 'nexus-intelligence', stopReason: 'deterministic-nexus-image-generator' } })
     if (result.success) {
-      expect(result.response.toolCalls?.[0]?.name).toBe('nexus_reason')
-      expect(result.response.toolCalls?.[0]?.input.task).toBe('generate an image of a lighthouse')
-      expect(result.response.text).not.toMatch(/can't generate images/)
+      const call = result.response.toolCalls?.[0]
+      expect(result.response.toolCalls).toHaveLength(1)
+      expect(call?.name).toBe('generate_image')
+      expect(call?.id.startsWith('direct-image-guaranteed-')).toBe(true)
+      expect(call?.input).toMatchObject({ prompt: 'generate an image of a lighthouse', width: 512, height: 512 })
+      expect(isRouterIssued(result.response.stopReason)).toBe(true)
     }
+  })
+
+  it('with the search tool offered, a Nexus image request looks up its subject before drawing, still without the language model', async () => {
+    const request: AIRequest = { model: 'nexus-run39', systemPrompt: '', messages: [{ role: 'user', content: 'make me an image of smart dust high tech' }], tools: [...TOOLS, { name: 'web_search', description: 'search', parameters: {} }] }
+    const result = await sendViaRouter(request, '', 'nexus-intelligence')
+    expect(result.success && result.response.toolCalls?.map(c => c.name)).toEqual(['web_search'])
   })
 
   it('executes a generate_image segment through the nexus-tool-call route', async () => {
