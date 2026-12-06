@@ -25,10 +25,12 @@ export function isImageGenerationRequest(text: string): boolean {
 }
 
 // Everything from the first runtime envelope block onward is application
-// context (identity, runtime state, attachments), never part of the user's
-// image description. The legacy FORGECLAW_RUNTIME_STATE name is kept so older
+// context (identity, runtime state, attachments, the resume note of an
+// interrupted task), never part of the user's image description. 2026-12-06: a
+// resumed "Make me an image of smart dust high tech iots" sent the resume note
+// to the web search, which found nothing for it. The legacy FORGECLAW_RUNTIME_STATE name is kept so older
 // stored prompts still strip cleanly.
-const RUNTIME_ENVELOPE = /\n\n\[(?:APPLICATION_IDENTITY|RUNTIME_STATE|FORGECLAW_RUNTIME_STATE|IMAGE_ATTACHMENT)\b[\s\S]*$/i
+const RUNTIME_ENVELOPE = /\n\n\[(?:APPLICATION_IDENTITY|RUNTIME_STATE|FORGECLAW_RUNTIME_STATE|IMAGE_ATTACHMENT|Resumed\s+task)\b[\s\S]*$/i
 
 export function extractImagePrompt(text: string): string {
   return text.replace(RUNTIME_ENVELOPE, '').trim()
