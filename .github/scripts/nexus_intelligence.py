@@ -1,4 +1,4 @@
-"""Nexus Intelligence workflow runner — one constrained-decoding segment of the Run 38 checkpoint.
+"""Nexus Intelligence workflow runner — one constrained-decoding segment of the seated checkpoint.
 
 Invoked by .github/workflows/nexus-intelligence.yml. Inputs arrive as environment variables:
   TASK     the prompt text (the app frames the conversation into it; see buildNexusTaskPayload)
@@ -11,10 +11,10 @@ own code, stop after <|/call|> or at <|end|>, with a 256-token generation ceilin
 budget is reduced to the room remaining after preserving input that fits the 640-token window.
 
 Provider truth: the checkpoint is reassembled from the base64 parts committed under
-.github/nexus-runtime/ and its sha256 is verified against the Run 38 checkpoint hash recorded
-in run38/GRADE-REPORT.md. A mismatch fails the run — this workflow never serves a different model
-under the Nexus Intelligence name. The .pt is served directly (no GGUF): the architecture's
-copy head has no llama.cpp equivalent, and the packaged predict.py reproduces Run 38's frozen
+.github/nexus-runtime/ and its sha256 is verified against the hash in .github/nexus-runtime/seat.json,
+which seat_publish.py writes with the parts when seat_check.py seats a run (Run 38 was the first served this
+way). A mismatch fails the run — this workflow never serves a different model under the Nexus Intelligence name. The .pt is served directly (no GGUF): the architecture's
+copy head has no llama.cpp equivalent, and the packaged predict.py reproduces the graded run's frozen
 predictions byte-for-byte.
 
 Window honesty: the checkpoint window is 640 tokens total (cfg.ctx in the checkpoint). If the
@@ -30,7 +30,9 @@ import shutil
 import sys
 import time
 
-EXPECTED_SHA256 = "21d24937f5e8adc13236f3e863631505f3d9c617dfc781f66bdf673b4696624a"
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from nexus_seat import EXPECTED_SHA256, RUN_LABEL  # noqa: E402  (the seated checkpoint, .github/nexus-runtime/seat.json)
+
 GITHUB_DIR = pathlib.Path(__file__).resolve().parents[1]
 RUNTIME_SRC = GITHUB_DIR / "nexus-runtime"
 MAX_NEW = 256
@@ -74,7 +76,7 @@ def fail(message: str) -> "SystemExit":
     # A failed run still publishes a result file so the app can name the failure instead of timing out.
     pathlib.Path("result.txt").write_text(f"[NEXUS RUN FAILED] {message}")
     pathlib.Path("result_meta.txt").write_text(
-        "model=Nexus Intelligence (Run 38 checkpoint)\n"
+        f"model=Nexus Intelligence ({RUN_LABEL} checkpoint)\n"
         f"checkpoint_sha256={EXPECTED_SHA256}\n"
         "run_failed=true\n"
     )
@@ -107,7 +109,7 @@ def main() -> int:
         base64.b64decode((RUNTIME_SRC / "tokenizer" / "nexus.model.b64").read_text())
     )
 
-    # ── Reassemble the checkpoint and verify it is the Run 38 checkpoint ────
+    # ── Reassemble the checkpoint and verify it is the seated checkpoint ────
     parts = sorted(RUNTIME_SRC.glob("model.pt.b64.part-*"))
     if not parts:
         raise fail("no checkpoint parts found under .github/nexus-runtime/")
@@ -148,7 +150,7 @@ def main() -> int:
     out = SP.decode(gen)
     pathlib.Path("result.txt").write_text(out)
     pathlib.Path("result_meta.txt").write_text(
-        "model=Nexus Intelligence (Run 38 checkpoint)\n"
+        f"model=Nexus Intelligence ({RUN_LABEL} checkpoint)\n"
         f"checkpoint_sha256={digest}\n"
         f"params={model.n_params()}\n"
         f"mode={mode}\n"

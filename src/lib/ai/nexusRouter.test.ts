@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { getBestProvider, isNexusIntelligenceProvider, NEXUS_TEXT_ANSWER_NOTE, sendViaRouter } from './providerRouter'
 import type { AIRequest } from './types'
+import { NEXUS_MODEL_ID } from './nexusSeat'
 import { FORGE_TOOLS } from '../forgeTools'
 import { isRouterIssued, nexusDispatchToolNames } from '../toolExposure'
 
@@ -16,7 +17,7 @@ describe('Nexus Intelligence router loop', () => {
   it('is registered as its own provider, distinct from the Qwen walk', async () => {
     expect(isNexusIntelligenceProvider('nexus-intelligence')).toBe(true)
     expect(isNexusIntelligenceProvider('qwen')).toBe(false)
-    await expect(getBestProvider('', 'nexus-intelligence')).resolves.toEqual({ providerId: 'nexus-intelligence', model: 'nexus-run38', level: 1 })
+    await expect(getBestProvider('', 'nexus-intelligence')).resolves.toEqual({ providerId: 'nexus-intelligence', model: NEXUS_MODEL_ID, level: 1 })
   })
 
   it('bootstraps a nexus_reason dispatch for a fresh message', async () => {

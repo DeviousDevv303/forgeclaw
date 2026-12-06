@@ -14,6 +14,7 @@ import { buildNexusPrompt, buildNexusTranscript, parseNexusSegment, NEXUS_IMAGE_
 import { extractImagePrompt, inferImageDimensions, inferImageStyle, isImageGenerationRequest } from '../imageRequest'
 import { autoImageResearchQuery, imagePromptFromResearch, imageResearchQuery } from '../imageResearch'
 import { redrawImageAsk, type ImageAsk } from '../imageRedraw'
+import { NEXUS_RUN_LABEL } from './nexusSeat'
 import { isSimulationRequest, SIMULATION_UNAVAILABLE_NOTICE } from '../simulationRequest'
 import { DEFAULT_PROVIDER } from '../providerDefaults'
 import { buildQwenTaskPayload, extractOriginalQwenTask, formatQwenConversation } from './qwenContext'
@@ -111,7 +112,7 @@ function promptTrimNote(content: string): string {
 }
 function isSuccessfulQwenToolResult(content: string) { return content.startsWith('✓ Qwen/Qwen3-8B completed as ') }
 
-/** True for the standalone Nexus Intelligence provider (the Run 38 checkpoint alone, no Qwen). */
+/** True for the standalone Nexus Intelligence provider (the seated checkpoint alone, no Qwen). */
 export function isNexusIntelligenceProvider(providerId: string): boolean {
   return providerId === 'nexus-intelligence'
 }
@@ -446,7 +447,7 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
   // ends the turn. Nothing here touches the Qwen path (or vice versa).
   if (isNexusIntelligenceProvider(selected)) {
     if (isResearchRequest(latestUserTask(request))) {
-      return { success: false, error: classifyError(new Error('Nexus Intelligence Run 38 is a small tool-call specialist, not a reliable research or web-search model. It was not asked to answer this research request, so no findings are verified. Switch to Qwen or Kimi in Settings for sourced research.'), selected) }
+      return { success: false, error: classifyError(new Error(`Nexus Intelligence ${NEXUS_RUN_LABEL} is a small tool-call specialist, not a reliable research or web-search model. It was not asked to answer this research request, so no findings are verified. Switch to Qwen or Kimi in Settings for sourced research.`), selected) }
     }
     const failed = failedNexusToolResult(request)
     if (failed) return { success: false, error: classifyError(new Error(failed.content.replace(/^\s*\[TOOL ERROR\]\s*/i, '').trim().slice(0, 500)), selected) }

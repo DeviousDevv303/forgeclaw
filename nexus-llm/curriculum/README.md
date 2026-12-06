@@ -15,6 +15,8 @@ bus so grades flow back into what each bot writes and how much of each subject t
 | `bots.json` | The control panel. Edit it (GitHub web/phone is fine); the next cycle picks it up. |
 | `check_bots.py` | Validates `bots.json` and plans the next run's rows. Stdlib only. Exit 1 = the loop must not use the config. |
 | `test_check_bots.py` | `python3 -B -m unittest discover -s nexus-llm/curriculum -p "test_*.py"` |
+| `seat_check.py` | SEAT or HOLD for a candidate run under the owner's seat rule (below). |
+| `seat_publish.py` | Publishes a SEAT run as the app's served checkpoint: parts + `seat.json`, a `seat/run<N>` PR, auto-merge (below). |
 
 ## Calibrating a bot
 | Field | Effect |
@@ -64,6 +66,36 @@ A run is seated only when `seat_check.py` says SEAT (exit 0). All of these must 
 
 HOLD (exit 2) means Run 38 (or whoever holds the seat) keeps it; the failures go to `error_miner` and `mix_planner` and
 the next mix is built from them. Exit 1 means the inputs are wrong (results missing items, non-boolean fields).
+
+## Seat to served model, no hand edits (owner ruling 2026-12-06) — `seat_publish.py`
+
+> All three authorized. Seats and the training loop are under my standing rulings — automatic handover of any verified
+> improvement, and my yes is forever. Don't bring me per-item authorizations for this class again; bring me receipts: what
+> merged, what deployed, the numbers. — Cristian, 2026-12-06 (named authorization for the seat manifest files under
+> `.github/`, auto-merge of seat pull requests, and the Qwen result mirror)
+
+The served checkpoint is named in one place, `.github/nexus-runtime/seat.json`, beside its base64 parts. The workflows
+(`.github/scripts/nexus_seat.py` → `nexus_intelligence.py`, and `nexus_model.py` for the trader) and the app
+(`src/lib/ai/nexusSeat.ts` → model id, label, hash, the NEXUS tab's grades) read it, so a seat changes no source file.
+Before this a seat was an 88-file hand-made pull request (#505 for Run 39: the model name was written into 23 files).
+
+When `seat_check.py` says SEAT, the VM's chain runs:
+
+```
+python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --decision run<N>-seat.json --graded run<N>-graded.json --push
+```
+
+- **Refuses, writing nothing,** unless the decision is SEAT and meets the rule in `bots.json` as it stands now (gain ≥
+  `min_gain` from the decision's own counts, fabrication ≤ `max_fabrication`), and the run is newer than the seated one.
+- **Writes** the parts (400,000-character base64 parts; stale parts of a larger checkpoint are removed, the reassembly is
+  hash-checked before the manifest is written) and `seat.json` (model `nexus-run<N>`, sha256, bytes, the grade for the
+  NEXUS tab from `--graded`, and the seat decision).
+- **`--push`** commits that alone to `seat/run<N>`, opens the pull request and turns on auto-merge (`GITHUB_TOKEN`).
+- **The build gate is the last check:** it reassembles the parts and compares the hash and size with `seat.json`
+  (`nexusModelState.test.ts`, `test_seat_publish.py`), and re-checks an automatic seat against the seat rule. The deploy
+  runs on merge; the next Nexus run serves the new checkpoint and verifies its hash before generating.
+- **Rollback:** revert the seat commit. The previous parts and manifest come back together.
+- The trading desk's model (`nexus_model.py`) follows the seat too; it verifies the same hash.
 
 ## The cycle (VM side — Muse's lane)
 1. Bots run continuously; each reads `bots.json` at the start of a cycle. Rows go through admission (exact dedup is
