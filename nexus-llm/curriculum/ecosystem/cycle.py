@@ -10,6 +10,7 @@ Refuses to run if bots.json or the wiring in ecosystem.json does not check out. 
 orchestrator runs the trainer (one at a time) and the mutator owns weight changes.
 """
 import argparse
+import hashlib
 import importlib
 import json
 import os
@@ -23,6 +24,26 @@ import check_bots  # noqa: E402
 from . import coverage_scout, format_doctor  # noqa: E402
 from .bots import base  # noqa: E402
 from .bus import Bus, check_graph, load_graph  # noqa: E402
+
+
+def _row_key(r):
+    return hashlib.sha1((r['prompt'] + '\x00' + r['text']).encode('utf-8')).hexdigest()
+
+
+def diversity(rows, pool):
+    """How varied this cycle's rows are, and how many the pool did not already hold. A report only: the owner's NO LIMITS
+    ruling (2026-12-06) stands, so nothing is dropped here or at admission. It makes a thin bot visible (the audit that
+    day found 23-37 distinct prompts per 1,000 rows in three bots) so the fix goes where it belongs, into the bot."""
+    seen = set()
+    if os.path.exists(pool):
+        with open(pool, encoding='utf-8') as f:
+            for line in f:
+                try:
+                    seen.add(_row_key(json.loads(line)))
+                except (ValueError, KeyError, TypeError):
+                    continue
+    keys = {_row_key(r) for r in rows}
+    return {'distinct_prompts': len({r['prompt'] for r in rows}), 'distinct_rows': len(keys), 'new_to_pool': len(keys - seen)}
 
 
 def run_cycle(out, cfg_path=check_bots.DEFAULT_CONFIG, seed=None, extra_pools=(), only=None, bus_path=None):
@@ -63,15 +84,17 @@ def run_cycle(out, cfg_path=check_bots.DEFAULT_CONFIG, seed=None, extra_pools=()
         good, repaired, bounced = format_doctor.examine(rows)
         format_doctor.report(bus, name, bounced, run_id=cycle_id)
         pool = os.path.join(pools, f'{name}.jsonl')
+        variety = diversity(good, pool)
         with open(pool, 'a', encoding='utf-8') as f:
             for r in good:
                 f.write(json.dumps(r, ensure_ascii=False) + '\n')
         bus.publish(name, 'rows.authored', {'count': len(good), 'pool': pool, 'by_family': stats['by_family'],
                                             'over_max_tokens': stats['over_max_tokens'], 'tokens_exact': stats['exact_tokens'],
-                                            'inbox_used': len(inbox), 'config_sha256': cfg_sha}, run_id=cycle_id)
+                                            'inbox_used': len(inbox), 'config_sha256': cfg_sha, 'diversity': variety}, run_id=cycle_id)
         state['cursors'][name] = cursor
         summary['bots'][name] = {'rows': len(good), 'repaired': repaired, 'bounced': len(bounced), 'inbox': len(inbox),
-                                 'over_max_tokens': stats['over_max_tokens'], 'weights_moved': {k: v for k, v in stats['weights'].items() if v != 1.0}}
+                                 'over_max_tokens': stats['over_max_tokens'], 'weights_moved': {k: v for k, v in stats['weights'].items() if v != 1.0},
+                                 'diversity': variety}
 
     scout = coverage_scout.scout(bus, coverage_scout.pools_in(pools, *extra_pools), graph, run_id=cycle_id)
     summary['coverage'] = {'rows': scout['counts']['rows'], 'routes': scout['counts']['routes'], 'floor': scout['floor'],

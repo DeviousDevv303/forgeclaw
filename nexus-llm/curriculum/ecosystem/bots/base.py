@@ -90,6 +90,23 @@ def author(bot, families, n, seed, focus=(), max_tokens=None, inbox=(), cycle='c
     return rows, stats
 
 
+def within_estimate(build, limit=630, tries=24):
+    """A family builder that re-draws until its row fits `limit` by grammar.estimate_len, the bound CI applies when
+    sentencepiece is absent. For bots whose results are long in the app's own words (a failed shell-repair run lists every
+    step), so their rows fit both counts and come out the same in CI and on the VM. The last draw is returned if none fits,
+    and the length test then names the family."""
+    def wrapped(rng):
+        for _ in range(tries):
+            out = build(rng)
+            prompt, route, steps, evidence, answer = out
+            if grammar.estimate_len(prompt, grammar.transcript(route, steps, evidence, answer)) <= limit:
+                return out
+        return out
+    wrapped.__name__ = build.__name__
+    wrapped.__doc__ = build.__doc__
+    return wrapped
+
+
 def pick(rng, seq):
     return seq[rng.randrange(len(seq))]
 
