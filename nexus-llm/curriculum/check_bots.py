@@ -66,6 +66,15 @@ def validate(cfg, contexts=None, root=NEXUS):
     ctx = contexts.get(preset)
     if not isinstance(trainer.get('auto_chain'), bool):
         errors.append('trainer.auto_chain: must be true or false')
+    if trainer.get('schedule', 'mix') not in ('rotation', 'mix'):
+        errors.append("trainer.schedule: 'rotation' (each run is one bot's turn on its subject) or 'mix' (every bot in every run)")
+    if trainer.get('schedule') == 'rotation':
+        ts = trainer.get('turn_share')
+        if not _num(ts) or not 0 < ts <= 1:
+            errors.append('trainer.turn_share: the turn subject\'s share of the bot rows, above 0 and at most 1')
+        tsteps = trainer.get('turn_steps')
+        if tsteps is not None and (not isinstance(tsteps, int) or isinstance(tsteps, bool) or tsteps <= 0):
+            errors.append('trainer.turn_steps: null (use trainer.steps) or a positive integer')
     if trainer.get('total_rows') is not None and (not isinstance(trainer['total_rows'], int)
                                                    or isinstance(trainer['total_rows'], bool) or trainer['total_rows'] <= 0):
         errors.append('trainer.total_rows: null (train the full admitted pool) or a positive integer budget')
@@ -186,7 +195,22 @@ def _held_out(cfg):
     return {'seat_set': seat.get('seat_set'), 'seat_set_sha256': seat.get('seat_set_sha256'), 'sealed': seat.get('sealed') is True}
 
 
-def plan_mix(cfg, failed_lanes=(), errors=None):
+def next_turn(cfg, history=(), errors=None):
+    """Rotation schedule: whose turn is the next run. history = earlier plans' (rotation, turn) pairs, oldest first.
+    Every enabled bot gets one turn per rotation; within a rotation the worst-graded bot that has not had its turn goes
+    next (ties: bots.json order). Returns (rotation_number, turn_bot, bots_done_this_rotation)."""
+    enabled = [n for n, b in cfg['bots'].items() if b['enabled']]
+    errors = errors or {}
+    rotation = max((r for r, _ in history), default=1)
+    done = [t for r, t in history if r == rotation and t in enabled]
+    if set(enabled) <= set(done):
+        rotation, done = rotation + 1, []
+    left = [n for n in enabled if n not in done]
+    turn = max(left, key=lambda n: (errors.get(n, 0.0), -enabled.index(n)))
+    return rotation, turn, done
+
+
+def plan_mix(cfg, failed_lanes=(), errors=None, history=()):
     """Rows per bot for the next run. Failed lanes are boosted, then every weight is capped and renormalised.
 
     With trainer.total_rows null (the default): no row budget. The run trains the full admitted pool; weights are the
@@ -195,6 +219,11 @@ def plan_mix(cfg, failed_lanes=(), errors=None):
 
     errors: optional {bot: error 0..1} from the last grade (mix_planner). Each bot's weight is multiplied by
     1 + steering.error_gain * error, so the share of the next mix follows where the model is failing.
+
+    trainer.schedule 'rotation' (owner order 2026-12-06: the bots train the model individually, every subject): the run
+    is one bot's turn (next_turn). That bot gets trainer.turn_share of the bot rows; the other bots split the rest by their
+    weights as rehearsal so the model does not forget them; base_share still replays the prior mix. history: earlier plans'
+    (rotation, turn) pairs.
     """
     trainer, steering = cfg['trainer'], cfg['steering']
     active = {n: b['mix_weight'] for n, b in cfg['bots'].items() if b['enabled']}
@@ -224,16 +253,31 @@ def plan_mix(cfg, failed_lanes=(), errors=None):
         for n in free:
             w[n] += spill * w[n] / free_total
 
+    turn_info = {'schedule': trainer.get('schedule', 'mix')}
+    if turn_info['schedule'] == 'rotation':
+        rotation, turn, done = next_turn(cfg, history, errors)
+        share = trainer['turn_share']
+        rest = {n: v for n, v in w.items() if n != turn}
+        rest_total = sum(rest.values())
+        if rest and rest_total > 0:
+            w = {n: (share if n == turn else (1 - share) * rest[n] / rest_total) for n in w}
+        else:
+            w = {n: (1.0 if n == turn else 0.0) for n in w}
+        turn_info.update({'rotation': rotation, 'turn': turn, 'done_this_rotation': done,
+                          'steps': trainer.get('turn_steps') or trainer['steps']})
+    else:
+        turn_info['steps'] = trainer['steps']
+
     total_rows = trainer.get('total_rows')
     if total_rows is None:
-        return {'mode': 'full_pool', 'trained_on_exam': not cfg['exam_guard']['enabled'], 'held_out': _held_out(cfg), 'base': None, 'bots': None, 'base_share': trainer['base_share'],
+        return {**turn_info, 'mode': 'full_pool', 'trained_on_exam': not cfg['exam_guard']['enabled'], 'held_out': _held_out(cfg), 'base': None, 'bots': None, 'base_share': trainer['base_share'],
                 'weights': {n: round(v, 6) for n, v in w.items()}, 'unknown_failed': unknown}
     bot_rows_total = total_rows - round(total_rows * trainer['base_share'])
     rows = {n: int(bot_rows_total * v) for n, v in w.items()}
     # Hand the rounding remainder to the largest weights so the plan adds up exactly.
     for n in sorted(w, key=lambda k: -w[k])[: bot_rows_total - sum(rows.values())]:
         rows[n] += 1
-    return {'mode': 'budget', 'trained_on_exam': not cfg['exam_guard']['enabled'], 'held_out': _held_out(cfg), 'base': total_rows - sum(rows.values()), 'bots': rows,
+    return {**turn_info, 'mode': 'budget', 'trained_on_exam': not cfg['exam_guard']['enabled'], 'held_out': _held_out(cfg), 'base': total_rows - sum(rows.values()), 'bots': rows,
             'weights': {n: round(v, 6) for n, v in w.items()}, 'unknown_failed': unknown}
 
 
@@ -242,6 +286,7 @@ def main(argv=None):
     ap.add_argument('--config', default=DEFAULT_CONFIG)
     ap.add_argument('--plan', action='store_true', help='print the next run\'s row plan as JSON')
     ap.add_argument('--failed', default='', help='comma-separated lanes that failed the last grade (boosted)')
+    ap.add_argument('--done', default='', help='rotation schedule: bots that already had their turn this rotation')
     args = ap.parse_args(argv)
     cfg = load_config(args.config)
     errors = validate(cfg)
@@ -256,6 +301,9 @@ def main(argv=None):
     if not args.plan:
         on = [n for n, b in cfg['bots'].items() if b['enabled']]
         print(f'bots.json OK sha256={sha} auto_chain={cfg["trainer"]["auto_chain"]} bots_enabled={len(on)} ({", ".join(on)})')
+        if cfg['trainer'].get('schedule') == 'rotation':
+            print(f'SCHEDULE rotation: each run is one bot\'s turn ({cfg["trainer"]["turn_share"]:.0%} of the bot rows on its subject, '
+                  f'the rest rehearsal), worst-graded subject first, every bot once per rotation')
         seat = cfg['seat']
         sig = f' and p < {seat["alpha"]}' if seat['alpha'] < 1 else ''
         print(f'SEAT RULE: seat whatever improves. {seat["seat_set"]} is the seat instrument and never trains (the mix builder '
@@ -265,7 +313,8 @@ def main(argv=None):
             print('NOTE exam guard OFF (owner order 2026-12-06): runs from this config are TRAINED-ON-EXAM on every frozen '
                   f'suite except the sealed seat set ({cfg["seat"]["seat_set"]}); only its grade is a held-out measurement')
         return 0
-    plan = plan_mix(cfg, [x for x in args.failed.split(',') if x])
+    history = [(1, x) for x in args.done.split(',') if x]
+    plan = plan_mix(cfg, [x for x in args.failed.split(',') if x], history=history)
     plan['config_sha256'] = sha
     print(json.dumps(plan, indent=2))
     if plan['trained_on_exam']:

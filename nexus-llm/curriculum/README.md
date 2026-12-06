@@ -25,6 +25,14 @@ bus so grades flow back into what each bot writes and how much of each subject t
 | `max_tokens` | Authoring length target. Not a rejection (owner order 2026-12-06): rows longer than the context train split into pieces, and the checker notes it. To train them whole, match the preset's context (read from `loop-tree/train/model.py`, ctx − 10). For long rows, switch `trainer.preset`: `small-copy-ind-1k` (rows up to 1014), `small-copy-ind-2k` (up to 2038), `nexus-30m-2k` (bigger model, up to 2038). The checker names the preset that fits. A preset switch starts that run from scratch. |
 | `focus` | Free-text emphasis for the bot's authoring. |
 
+**Schedule (owner order 2026-12-06: the bots train the model individually, on every subject).** `trainer.schedule:
+"rotation"` (the default) makes every run one bot's **turn**: that bot's subject gets `turn_share` (70%) of the bot rows and
+the other bots split the rest as rehearsal, so the model does not forget them; `base_share` still replays the prior mix.
+The worst-graded bot that has not had its turn goes next; each enabled bot gets exactly one turn per rotation, then a new
+rotation starts. A turn runs `turn_steps` (1000) steps, warm-started from the previous run, so gains accumulate across
+turns; any run that clears the seat test takes the seat. `"mix"` puts every bot in every run instead (weights,
+boosts and the optional `max_bot_weight` cap shape that combined mix; a rotation turn takes `turn_share` regardless).
+
 Global: `trainer.*` (preset, steps, lr, batch, warm start, `total_rows` — `null` = no row budget, the run trains the
 full admitted pool and `mix_weight` becomes each pool's sampling weight; a number = a row budget split by weight — `base_share` = rehearsal of the prior mix against
 forgetting), `steering.failed_lane_boost` (multiplier for lanes that failed the last grade, 1 = none), `steering.error_gain` (how hard

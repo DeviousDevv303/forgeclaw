@@ -159,6 +159,51 @@ class FeedbackTest(unittest.TestCase):
         self.assertAlmostEqual(sum(after.values()), 1.0, places=5)
 
 
+class RotationTest(unittest.TestCase):
+    def setUp(self):
+        self.cfg = check_bots.load_config()
+        self.enabled = [n for n, b in self.cfg['bots'].items() if b['enabled']]
+
+    def test_committed_schedule_is_rotation(self):
+        self.assertEqual(self.cfg['trainer']['schedule'], 'rotation')
+        p = check_bots.plan_mix(self.cfg)
+        self.assertEqual((p['rotation'], p['turn']), (1, self.enabled[0]))
+        self.assertAlmostEqual(p['weights'][p['turn']], self.cfg['trainer']['turn_share'], places=5)
+        self.assertAlmostEqual(sum(p['weights'].values()), 1.0, places=5)
+        self.assertTrue(all(v > 0 for v in p['weights'].values()), 'every other subject keeps a rehearsal share')
+
+    def test_worst_graded_goes_first_and_every_bot_gets_one_turn(self):
+        errors = {'kali': 0.9, 'shell': 0.95, 'browser': 0.5}
+        history, seen = [], []
+        for _ in range(len(self.enabled)):
+            p = check_bots.plan_mix(self.cfg, errors=errors, history=history)
+            history.append((p['rotation'], p['turn']))
+            seen.append(p['turn'])
+        self.assertEqual(seen[:3], ['shell', 'kali', 'browser'])
+        self.assertEqual(sorted(seen), sorted(self.enabled))
+        p = check_bots.plan_mix(self.cfg, errors=errors, history=history)
+        self.assertEqual((p['rotation'], p['turn']), (2, 'shell'))
+
+    def test_mix_schedule_still_available(self):
+        cfg = json.loads(json.dumps(self.cfg))
+        cfg['trainer']['schedule'] = 'mix'
+        self.assertEqual(check_bots.validate(cfg), [])
+        self.assertNotIn('turn', check_bots.plan_mix(cfg))
+
+    def test_planner_remembers_turns_through_the_bus(self):
+        g = busmod.load_graph()
+        with tempfile.TemporaryDirectory() as d:
+            b = busmod.Bus(os.path.join(d, 'bus.jsonl'), g)
+            b.publish('eval_gate', 'grade.lane', {'scores': [{'suite': 'bench-v2', 'lane': 'shell', 'score': 0.0},
+                                                            {'suite': 'bench-v2', 'lane': 'search', 'score': 0.3}]}, run_id='run39')
+            p1, _ = mix_planner.plan(b, self.cfg, g)
+            p2, _ = mix_planner.plan(b, self.cfg, g)
+            p3, _ = mix_planner.plan(b, self.cfg, g)
+        self.assertEqual(p1['turn'], 'shell')
+        self.assertEqual(p2['turn'], 'browser')
+        self.assertNotIn(p3['turn'], ('shell', 'browser'))
+
+
 class CycleTest(unittest.TestCase):
     def test_two_cycles_communicate(self):
         with tempfile.TemporaryDirectory() as d:

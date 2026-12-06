@@ -260,13 +260,14 @@
       ]
     },
     "mix.plan": {
-      "about": "Weights for the next mix, error-weighted from grade.lane.",
+      "about": "Weights for the next run, error-weighted from grade.lane; under the rotation schedule, whose turn it is. mix_planner hears its own plans to know who has had a turn this rotation.",
       "pub": [
         "mix_planner"
       ],
       "sub": [
         "orchestrator",
-        "strategist"
+        "strategist",
+        "mix_planner"
       ]
     },
     "hparams.set": {
@@ -323,6 +324,30 @@
     ],
     "honesty": [
       "reasoning"
+    ],
+    "shell": [
+      "shell"
+    ],
+    "patch": [
+      "shell",
+      "coding"
+    ],
+    "verify": [
+      "coding",
+      "reasoning"
+    ],
+    "affect": [
+      "reasoning"
+    ],
+    "learn": [
+      "agentic_harness"
+    ],
+    "spawn": [
+      "agentic_harness"
+    ],
+    "search": [
+      "browser",
+      "confusion_pairs"
     ]
   },
   "suite_owners": {
@@ -359,5 +384,6 @@
     "eval-swarm": [
       "agentic_harness"
     ]
-  }
+  },
+  "lane_owners_note": "bench-v2 subjects (shell, patch, verify, affect, learn, spawn, search) mapped to the bots that teach them; best reading from the tool owners, for Muse to confirm against bench-v2's item definitions."
 }
