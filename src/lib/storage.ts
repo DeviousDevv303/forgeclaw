@@ -42,6 +42,10 @@ let storageOverride = false
 let corpusDb: IDBDatabase | null = null
 let corpusStatus: CorpusStorageStatus = { backend: 'localStorage', migration: 'not-started' }
 let initPromise: Promise<void> | null = null
+/** Keys written through the IndexedDB path while initialization is in flight: their stored
+ * value is authoritative, so the startup-window sweep below must not overwrite it with an
+ * older localStorage copy of the same key. Null outside initialization. */
+let initDbWriteKeys: Set<string> | null = null
 
 function isCorpusKey(key: string): boolean {
   return CORPUS_PREFIXES.some(prefix => key === prefix || key.startsWith(prefix))
@@ -164,16 +168,44 @@ async function initializeCorpusStorage(): Promise<void> {
     try {
       const db = await openCorpusDb()
       corpusDb = db
+      initDbWriteKeys = new Set()
+      // Writes that land before the database opens sit in the in-memory cache and, for corpus
+      // keys, in localStorage (safeSetItem's startup branch). Capture both before hydration
+      // replaces the cache: neither may be silently discarded by the load below.
+      const earlyWrites = new Map(corpusCache)
       const legacy = legacySnapshot()
       const stored = await loadIndexedRecords(db)
       corpusCache = stored
       await migrateLegacy(db, legacy)
-      corpusCache = await loadIndexedRecords(db)
+      // The already-migrated steady state never sweeps localStorage, so a startup-window
+      // write — the supervision pipe importing a steering directive in a fresh page session
+      // is the standing example — would stay shadowed by any older IndexedDB value for the
+      // same key: cache-first reads serve the stale value and the write is effectively lost,
+      // while the writer believes it landed. Adopt every window value that differs from the
+      // stored one (it is newer by construction: a corpus key reaches localStorage after
+      // migration only through the startup branch) and persist it, so the store converges.
+      const merged = await loadIndexedRecords(db)
+      const windowWrites = new Map([...earlyWrites, ...legacySnapshot()])
+      const adopted: Array<[string, string]> = []
+      for (const [key, value] of windowWrites) {
+        if (initDbWriteKeys.has(key)) continue
+        if (merged.get(key) !== value) { merged.set(key, value); adopted.push([key, value]) }
+      }
+      if (adopted.length) {
+        const tx = db.transaction(RECORD_STORE, 'readwrite')
+        const store = tx.objectStore(RECORD_STORE)
+        for (const [key, value] of adopted) store.put({ key, value })
+        await txDone(tx)
+        for (const [key] of adopted) { try { localStorage.removeItem(key) } catch { /* the IndexedDB copy governs now */ } }
+      }
+      corpusCache = merged
+      initDbWriteKeys = null
     } catch (error) {
       // Never delete legacy data after a partial/failed move. Reads retain the legacy
       // fallback and writes remain available through localStorage until the next run.
       if (corpusStatus.migration !== 'failed') corpusStatus = { backend: 'indexeddb', migration: 'failed', error: error instanceof Error ? error.message : 'migration_failed' }
       corpusCache = legacySnapshot()
+      initDbWriteKeys = null
     }
   })()
   return initPromise
@@ -204,8 +236,24 @@ export async function restartCorpusStorageForTests(): Promise<void> {
   await initializeCorpusStorage()
 }
 
+/** Test-only: replay a page reload against the same durable store — drop the in-memory
+ * hydration state (cache, database handle, init promise) WITHOUT deleting the database
+ * or touching localStorage, so writes made before the next initialization completes
+ * exercise the real startup window. Re-run initialization via restartCorpusStorageForTests
+ * (or any storage read once callers await readiness). */
+export function simulatePageReloadForTests(): void {
+  corpusDb?.close()
+  corpusDb = null
+  corpusCache = new Map()
+  corpusStatus = { backend: 'localStorage', migration: 'not-started' }
+  initPromise = null
+  storageOverride = false
+  initDbWriteKeys = null
+}
+
 function persistCorpus(key: string, value: string | null): void {
   if (!corpusDb || storageOverride) return
+  if (initDbWriteKeys) initDbWriteKeys.add(key)
   try {
     const transaction = corpusDb.transaction(RECORD_STORE, 'readwrite')
     const store = transaction.objectStore(RECORD_STORE)
