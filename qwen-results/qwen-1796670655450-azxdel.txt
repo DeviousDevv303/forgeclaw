@@ -1,0 +1,3 @@
+```tool_call
+{"name": "web_search", "arguments": {"query": "interesting facts about the universe", "count": 5}}
+```
