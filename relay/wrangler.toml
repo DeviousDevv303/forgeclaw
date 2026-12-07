@@ -21,10 +21,19 @@ MAX_CONCURRENT = "3"
 # binding = "LEARN"
 # id = "<paste id>"
 
+# Workers AI: powers ONLY the family coding routes (relay/worker.js, familyCoding).
+# No API key — the binding is the whole connection. (The production deploy goes
+# through the cf.py connector, whose upload metadata carries this same binding;
+# it is declared here so a wrangler deploy produces the same worker.)
+[ai]
+binding = "AI"
+
 # Secrets (never in this file): npx wrangler secret put <NAME>
 #   GITHUB_TOKEN    fine-grained, forgeclaw only, Actions: Read and write
 #   GITHUB_TOKEN_NEXUS  fine-grained, nexus-isles only, Contents: Read and write (seat orders, see README)
 #   FAMILY_CODE     optional; a simple shared code unlocking the family tier (see README)
+#   FAMILY_CODES    optional; JSON {"member-name":"code"} of per-person coding-route codes
+#   CODE_MODEL      optional var; the Workers AI model for the coding routes (see worker.js)
 #   OWNER_CODE      optional; the owner's own code, never shared — seat orders only (see README)
 #   OWNER_KEY       a long random phrase; paste the same into ForgeClaw → NEXUS → relay owner key
 #   RESEND_API_KEY  from resend.com (free); error reports are emailed to REPORT_EMAIL
