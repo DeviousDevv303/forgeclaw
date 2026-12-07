@@ -243,6 +243,19 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
 
   11/32. The failures are the behaviours lookup_drills, cosign_drills and affect_drills were built for; the next chain
   run that trains on them is measured with the same command.
+- **The probe covers the VM subjects too (17/47).** Their bots' code and pools are on the VM, but the model's behaviour on
+  each VM subject's own tools (`ecosystem.json`) can be measured here: shell 2/3, coding 2/3, image_advisor 2/2,
+  reasoning 0/2 (no hand-off to a reasoner), **context 0/2**, agentic_harness 0/3 ("remember that my locker code is 4417"
+  → github_search_code). A test keeps every VM subject probed.
+- **context_drills: a second author for the context subject.** The probe's starkest miss: "My sister's name is Odalys." then
+  "what's my sister's name?" made the model call github_search_code. Rows use the app's own frame (`buildNexusPrompt`:
+  earlier user and assistant turns as lines, the ask last, typed in the owner's voice) and teach: answer a fact stated
+  earlier from that line with no tool; the latest value wins after "actually …"; a fact never stated is said to be missing,
+  never guessed (memory offered, not assumed); a place or symbol named earlier fills the forecast's place or the code
+  search's query. 1,000 new distinct prompts over ten cycles; no template copies a probe (both reworded where they were
+  close). Mix 0.02, from context (0.04 → 0.03) and confusion_pairs (0.06 → 0.05); `suite_owners.context-v1` now includes
+  it, and it receives `github_search_code` failures. Two more weight-sum checks now allow exactly the 6-place rounding
+  drift of 24 weights.
 - **Still out of reach from the repo** (scout gaps in a repo-only cycle): `calendar_create` (its start and end need the
   owner's UTC offset, which a row cannot know), `github_write_file`, the advisory tools whose results are not evidence
   (`analyze_image`, `ask_deepseek`, `deepseek_reason`, `review_code`, `coding_task_update`, `mirofish_sim*`), and
