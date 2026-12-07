@@ -4,7 +4,7 @@
 // input, per-IP and concurrency limits, and results read from the run's own artifact.
 import JSZip from 'jszip'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import worker, { canonicalSeatOrderJson, findSeatOrderDuplicate, manipulationFlags, parseSeatOrderEntry, parseSeatOrdersFile, readZipEntries, sanitizeErrorEntries } from '../../relay/worker.js'
+import worker, { canonicalRecord, canonicalSeatOrderJson, findSeatOrderDuplicate, manipulationFlags, parseSeatOrderEntry, parseSeatOrdersFile, readZipEntries, sanitizeErrorEntries } from '../../relay/worker.js'
 import { verifyVisitorRecords } from '../lib/visitorLearning'
 
 const ORIGIN = 'https://deviousdevv303.github.io'
@@ -422,6 +422,22 @@ describe('relay worker family tier', () => {
     expect((await worker.fetch(fam(`${FAM}/workflows/..%2Fsecrets/dispatches`, { method: 'POST', body: '{}' }), famEnv())).status).toBe(403)
   })
 
+  // Owner directive 2026-12-07: the two family dispatch limits are off by default.
+  it('family dispatch limits are off by default and apply only when the owner sets them', async () => {
+    stubGithub(url => url.includes('/runs?status=') ? Response.json({ workflow_runs: Array.from({ length: 10 }, (_, i) => ({ id: i })) }) : null)
+    const hour = new Date().toISOString().slice(0, 13)
+    const saturatedRate = new MemoryKV()
+    await saturatedRate.put(`family:1.2.3.4:${hour}`, '9999')
+    const open = famEnv({ RATE: saturatedRate })
+    // No FAMILY_MAX_PER_HOUR / FAMILY_MAX_CONCURRENT set: neither a saturated hourly
+    // counter nor 10 in-progress runs blocks a family dispatch.
+    expect((await worker.fetch(fam(`${FAM}/workflows/generate-image.yml/dispatches`, { method: 'POST', body: '{}' }), open)).status).toBe(204)
+    const cappedRate = new MemoryKV()
+    await cappedRate.put(`family:1.2.3.4:${hour}`, '1')
+    const capped = famEnv({ RATE: cappedRate, FAMILY_MAX_PER_HOUR: '1' })
+    expect((await worker.fetch(fam(`${FAM}/workflows/generate-image.yml/dispatches`, { method: 'POST', body: '{}' }), capped)).status).toBe(429)
+    const busy = famEnv({ FAMILY_MAX_CONCURRENT: '6' })
+    expect((await worker.fetch(fam(`${FAM}/workflows/generate-image.yml/dispatches`, { method: 'POST', body: '{}' }), busy)).status).toBe(503)
   it('applies no hourly or concurrency cap unless the owner sets one', async () => {
     const calls = stubGithub(url => url.includes('/runs?status=') ? Response.json({ workflow_runs: Array.from({ length: 50 }, (_, i) => ({ id: i })) }) : null)
     for (let i = 0; i < 3; i++) {
@@ -742,5 +758,186 @@ describe('relay worker — /seat-orders (Nexus Isles owner orders)', () => {
       expect((await get('')).status).toBe(400)
       expect((await get('?seat=scout')).status).toBe(404)
     })
+  })
+})
+
+describe('relay worker — family coding routes', () => {
+  const FAMILY = 'fam-code-1'
+  const NAMED = { layla: 'layla-code-1', jozae: 'jozae-code-1' }
+  const MODEL = '@cf/qwen/qwen2.5-coder-32b-instruct'
+  const seenModels: string[] = []
+
+  const aiStream = () => new ReadableStream({
+    start(c) {
+      const e = new TextEncoder()
+      c.enqueue(e.encode('data: {"response":"Hel"}\n\n'))
+      c.enqueue(e.encode('data: {"response":"lo"}\n\n'))
+      c.enqueue(e.encode('data: [DONE]\n\n'))
+      c.close()
+    },
+  })
+
+  function codeEnv(extra: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+      GITHUB_TOKEN: 'test-token',
+      FAMILY_CODE: FAMILY,
+      FAMILY_CODES: JSON.stringify(NAMED),
+      OWNER_KEY: 'owner-key-for-tests',
+      RATE: new MemoryKV(),
+      LEARN: new MemoryKV(),
+      AI: {
+        run: async (model: string, input: { stream?: boolean }) => {
+          seenModels.push(model)
+          return input.stream ? aiStream() : { response: 'hello from the model', usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } }
+        },
+      },
+      ...extra,
+    }
+  }
+
+  const chat = (e: Record<string, unknown>, code: string | null, body: Record<string, unknown> = {}) =>
+    worker.fetch(new Request('https://relay.example/v1/family/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(code ? { Authorization: `Bearer ${code}` } : {}) },
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'say hi' }], ...body }),
+    }), e)
+
+  it('answers a chat completion for the shared code and for named codes, with the server-fixed model', async () => {
+    seenModels.length = 0
+    const e = codeEnv()
+    for (const code of [FAMILY, NAMED.layla, NAMED.jozae]) {
+      const res = await chat(e, code, { model: 'client-chosen-model' })
+      expect(res.status).toBe(200)
+      const body = await res.json() as { model: string; choices: Array<{ message: { content: string } }> }
+      expect(body.model).toBe(MODEL)
+      expect(body.choices[0].message.content).toBe('hello from the model')
+    }
+    expect(seenModels).toEqual([MODEL, MODEL, MODEL])
+    const models = await worker.fetch(new Request('https://relay.example/v1/family/models', { headers: { Authorization: `Bearer ${NAMED.jozae}` } }), e)
+    expect(models.status).toBe(200)
+    expect(((await models.json()) as { data: Array<{ id: string }> }).data[0].id).toBe(MODEL)
+  })
+
+  it('streams normalized OpenAI SSE for a streamed request', async () => {
+    const res = await chat(codeEnv(), FAMILY, { stream: true })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Content-Type')).toContain('text/event-stream')
+    const text = await res.text()
+    expect(text).toContain('"object":"chat.completion.chunk"')
+    expect(text).toContain('"content":"Hel"')
+    expect(text).toContain('"content":"lo"')
+    expect(text).toContain('data: [DONE]')
+  })
+
+  it('normalizes a legacy tool call into OpenAI shape', async () => {
+    const e = codeEnv({ AI: { run: async () => ({ response: '', tool_calls: [{ name: 'get_weather', arguments: { city: 'Oklahoma City' } }] }) } })
+    const res = await chat(e, NAMED.layla)
+    expect(res.status).toBe(200)
+    const body = await res.json() as { choices: Array<{ finish_reason: string; message: { tool_calls: Array<{ type: string; function: { name: string; arguments: string } }> } }> }
+    expect(body.choices[0].finish_reason).toBe('tool_calls')
+    expect(body.choices[0].message.tool_calls[0].type).toBe('function')
+    expect(body.choices[0].message.tool_calls[0].function.name).toBe('get_weather')
+    expect(JSON.parse(body.choices[0].message.tool_calls[0].function.arguments)).toEqual({ city: 'Oklahoma City' })
+  })
+
+  it('refuses a wrong or missing code with the family error shape, and 503s when no codes are configured', async () => {
+    const e = codeEnv()
+    const wrong = await chat(e, 'not-a-code')
+    expect(wrong.status).toBe(401)
+    expect(await wrong.json()).toEqual({ error: 'family code required' })
+    expect((await chat(e, null)).status).toBe(401)
+    const bare = codeEnv({ FAMILY_CODE: undefined, FAMILY_CODES: undefined, OWNER_KEY: undefined })
+    expect((await chat(bare, FAMILY)).status).toBe(503)
+  })
+
+  it('revoking one named code fails only that code', async () => {
+    const before = codeEnv()
+    expect((await chat(before, NAMED.layla)).status).toBe(200)
+    const after = codeEnv({ FAMILY_CODES: JSON.stringify({ jozae: NAMED.jozae }) })
+    expect((await chat(after, NAMED.layla)).status).toBe(401)
+    expect((await chat(after, NAMED.jozae)).status).toBe(200)
+    expect((await chat(after, FAMILY)).status).toBe(200)
+  })
+
+  it('enforces the per-code daily cap with a 429 that names the reset', async () => {
+    const e = codeEnv({ FAMILY_CODE_MAX_REQ_PER_DAY: '2' })
+    expect((await chat(e, NAMED.jozae)).status).toBe(200)
+    expect((await chat(e, NAMED.jozae)).status).toBe(200)
+    const third = await chat(e, NAMED.jozae)
+    expect(third.status).toBe(429)
+    const body = await third.json() as { error: string }
+    expect(body.error).toContain('jozae')
+    expect(body.error).toContain('resets 00:00 UTC')
+    // The cap is per code: another member is unaffected.
+    expect((await chat(e, NAMED.layla)).status).toBe(200)
+  })
+
+  it('answers allowance exhaustion with the exact fixed 429 body', async () => {
+    const e = codeEnv({ AI: { run: async () => { throw new Error('Worker exceeded its Neuron quota for today') } } })
+    const res = await chat(e, FAMILY)
+    expect(res.status).toBe(429)
+    expect(await res.json()).toEqual({ error: 'daily model allowance used; resets 00:00 UTC' })
+  })
+
+  it('writes a signed kind:"code" learning record the owner import can verify', async () => {
+    const e = codeEnv()
+    expect((await chat(e, NAMED.layla)).status).toBe(200)
+    const learn = e.LEARN as MemoryKV
+    const keys = [...learn.store.keys()].filter(k => k.startsWith('learn:'))
+    expect(keys).toHaveLength(1)
+    const record = JSON.parse(learn.store.get(keys[0])!) as Record<string, unknown>
+    expect(record.kind).toBe('code')
+    expect(record.member).toBe('layla')
+    expect(record.model).toBe(MODEL)
+    expect(record.result).toBe('hello from the model')
+    expect(record.usage).toEqual({ prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 })
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('owner-key-for-tests'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    const sig = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(canonicalRecord(record))))].map(b => b.toString(16).padStart(2, '0')).join('')
+    expect(record.sig).toBe(sig)
+  })
+
+  it('serves browser callers from the allowlisted origin with CORS, and only them', async () => {
+    const e = codeEnv()
+    const browserChat = (origin: string) => worker.fetch(new Request('https://relay.example/v1/family/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${FAMILY}`, Origin: origin },
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'say hi' }] }),
+    }), e)
+    const app = await browserChat('https://deviousdevv303.github.io')
+    expect(app.status).toBe(200)
+    expect(app.headers.get('Access-Control-Allow-Origin')).toBe('https://deviousdevv303.github.io')
+    const pre = await worker.fetch(new Request('https://relay.example/v1/family/chat/completions', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://deviousdevv303.github.io', Authorization: `Bearer ${FAMILY}` },
+    }), e)
+    expect(pre.status).toBe(204)
+    expect(pre.headers.get('Access-Control-Allow-Origin')).toBe('https://deviousdevv303.github.io')
+    // A foreign browser origin gets an answer it cannot read: no CORS headers.
+    const foreign = await browserChat('https://evil.example')
+    expect(foreign.status).toBe(200)
+    expect(foreign.headers.get('Access-Control-Allow-Origin')).toBeNull()
+  })
+
+  it('accepts the relay owner key as the owner member on the coding routes', async () => {
+    const e = codeEnv()
+    const res = await chat(e, 'owner-key-for-tests')
+    expect(res.status).toBe(200)
+    const learn = e.LEARN as MemoryKV
+    const keys = [...learn.store.keys()].filter(k => k.startsWith('learn:'))
+    expect(keys).toHaveLength(1)
+    expect((JSON.parse(learn.store.get(keys[0])!) as { member: string }).member).toBe('owner')
+  })
+
+  it('still answers when the learning store fails', async () => {
+    const broken = {
+      get: async () => null,
+      put: async () => { throw new Error('kv is down') },
+      delete: async () => {},
+      list: async () => ({ keys: [], list_complete: true }),
+    }
+    const e = codeEnv({ LEARN: broken })
+    const res = await chat(e, FAMILY)
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { choices: Array<{ message: { content: string } }> }).choices[0].message.content).toBe('hello from the model')
   })
 })
