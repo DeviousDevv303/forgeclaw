@@ -1,0 +1,21 @@
+What coding tasks can you do and what coding model are you
+
+[Resumed task: an earlier attempt at this request was interrupted when ForgeClaw was closed. Some of its steps may already have happened (repositories, files, branches, pull requests, deployments). Check what already exists with read tools before creating anything, and continue from there instead of duplicating it.]
+
+Where the interrupted attempt stopped (ForgeClaw's own record):
+Task: Create systems-test funds proposal: Merab Dvalishvili YES, 2 contracts, q=47%, on KXUFCFIGHT-26OCT24
+Status: blocked
+Branch: main
+HEAD: fb00567
+Recent:
+  ✓ Pulled live snapshot from kalshi-snapshot-data branch via sh
+  ✓ Verified DEFAULT_LIMITS (kelly 0.25, tolerance 2¢, autoappro
+  ✓ Verified FUNDS_MIN_NET_EDGE_TAKER_CENTS = 5
+Next:
+  → On each turn/wake: github_list_prs and check for @ForgeClaw 
+  → If a tagged PR appears: read it with github_pr_info, report,
+  → Watch for overnight commits from Claude/Muse on feature bran
+
+Blockers: This runtime has no funds_propose/kalshi_markets tools (GitHub/shell/web only); the funds ledger is
+
+Today's date is Monday, December 7, 2026. Your built-in knowledge stops at your training cutoff and may be out of date: for anything recent, rely on sources gathered in this conversation, and if you have none, say plainly that your information may be outdated instead of presenting it as current.

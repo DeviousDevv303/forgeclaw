@@ -1,0 +1,13 @@
+I can assist with a wide range of coding tasks, including but not limited to:
+
+- Writing and debugging code in various programming languages such as Python, JavaScript, Java, C++, etc.
+- Designing and implementing algorithms for specific problems or applications.
+- Creating and maintaining software architectures and systems.
+- Performing code reviews and providing feedback on best practices.
+- Setting up development environments and configuring tools.
+- Integrating APIs and services into existing projects.
+- Optimizing performance and improving the efficiency of code.
+
+As for coding models, I am a large language model trained to understand and generate code. My capabilities are based on extensive training data and include understanding complex programming concepts, syntax, and best practices across multiple languages and domains. I can also help with tasks such as generating code snippets, explaining code logic, or even assisting in the development of new features or modules within a project.
+
+If you have a specific coding task in mind, feel free to describe it, and I'll do my best to assist you.
