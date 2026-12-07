@@ -764,7 +764,7 @@ describe('relay worker — /seat-orders (Nexus Isles owner orders)', () => {
 describe('relay worker — family coding routes', () => {
   const FAMILY = 'fam-code-1'
   const NAMED = { layla: 'layla-code-1', jozae: 'jozae-code-1' }
-  const MODEL = '@cf/deepseek-ai/deepseek-v4-flash-0731'
+  const MODEL = '@cf/qwen/qwen2.5-coder-32b-instruct'
   const seenModels: string[] = []
 
   const aiStream = () => new ReadableStream({

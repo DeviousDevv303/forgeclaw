@@ -32,7 +32,7 @@ Cloudflare Worker (`worker.js`, free tier is enough). The model and research rou
   OpenAI-compatible, SSE streaming): a coding agent on a family member's own PC uses the
   member's code as its API key and the relay calls the model itself through the Workers AI
   binding (`AI`) — no API key exists on the family PC. The model is fixed server-side by
-  the `CODE_MODEL` var (default `@cf/deepseek-ai/deepseek-v4-flash-0731`); a client-sent
+  the `CODE_MODEL` var (default `@cf/qwen/qwen2.5-coder-32b-instruct`); a client-sent
   model is ignored. Auth accepts the shared `FAMILY_CODE` (member `family`) plus per-person
   codes in the `FAMILY_CODES` secret (JSON `{"member-name":"code"}`); removing a name
   revokes only that code. There is no per-code call cap by default (owner directive
@@ -57,10 +57,10 @@ Cloudflare Worker (`worker.js`, free tier is enough). The model and research rou
         "npm": "@ai-sdk/openai-compatible",
         "name": "ForgeClaw Family",
         "options": { "baseURL": "https://forgeclaw-relay.towerslutz.workers.dev/v1/family", "apiKey": "<member code>" },
-        "models": { "@cf/deepseek-ai/deepseek-v4-flash-0731": { "name": "DeepSeek V4 Flash (ForgeClaw)" } }
+        "models": { "@cf/qwen/qwen2.5-coder-32b-instruct": { "name": "Qwen2.5 Coder 32B (ForgeClaw)" } }
       }
     },
-    "model": "forgeclaw/@cf/deepseek-ai/deepseek-v4-flash-0731"
+    "model": "forgeclaw/@cf/qwen/qwen2.5-coder-32b-instruct"
   }
   JSON
   ```
