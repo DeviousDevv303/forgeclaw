@@ -276,6 +276,15 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
   close). Mix 0.02, from context (0.04 → 0.03) and confusion_pairs (0.06 → 0.05); `suite_owners.context-v1` now includes
   it, and it receives `github_search_code` failures. Two more weight-sum checks now allow exactly the 6-place rounding
   drift of 24 weights.
+- **spawn_drills: hand-offs of non-code work, worded more than one way.** All 1,055 spawn rows in a 1,500-row sample were
+  code or repo jobs, and the explicit asks were phrased as "spawn an agent to …" or "have a sub-agent …". The seated model
+  answered the probe's hand-off of a writing job with generate_image. A new `delegate_writing` family covers a writing or
+  planning job the owner hands to a sub-agent (a checklist, a talk outline, a welcome note, a study plan). The model
+  spawns it with a role, the job and a read-only tool list (`web_search`), then passes back the draft as the sub-agent's.
+  The failure rows now draw from ten hand-off wordings, and the probe's own job (a packing list) stays held out. The
+  saturation is 992/1000 new distinct prompts over ten cycles (was 988). `github_repo_state` stays out of reach: the app
+  injects up to 1,200 characters of its result (`NEXUS_RESULT_INJECT_MAX_CHARS`), about 667 tokens, which is over the
+  630-token row limit by itself.
 - **Still out of reach from the repo** (scout gaps in a repo-only cycle): `calendar_create` (its start and end need the
   owner's UTC offset, which a row cannot know), `github_write_file`, the advisory tools whose results are not evidence
   (`analyze_image`, `ask_deepseek`, `deepseek_reason`, `review_code`, `coding_task_update`, `mirofish_sim*`), and

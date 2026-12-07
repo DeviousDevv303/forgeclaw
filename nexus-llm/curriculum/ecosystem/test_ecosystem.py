@@ -458,6 +458,21 @@ class SecondWaveTest(unittest.TestCase):
                     self.assertNotIn('git tag', cmd, 'tags are not fetched: git ls-remote --tags origin')
         self.assertGreater(seen, 5)
 
+    def test_an_explicit_hand_off_spawns_the_writer(self):
+        """A writing or planning job the owner hands to a sub-agent is a spawn_agent call with a role, the job and a
+        read-only tool list; the probe's own hand-off (a packing list) stays held out."""
+        rows, _ = base.author('spawn_drills', spawn_drills.FAMILIES, 600, seed=13)
+        handed = [r for r in rows if r['provenance']['family'] == 'delegate_writing']
+        self.assertGreater(len(handed), 40)
+        for r in handed:
+            (call,) = _calls(r['text'])
+            self.assertEqual(call['name'], 'spawn_agent')
+            self.assertEqual(call['arguments']['tools'], 'web_search')
+            self.assertRegex(r['prompt'].lower(), r'agent')
+            self.assertNotIn('packing', r['prompt'].lower())
+        leads = {re.sub(r'\W+', ' ', r['prompt'].lower()) for r in rows if '"name":"spawn_agent"' in r['text']}
+        self.assertLess(sum('spawn an agent' in p for p in leads) / len(leads), 0.6, 'hand-offs are worded more than one way')
+
     def test_a_plain_listing_is_not_a_runner_dispatch(self):
         """'what files are in <dir>' is one github_list_files call (lookup_drills); shell_drills lists only when the ask names
         the runner or the command."""
