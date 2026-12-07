@@ -438,6 +438,14 @@ describe('relay worker family tier', () => {
     expect((await worker.fetch(fam(`${FAM}/workflows/generate-image.yml/dispatches`, { method: 'POST', body: '{}' }), capped)).status).toBe(429)
     const busy = famEnv({ FAMILY_MAX_CONCURRENT: '6' })
     expect((await worker.fetch(fam(`${FAM}/workflows/generate-image.yml/dispatches`, { method: 'POST', body: '{}' }), busy)).status).toBe(503)
+  it('applies no hourly or concurrency cap unless the owner sets one', async () => {
+    const calls = stubGithub(url => url.includes('/runs?status=') ? Response.json({ workflow_runs: Array.from({ length: 50 }, (_, i) => ({ id: i })) }) : null)
+    for (let i = 0; i < 3; i++) {
+      expect((await worker.fetch(fam(`${FAM}/workflows/generate-image.yml/dispatches`, { method: 'POST', body: '{}' }), famEnv())).status).toBe(204)
+    }
+    expect(calls.some(c => c.url.includes('/runs?status='))).toBe(false) // busy check skipped entirely
+    const capped = famEnv({ FAMILY_MAX_CONCURRENT: '6' })
+    expect((await worker.fetch(fam(`${FAM}/workflows/generate-image.yml/dispatches`, { method: 'POST', body: '{}' }), capped)).status).toBe(503)
   })
 
   it('FAMILY_DENY_WORKFLOWS replaces the default deny list; "none" opens everything', async () => {

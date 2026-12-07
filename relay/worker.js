@@ -27,8 +27,10 @@
 //                     Contents: Read and write. Powers ONLY the /seat-orders routes (Nexus
 //                     Isles owner orders); separate from GITHUB_TOKEN on purpose, so the
 //                     Actions-scoped token above can never write repository contents.
-//   FAMILY_MAX_PER_HOUR    optional; family dispatches per IP per hour (unset = no limit)
-//   FAMILY_MAX_CONCURRENT  optional; family-tier runs in progress per workflow (unset = no limit)
+//   FAMILY_MAX_PER_HOUR    optional cap on family dispatches per IP per hour; unset = no cap
+//   FAMILY_MAX_CONCURRENT  optional cap on family runs in progress per workflow; unset = no cap
+//                          (owner directive 2026-12-07: no limits on family use; GitHub's own
+//                          account concurrency still applies)
 //   RESEND_API_KEY   optional secret; with REPORT_EMAIL, error reports are emailed through Resend
 //   REPORT_EMAIL     the owner's email address for error reports
 //   FAMILY_CODES     optional secret; JSON {"member-name":"code"} of per-person codes for
@@ -524,14 +526,12 @@ async function familyProxy(request, env, cors, url) {
   if (request.method === 'POST' && dispatch) {
     const workflow = decodeURIComponent(dispatch[1])
     if (!familyWorkflowAllowed(env, workflow)) return denied(workflow)
-    // Family dispatch limits are OFF by default (owner directive 2026-12-07: no limits
-    // on family use); each applies only when the owner sets its var to a positive number.
-    const familyHourly = Number(env.FAMILY_MAX_PER_HOUR || 0)
-    if (familyHourly > 0 && await overQuota(request, env, 'family', familyHourly)) {
+    const hourlyCap = Number(env.FAMILY_MAX_PER_HOUR || 0)
+    if (hourlyCap > 0 && await overQuota(request, env, 'family', hourlyCap)) {
       return json({ error: 'family hourly limit reached; try again later' }, 429, cors)
     }
-    const familyConcurrent = Number(env.FAMILY_MAX_CONCURRENT || 0)
-    if (familyConcurrent > 0 && await familyRunsInProgress(env, workflow) >= familyConcurrent) {
+    const concurrentCap = Number(env.FAMILY_MAX_CONCURRENT || 0)
+    if (concurrentCap > 0 && await familyRunsInProgress(env, workflow) >= concurrentCap) {
       return json({ error: 'family runs are busy; try again in a few minutes' }, 503, cors)
     }
     const body = await request.text()

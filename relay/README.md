@@ -24,9 +24,8 @@ Cloudflare Worker (`worker.js`, free tier is enough). The model and research rou
   The owner's app publishes its non-secret setup (`PUT /v1/owner/family-profile`, relay owner
   key) and family devices apply it (`GET /v1/family/profile`), so they follow the owner's
   current setup; family devices have no Settings tab. Nothing
-  outside the Actions API and the profile read exists on these routes. Family dispatch
-  limits are off by default (owner directive 2026-12-07): `FAMILY_MAX_PER_HOUR` and
-  `FAMILY_MAX_CONCURRENT` apply only when the owner sets them.
+  outside the Actions API and the profile read exists on these routes. No relay limits by default (owner directive 2026-12-07); optional caps:
+  `FAMILY_MAX_PER_HOUR` (dispatches per IP per hour) and `FAMILY_MAX_CONCURRENT` (runs in progress per workflow).
   Rotate the code with `npx wrangler secret put FAMILY_CODE`; family browsers then need the
   new code once.
 - **Family coding routes** (`GET /v1/family/models`, `POST /v1/family/chat/completions`,
