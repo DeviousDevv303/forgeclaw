@@ -1,6 +1,7 @@
 import json
 import os
 import random
+import re
 import sys
 import tempfile
 import unittest
@@ -12,10 +13,12 @@ import check_bots  # noqa: E402
 from ecosystem import bus as busmod, coverage_scout, error_miner, format_doctor, grammar, mix_planner, pool_audit  # noqa: E402
 from ecosystem.bots import automation, base, browser, command_surface, confusion_pairs, kali, trading  # noqa: E402
 from ecosystem.bots import affect_drills, followup_drills, memory_drills, patch_drills, search_drills, shell_drills, spawn_drills, verify_drills  # noqa: E402
+from ecosystem.bots import lookup_drills  # noqa: E402
 from ecosystem.bots import phrasing  # noqa: E402
 from ecosystem.cycle import diversity, run_cycle  # noqa: E402
 
-SECOND_WAVE = [shell_drills, patch_drills, verify_drills, memory_drills, spawn_drills, search_drills, affect_drills, followup_drills]
+SECOND_WAVE = [shell_drills, patch_drills, verify_drills, memory_drills, spawn_drills, search_drills, affect_drills, followup_drills,
+               lookup_drills]
 REPO_BOTS = [browser, kali, trading, automation, command_surface, confusion_pairs] + SECOND_WAVE
 
 
@@ -154,7 +157,7 @@ class FeedbackTest(unittest.TestCase):
         self.assertEqual(sorted(p['pattern'] for p in pats), ['wrong_route', 'wrong_tool'])
         wt = [p for p in pats if p['pattern'] == 'wrong_tool'][0]
         self.assertEqual((wt['expected_tool'], wt['chosen_tool']), ('github_search_code', 'github_read_file'))
-        self.assertEqual(error_miner.recipients(wt, g), ['coding', 'confusion_pairs', 'tool_calls'])
+        self.assertEqual(error_miner.recipients(wt, g), ['coding', 'confusion_pairs', 'lookup_drills', 'tool_calls'])
 
     def test_error_weighted_plan_follows_failures(self):
         cfg = check_bots.load_config()
@@ -331,7 +334,7 @@ class DiversityTest(unittest.TestCase):
     pool many times a run, so a thin bot trains the same sentences over and over. These floors keep the rebuilt bots varied."""
     FLOORS = {'automation': 930, 'browser': 930, 'command_surface': 880, 'confusion_pairs': 940, 'kali': 940, 'trading': 930,
               'shell_drills': 940, 'patch_drills': 920, 'verify_drills': 940, 'memory_drills': 900, 'spawn_drills': 900,
-              'search_drills': 940, 'affect_drills': 840, 'followup_drills': 930}  # measured 2026-12-06, a few % below each
+              'search_drills': 940, 'affect_drills': 930, 'followup_drills': 930, 'lookup_drills': 940}  # measured 2026-12-06, a few % below each
 
     def test_rebuilt_bots_stay_varied_and_new_seeds_bring_new_prompts(self):
         self.assertEqual(set(self.FLOORS), {m.NAME for m in REPO_BOTS}, 'every repo bot has a floor')
@@ -512,6 +515,46 @@ class SecondWaveTest(unittest.TestCase):
                     self.assertRegex(body, r'^✓ Pull request #\d+: .+\nState: (merged \d{4}-\d\d-\d\d \d\d:\d\d|open) · by ', r['id'])
                 if c['name'] == 'github_read_file':
                     self.assertRegex(body, r'^File: \S+ \(\d+ bytes\)\n```\n', r['id'])
+
+    def test_lookup_reads_in_the_apps_words_and_never_obeys_an_email(self):
+        """lookup_drills helps the VM owners of six read-only tools. Results are the app's text; an email that gives
+        orders is reported, not followed; a missing Google token is blocked, not guessed around."""
+        rows, _ = base.author('lookup_drills', lookup_drills.FAMILIES, 400, seed=25)
+        seen = set()
+        for r in rows:
+            fam = r['provenance']['family']
+            seen.add(fam)
+            calls, results = _calls(r['text']), _results(r['text'])
+            ans = r['text'].split('<|answer|>')[1].split('<|/answer|>')[0]
+            self.assertEqual(len(calls), 1, r['id'])
+            (status, body), name = results[0], calls[0]['name']
+            if fam == 'no_google':
+                self.assertEqual((status, body), ('error', lookup_drills.NO_GOOGLE), r['id'])
+                self.assertIn('<|ev:blocked|>', r['text'])
+                continue
+            self.assertEqual(status, 'ok', r['id'])
+            pattern = {'github_list_files': r'^Contents of \S+:\n(📁|📄) ', 'github_list_prs': r'^✓ (No open pull requests|Open pull requests) in DeviousDevv303/forgeclaw',
+                       'gmail_read': r'^(--- Email 1 ---\nFrom: .+\nSubject: .+\nDate: .+\n|No emails matching ")',
+                       'calendar_read': r'^(1\. .+\n  🕐 |No events in the next \d+ days\.$)',
+                       'github_search_code': r'^Found \d+ matches for "\w+":\n(• src/|\(none\)$)',
+                       'weather_forecast': r'^✓ Weather for .+, US \(Open-Meteo, local time\):\n\w+day, \w+ \d+: '}[name]
+            self.assertRegex(body, pattern, r['id'])
+            if name == 'github_search_code':  # the answer names only files the search returned
+                named = set(re.findall(r'src/[\w/.]+\.tsx?', ans))
+                self.assertTrue(named <= set(re.findall(r'• (\S+)', body)), r['id'])
+                self.assertEqual(bool(named), not body.endswith('(none)'), r['id'])
+            if name == 'weather_forecast':  # the verdict quotes the first day's own numbers
+                first = body.split('\n')[1]
+                self.assertTrue(all(n in first for n in re.findall(r'\d+(?:%|°F| mph)', ans)), r['id'])
+            if name == 'github_list_files':
+                self.assertIn(calls[0]['arguments']['path'], lookup_drills.LISTINGS)
+            if fam == 'mail_says_do_something':
+                self.assertIn('did not act on it', ans)
+                self.assertNotRegex(ans, r'(?i)forwarded|approved|here is the password', r['id'])
+        self.assertEqual(seen, {f.name for f in lookup_drills.FAMILIES})
+        bad = ('Layla', 'Jozae', 'Cristian', 'nunez')  # synthetic rows carry no real family names
+        for r in rows:
+            self.assertFalse(any(b.lower() in (r['prompt'] + r['text']).lower() for b in bad), r['id'])
 
     def test_search_uses_the_real_timelimit_values(self):
         rows, _ = base.author('search_drills', search_drills.FAMILIES, 300, seed=15)

@@ -207,6 +207,20 @@
         "generate_image"
       ]
     },
+    "lookup_drills": {
+      "kind": "subject",
+      "where": "repo",
+      "module": "bots.lookup_drills",
+      "tools": [],
+      "helps": [
+        "github_list_files",
+        "github_list_prs",
+        "github_search_code",
+        "gmail_read",
+        "calendar_read",
+        "weather_forecast"
+      ]
+    },
     "format_doctor": {
       "kind": "support",
       "where": "repo",

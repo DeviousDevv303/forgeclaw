@@ -44,7 +44,7 @@
     "coding": {
       "enabled": true,
       "rows_per_cycle": 100,
-      "mix_weight": 0.05,
+      "mix_weight": 0.04,
       "max_tokens": 630,
       "focus": [
         "short diffs that fit the 630-token limit"
@@ -67,7 +67,7 @@
     "tool_calls": {
       "enabled": true,
       "rows_per_cycle": 100,
-      "mix_weight": 0.05,
+      "mix_weight": 0.04,
       "max_tokens": 630,
       "focus": []
     },
@@ -87,6 +87,13 @@
         "redraw",
         "photo"
       ]
+    },
+    "lookup_drills": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.02,
+      "max_tokens": 630,
+      "focus": []
     },
     "image_advisor": {
       "enabled": true,

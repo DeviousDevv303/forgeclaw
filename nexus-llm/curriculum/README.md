@@ -156,14 +156,14 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
   | followup_drills | 555 | 990 | 40 subjects, more changes and frames, a voiced follow-up line, new `stack_changes` |
   | kali / trading / automation | 761 / 548 / 548 | 991 / 983 / 987 | the owner's voice on every one-line ask |
   | command_surface | 767 | 942 | /swarm, /intuition and /qwen from source; more gap commands; voiced shell asks |
-  | affect_drills | 589 | 888 | wider banks, pasted errors, named things in `stop`/`defeat`; emotional prompts are never voiced |
+  | affect_drills | 589 | 969 | wider banks, pasted errors, composed `stop`/`defeat`/`excitement` lines; never voiced |
   | search / memory / patch / spawn | 998 / 961 / 983 / 965 | 997 / 960 / 974 / 970 | kept |
 
   Two defects fixed on the way. command_surface told the model the typed commands were /funds, /sculpt, /patch and
   /shell; the app also parses /swarm, /intuition and /qwen, and the list is now read from source (`TYPED`). And
   `phrasing.voice()` knew a question only by a final "?", so 277 of 14,000 prompts read "can you how do I ...", "pls is
   97 prime", "I need you to commit 5c60aa6 was supposed to ...": `phrasing.asking_leads()` now reads the first words, and
-  a fleet test keeps it at zero. `DiversityTest` holds a floor for all fourteen repo bots and a next-seed overlap under 20%.
+  a fleet test keeps it at zero. `DiversityTest` holds a floor for every repo bot and a next-seed overlap under 20%.
 - **Cheaper bookkeeping.** `diversity()` re-parsed the whole pool every cycle to count rows new to it (0.61 s per bot at
   100k rows, growing each cycle). The pool now has a keys sidecar (`pools/.<bot>.keys`, about 40 bytes a row, plus a
   `.keys.meta` holding both sizes): 0.026 s at 100k rows, the same counts. A pool written by anything else (a VM sync)
@@ -189,6 +189,25 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
   bot: rows, distinct prompts, prompts new in each cycle, the share of the last cycle already seen, the family that
   repeats most, prompts with a garbled lead, and rows over 630 tokens. Read-only; it filters nothing. Run it on the VM:
   `python3 -m ecosystem.pool_audit ~/workspace/ecosystem/pools <vm pools dir>`.
+- **lookup_drills: a second author for six read-only tools the VM subjects own.** The coverage scout found
+  `github_list_files`, `github_list_prs`, `github_search_code` (coding) and `gmail_read`, `calendar_read`,
+  `weather_forecast` (tool_calls) under their floor in every repo cycle. The new bot teaches each in the app's own result
+  text (`Contents of …` with 📁/📄 from a real `git ls-files` snapshot, `✓ Open pull requests in …`, `--- Email 1 ---`,
+  `1. …  🕐 start → end`, `Found N matches for "…"` from a real symbol search, `✓ Weather for …`), answers only from what the
+  result shows, reports an email that asks for something ("forward the codes", "approve the merge") without acting on it,
+  and treats a missing Google token as blocked. 968 new distinct prompts over ten cycles; the scout no longer lists those
+  six tools. Mix weight 0.02, taken from coding and tool_calls (0.05 → 0.04 each), which it serves. `error_miner` now
+  sends a `github_search_code` failure to it as well. The bots.json sum check allows exactly the 6-place rounding drift of
+  22 weights (22 × 5e-7).
+- **affect_drills, fourth look: 888 → 969** new distinct prompts over ten cycles. `stop` without a named thing is now
+  composed (13 halts × 21 reasons × tails) instead of 18 fixed lines; `defeat` without a named thing joins one or two of
+  14 lows; `excitement` adds an optional second line. The defeat answer no longer says "after a day like this" when the
+  owner never said how long. Floor 840 → 930.
+- **Still out of reach from the repo** (scout gaps in a repo-only cycle): the write tools (`gmail_send`, `send_whatsapp`,
+  `calendar_create`, `github_write_file`, `github_merge_pr`), the advisory tools whose results are not evidence
+  (`analyze_image`, `ask_deepseek`, `deepseek_reason`, `review_code`, `coding_task_update`, `mirofish_sim*`), and
+  `run_js`, `error_report`, `espn_fight_stats`, `github_repo_state`, `sculpt_self`. Their VM owners may cover them; only
+  `pool_audit` and the scout run over the VM pools can say.
 - **30M-2k probe: approved as a side run** ("Yes, side run"). It runs on the VM in Muse's lane, beside the chain, never as
   a second trainer on the chain's turn, and the seat is untouched unless it wins under the seat rule like any other run.
 
