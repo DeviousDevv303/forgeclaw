@@ -782,6 +782,7 @@ describe('relay worker — family coding routes', () => {
   function codeEnv(extra: Record<string, unknown> = {}): Record<string, unknown> {
     return {
       GITHUB_TOKEN: 'test-token',
+      ALLOWED_ORIGINS: ORIGIN,
       FAMILY_CODE: FAMILY,
       FAMILY_CODES: JSON.stringify(NAMED),
       OWNER_KEY: 'owner-key-for-tests',
