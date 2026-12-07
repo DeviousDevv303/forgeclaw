@@ -14,15 +14,15 @@ describe('auto-update (owner rule 2026-12-07: no manual steps)', () => {
   it('reports a newer deploy only when the live index names a different bundle, bypassing the cache', async () => {
     const doc = new DOMParser().parseFromString(html('index-AAA111.js'), 'text/html')
     const fetchNew = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response(html('index-BBB222.js')))
-    expect(await newerDeployAvailable('https://x/forgeclaw/index.html', doc, fetchNew)).toBe(true)
+    expect(await newerDeployAvailable('https://x/forgeclaw/index.html', doc, fetchNew as unknown as typeof fetch)).toBe(true)
     expect(fetchNew.mock.calls[0][1]?.cache).toBe('no-store')
     const fetchSame = vi.fn<(url: string) => Promise<Response>>(async () => new Response(html('index-AAA111.js')))
-    expect(await newerDeployAvailable('https://x/forgeclaw/index.html', doc, fetchSame)).toBe(false)
+    expect(await newerDeployAvailable('https://x/forgeclaw/index.html', doc, fetchSame as unknown as typeof fetch)).toBe(false)
   })
 
   it('never reloads on an unreadable index (offline, error page)', async () => {
-    expect(await liveBundle('https://x/i.html', vi.fn<(url: string) => Promise<Response>>(async () => new Response('', { status: 503 })))).toBe('')
+    expect(await liveBundle('https://x/i.html', vi.fn<(url: string) => Promise<Response>>(async () => new Response('', { status: 503 })) as unknown as typeof fetch)).toBe('')
     const doc = new DOMParser().parseFromString(html('index-AAA111.js'), 'text/html')
-    expect(await newerDeployAvailable('https://x/i.html', doc, vi.fn<(url: string) => Promise<Response>>(async () => { throw new Error('offline') }))).toBe(false)
+    expect(await newerDeployAvailable('https://x/i.html', doc, vi.fn<(url: string) => Promise<Response>>(async () => { throw new Error('offline') }) as unknown as typeof fetch)).toBe(false)
   })
 })
