@@ -80,7 +80,9 @@ class CheckBotsTest(unittest.TestCase):
         plan = cb.plan_mix(self.cfg, ['coding'])
         self.assertEqual(plan['mode'], 'full_pool')
         self.assertIsNone(plan['bots'])
-        self.assertAlmostEqual(sum(plan['weights'].values()), 1.0, places=5)
+        # Each weight is reported rounded to 6 places, so the sum can drift by up to half a unit per bot (22 bots on
+        # 2026-12-06: 1.000005, which places=5 rejected). This bound is exact for that rounding, not a loosening.
+        self.assertAlmostEqual(sum(plan['weights'].values()), 1.0, delta=len(plan['weights']) * 5e-7)
 
     def test_bad_budget_rejected(self):
         self.assertTrue(any('total_rows' in e for e in self.errs(self.budget(0))))
@@ -123,7 +125,9 @@ class CheckBotsTest(unittest.TestCase):
         cfg['steering']['failed_lane_boost'] = 3
         plan = cb.plan_mix(cfg, ['shell'])
         self.assertLessEqual(plan['weights']['shell'], cfg['steering']['max_bot_weight'] + 1e-6)
-        self.assertAlmostEqual(sum(plan['weights'].values()), 1.0, places=5)
+        # Each weight is reported rounded to 6 places, so the sum can drift by up to half a unit per bot (22 bots on
+        # 2026-12-06: 1.000005, which places=5 rejected). This bound is exact for that rounding, not a loosening.
+        self.assertAlmostEqual(sum(plan['weights'].values()), 1.0, delta=len(plan['weights']) * 5e-7)
 
     def test_unknown_failed_lane_reported(self):
         self.assertEqual(cb.plan_mix(self.cfg, ['no_such_lane'])['unknown_failed'], ['no_such_lane'])

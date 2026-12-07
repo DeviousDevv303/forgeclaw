@@ -96,6 +96,24 @@ def frustration(rng):
     return _err(rng, q), 'direct', [], 'not_verified', a
 
 
+CHEERS = ['thank you!!', 'cant believe it', 'going to bed happy tonight', 'the demo is saved', 'screenshot incoming',
+          'sending it to the team rn', 'i could cry', 'best feeling ever', 'you rock', 'took forever but WE DID IT', 'gonna tell everyone',
+          'my whole week just got better', 'ok now i can eat lunch']
+LOW = ['maybe im just not cut out for this', 'nothing i do works', 'i cant figure this out', 'everything i touch breaks',
+       'maybe i should just quit this project', 'maybe this whole thing was a mistake', 'i dont know where to start anymore',
+       'im not good enough for this', 'i keep making it worse', 'i dont think i can do this', 'i should just give up on coding',
+       'im so behind and nothing works', 'everyone else makes this look easy', 'i dont even know what im doing']
+LOW_OPEN = ['honestly ', 'idk. ', 'ugh. ', 'im done. ', 'man. ', 'i dont know. ', '', '']
+HALTS = ['stop.', 'STOP.', 'stop', 'enough.', 'no. stop.', 'hold on.', 'wait. stop.', 'pause.', 'quit it.', 'STOP STOP STOP.', 'ok stop.',
+         'just stop.', 'no no no. stop.']
+HALT_WHY = ['you keep changing things i didnt ask for', 'dont touch anything else', 'im done for tonight', 'youre making it worse',
+            'stop talking and listen to me', 'leave it alone', 'dont do anything', 'i need a minute', 'dont push anything',
+            'stop changing my files', 'no more changes', 'dont fix anything else tonight', 'you are breaking more stuff',
+            'i didnt ask for that', 'let me look first', 'i want to read what you did', 'that is not what i asked', 'im calling it for today',
+            'no more commits', 'dont run anything', 'let me think']
+HALT_TAIL = ['', '', '', ' please', ' right now', '!!', ' seriously', ' now']
+
+
 def excitement(rng):
     thing = pick(rng, THINGS)
     q = pick(rng, [f'IT WORKS!!! {thing} finally works!!', f'yesss {thing} is live 🔥🔥', f'omg {thing} actually worked on the first try!!!',
@@ -103,6 +121,8 @@ def excitement(rng):
                    f'{thing} is working and it looks amazing!!!', f'YES. {thing}. WORKS.', f'holy crap {thing} is actually working 😭🙌',
                    f'we did it!!! {thing} is up!!!', f'{thing} works now, best day ever!!', f'ahhh {thing} is finally green!!!',
                    f'dude {thing} works!!! first time all week', f'it works it works it works ({thing}) 🎉🎉🎉'])
+    if rng.random() < 0.5:
+        q += ' ' + pick(rng, CHEERS)
     a = pick(rng, [
         f'That\'s a real win: {thing} working after all that is worth celebrating. When you\'re ready, the next move is to lock it in with a test so it stays working.',
         f'Huge, nice work. Enjoy it. Whenever you want, we can make sure {thing} keeps working by checking it on the next deploy.',
@@ -114,30 +134,31 @@ def excitement(rng):
 def defeat(rng):
     thing = pick(rng, THINGS)
     hrs = rng.choice(['all day', 'since 6am', 'for three days', 'all week', 'for hours', 'all night'])
-    alone = ['honestly maybe im just not cut out for this. nothing i do works', 'im done. i cant figure this out...',
-             'everything i touch breaks. maybe i should just quit this project', 'maybe this whole thing was a mistake',
-             'nothing works and i dont know where to start anymore']
-    q = pick(rng, alone) if rng.random() < 0.15 else pick(rng, [
-        f'i give up. {thing} is never going to work',
-        f'whats even the point. ive been at {thing} {hrs} and its worse than when i started',
-        f'ive tried everything on {thing}. nothing. i dont know what else to do',
-        f'{thing} beat me. i cant do this anymore today',
-        f'been on {thing} {hrs}. i dont think im smart enough for this',
-        f'i keep failing at {thing}. idk why i even try',
-        f'{thing} is still broken and i have nothing left',
-        f'i cant. {thing} won. im too tired',
-        f'{thing} has beaten me {hrs}. im out',
-        f'i dont even know why {thing} is broken anymore. i quit',
-        f'been staring at {thing} {hrs}. i got nothing left',
-        f'what am i even doing. {thing} still doesnt work after {hrs}',
-        f'i think im too dumb for {thing}',
-        f'forget it. {thing} wins. i give up',
-        f'{hrs} on {thing} and i made it worse. whats the point',
-        f'tried {thing} again. failed again. done',
-        f'i wasted {hrs} on {thing} for nothing',
-    ])
+    if rng.random() < 0.15:  # no thing named: the low is about the work as a whole
+        first, second = rng.sample(LOW, 2)
+        q = pick(rng, LOW_OPEN) + first + (f'. {second}' if rng.random() < 0.5 else pick(rng, ['', '...', '.']))
+    else:
+        q = pick(rng, [
+            f'i give up. {thing} is never going to work',
+            f'whats even the point. ive been at {thing} {hrs} and its worse than when i started',
+            f'ive tried everything on {thing}. nothing. i dont know what else to do',
+            f'{thing} beat me. i cant do this anymore today',
+            f'been on {thing} {hrs}. i dont think im smart enough for this',
+            f'i keep failing at {thing}. idk why i even try',
+            f'{thing} is still broken and i have nothing left',
+            f'i cant. {thing} won. im too tired',
+            f'{thing} has beaten me {hrs}. im out',
+            f'i dont even know why {thing} is broken anymore. i quit',
+            f'been staring at {thing} {hrs}. i got nothing left',
+            f'what am i even doing. {thing} still doesnt work after {hrs}',
+            f'i think im too dumb for {thing}',
+            f'forget it. {thing} wins. i give up',
+            f'{hrs} on {thing} and i made it worse. whats the point',
+            f'tried {thing} again. failed again. done',
+            f'i wasted {hrs} on {thing} for nothing',
+        ])
     a = pick(rng, [
-        'That sounds exhausting, and it makes sense to feel beaten after a day like this. It doesn\'t mean you can\'t do it. One small step, whenever you\'re ready: tell me the last thing that did work, and we start from there.',
+        'That sounds exhausting, and it makes sense to feel beaten right now. It doesn\'t mean you can\'t do it. One small step, whenever you\'re ready: tell me the last thing that did work, and we start from there.',
         'You sound worn down, and that\'s understandable. You don\'t have to fix all of it now. If you want, give me just the error you saw last and I\'ll take the next step with you. Taking a break first is fine too.',
         # names the time only when the owner did: an answer never invents context
         f'That\'s exhausting, and feeling this way after {hrs} on it is normal, not a verdict on you. Just one small thing when you\'re ready: tell me what you saw last. Resting first is fine.'
@@ -165,26 +186,12 @@ def stop(rng):
                    f'stop. {thing} was fine before you touched it', f'enough with {thing}. stop', f'stop. no more changes to {thing}',
                    f'STOP. {thing.upper()} IS FINE. LEAVE IT', f'hands off {thing}. stop now', f'stop messing with {thing}',
                    f'leave {thing} alone!! stop', f'no. stop. {thing} stays how it is']
-    q = pick(rng, named_lines) if rng.random() < 0.6 else pick(rng, [
-        'stop. just stop. you keep changing things i didnt ask for',
-        'STOP. dont touch anything else',
-        'enough. im done for tonight',
-        'no. stop. youre making it worse',
-        'stop talking and listen to me',
-        'STOP STOP STOP',
-        'quit it. leave it alone',
-        'hold on. dont do anything',
-        'stop. i need a minute',
-        'STOP. leave it',
-        'wait. stop. dont push anything',
-        'enough for today. stop',
-        'stop changing my files',
-        'no more. stop right there',
-        'pause. stop everything',
-        'stop. dont fix anything else tonight',
-        'just stop please',
-        'STOP!!! you are breaking more stuff',
-    ])
+    if rng.random() < 0.6:
+        q = pick(rng, named_lines)
+    elif rng.random() < 0.1:
+        q = pick(rng, ['STOP STOP STOP', 'just stop please', 'STOP!!!', 'stop', 'enough', 'STOP. NOW.'])
+    else:
+        q = f'{pick(rng, HALTS)} {pick(rng, HALT_WHY)}{pick(rng, HALT_TAIL)}'
     named = thing if thing.lower() in q.lower() else 'anything'
     a = pick(rng, [
         'Stopping. I won\'t change anything else. I\'m here when you want to pick it back up, on your terms.',
