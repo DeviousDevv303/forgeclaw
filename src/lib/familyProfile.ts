@@ -76,3 +76,22 @@ export async function pullFamilyProfile(options: { code?: string; relayUrl?: str
   const body = await res.json() as { settings?: Record<string, unknown> }
   return applyFamilyProfile(body?.settings ?? {})
 }
+
+/**
+ * Owner device: fetch and save the relay owner key using the GitHub token the device already holds
+ * (relay GET /v1/owner/key checks the token belongs to the repository owner). No-op when a key is
+ * already saved. Returns the key in use, or '' when the relay refuses or is unreachable.
+ */
+export async function ensureOwnerKey(ghToken: string, options: { relayUrl?: string; fetchImpl?: typeof fetch } = {}): Promise<string> {
+  const saved = (read('fc_relay_owner_key') || '').trim()
+  if (saved) return saved
+  const relay = relayBase(options.relayUrl)
+  if (!relay || !ghToken.trim()) return ''
+  try {
+    const res = await (options.fetchImpl ?? fetch)(`${relay}/v1/owner/key`, { headers: { Authorization: `Bearer ${ghToken.trim()}` } })
+    if (!res.ok) return ''
+    const key = String(((await res.json()) as { ownerKey?: string })?.ownerKey || '').trim()
+    if (key) { try { localStorage.setItem('fc_relay_owner_key', key) } catch { /* storage unavailable */ } }
+    return key
+  } catch { return '' }
+}

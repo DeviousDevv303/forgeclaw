@@ -355,6 +355,34 @@ describe('relay worker — /v1/kalshi forwarding', () => {
   })
 })
 
+describe('relay owner-key provisioning (no manual setup)', () => {
+  const ghUser = (login: string | null) => vi.stubGlobal('fetch', vi.fn(async (url: string) => String(url) === 'https://api.github.com/user'
+    ? (login ? Response.json({ login }) : new Response('{}', { status: 401 }))
+    : new Response(null, { status: 204 })))
+  const call = (token: string, extra: Record<string, unknown> = {}) =>
+    worker.fetch(req('/v1/owner/key', { headers: { Authorization: `Bearer ${token}` } }), env({ OWNER_KEY: 'owner-key-test', FAMILY_CODE: 'lighthouse7', ...extra }))
+
+  it('hands the owner key to the repository owner\'s GitHub token', async () => {
+    ghUser('DeviousDevv303')
+    const res = await call('ghp_owner')
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { ownerKey: string }).ownerKey).toBe('owner-key-test')
+  })
+
+  it('refuses any other GitHub user, an invalid token, and the family code', async () => {
+    ghUser('someone-else')
+    expect((await call('ghp_other')).status).toBe(403)
+    ghUser(null)
+    expect((await call('lighthouse7')).status).toBe(403)
+    expect((await worker.fetch(req('/v1/owner/key'), env({ OWNER_KEY: 'k' }))).status).toBe(401)
+  })
+
+  it('reports an unconfigured relay instead of guessing', async () => {
+    ghUser('DeviousDevv303')
+    expect((await worker.fetch(req('/v1/owner/key', { headers: { Authorization: 'Bearer ghp_owner' } }), env({}))).status).toBe(503)
+  })
+})
+
 describe('relay worker family tier', () => {
   const CODE = 'lighthouse7'
   const fam = (path: string, init: RequestInit & { origin?: string } = {}) =>

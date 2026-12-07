@@ -75,6 +75,9 @@ describe('public visitor mode', () => {
     expect(screen.queryByRole('note')).toBeNull()
     expect(screen.getByRole('button', { name: /^NEXUS$/ })).toBeTruthy()
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/qwen3-8b.yml/dispatches'))).toBe(true), { timeout: 8000 })
-    expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith(RELAY))).toBe(false)
+    // The owner's chat never routes through the visitor or family tiers. Owner admin calls
+    // (/v1/owner/*: key provisioning, setup publishing — owner directive 2026-12-07) are not chat.
+    const relayChat = fetchMock.mock.calls.filter(([url]) => String(url).startsWith(RELAY) && !String(url).startsWith(`${RELAY}/v1/owner/`))
+    expect(relayChat).toHaveLength(0)
   }, 20_000)
 })

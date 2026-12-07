@@ -223,7 +223,7 @@ import { lessonsForPrompt, PROMPT_CANDIDATE_WINDOW, summarizeLearning } from './
 import { heuristicsForPrompt } from './lib/nexusHeuristics'
 import { skillForPrompt } from './lib/skills'
 import { browserPlaybooksForPrompt } from './lib/browserLearning'
-import { publishOwnerProfile, pullFamilyProfile } from './lib/familyProfile'
+import { ensureOwnerKey, publishOwnerProfile, pullFamilyProfile } from './lib/familyProfile'
 import { getFamilyCode, isFamilyCodeRejection, isVisitor, PUBLIC_RELAY_URL, setFamilyCode, validateFamilyCode } from './lib/publicRelay'
 import { toolFetch } from './lib/githubFetch'
 import { checkGithubReadArgs } from './lib/githubArgCheck'
@@ -1217,16 +1217,17 @@ function App() {
     // Owner device: publish the current non-secret setup so family devices follow it.
     if (!ghToken.trim()) return
     let last = ''
-    const publish = () => {
-      const ownerKey = safeGetItem('fc_relay_owner_key') || ''
+    const publish = async () => {
+      // No manual step: the owner key is provisioned from the GitHub token this device holds.
+      const ownerKey = safeGetItem('fc_relay_owner_key') || await ensureOwnerKey(ghToken)
       if (!ownerKey) return
       const snapshot = JSON.stringify([safeGetItem('fm_provider'), safeGetItem('fc_gh_owner'), safeGetItem('fc_gh_repo'), safeGetItem('fc_owner_scaffold_v1'), safeGetItem('fm_anthropic_model'), safeGetItem('fm_openrouter_model'), safeGetItem('fm_moonshot_model'), safeGetItem('fm_meta_model')])
       if (snapshot === last) return
       publishOwnerProfile(ownerKey).then(ok => { if (ok) last = snapshot }).catch(() => { /* retried on the next tick */ })
     }
-    publish()
-    const timer = setInterval(publish, 60_000)
-    const onHide = () => { if (document.visibilityState === 'hidden') publish() }
+    void publish()
+    const timer = setInterval(() => { void publish() }, 60_000)
+    const onHide = () => { if (document.visibilityState === 'hidden') void publish() }
     document.addEventListener('visibilitychange', onHide)
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onHide) }
   }, [ghToken])

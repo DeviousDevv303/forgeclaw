@@ -166,6 +166,19 @@ describe('family access (locked phone)', () => {
     expect(JSON.stringify(body)).not.toContain('ghp_')
   })
 
+  it('the owner device fetches its relay owner key by itself and publishes with it', async () => {
+    localStorage.setItem('gh_token', 'ghp_owner_token_for_test_only_000000000000')
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async url =>
+      String(url).endsWith('/v1/owner/key') ? Response.json({ ownerKey: 'auto-owner-key' }) : new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await renderApp()
+    await waitFor(() => expect(localStorage.getItem('fc_relay_owner_key')).toBe('auto-owner-key'))
+    const keyCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/v1/owner/key'))!
+    expect((keyCall[1]?.headers as Record<string, string>).Authorization).toBe('Bearer ghp_owner_token_for_test_only_000000000000')
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/v1/owner/family-profile')
+      && (init?.headers as Record<string, string>).Authorization === 'Bearer auto-owner-key')).toBe(true))
+  })
+
   it('owner-token browser never sees the family entry (it is already unlocked)', async () => {
     localStorage.setItem('gh_token', 'ghp_owner_token_for_test_only_000000000000')
     await renderApp()
