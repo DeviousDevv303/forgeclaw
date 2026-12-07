@@ -481,6 +481,28 @@ async function runWorkflow(env, runId) {
 }
 
 /**
+ * Owner-key provisioning (owner directive 2026-12-07: no manual setup steps). The owner's app
+ * proves it is the owner with the GitHub token it already holds: the relay asks GitHub who the
+ * token belongs to and answers with OWNER_KEY only when that login owns this relay's REPO. The
+ * app then saves the key itself, which turns on setup mirroring, the owner's coding route and
+ * signed NEXUS capture without the owner typing anything. A family code never reaches this.
+ */
+async function provisionOwnerKey(request, env, cors) {
+  if (!env.OWNER_KEY) return json({ error: 'owner key is not configured on the relay' }, 503, cors)
+  const auth = request.headers.get('Authorization') || ''
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : ''
+  if (!token) return json({ error: 'GitHub token required' }, 401, cors)
+  const owner = String(env.REPO || 'DeviousDevv303/forgeclaw').split('/')[0].toLowerCase()
+  let login = ''
+  try {
+    const res = await fetch('https://api.github.com/user', { headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'forgeclaw-relay', 'X-GitHub-Api-Version': '2022-11-28' } })
+    if (res.ok) login = String((await res.json())?.login || '').toLowerCase()
+  } catch { /* unreachable GitHub: refuse below */ }
+  if (!login || login !== owner) return json({ error: 'not the repository owner' }, 403, cors)
+  return json({ ownerKey: env.OWNER_KEY }, 200, cors)
+}
+
+/**
  * Owner setup mirror (owner directive 2026-12-07: "however I have it set up at the time, I want
  * it to reflect on their end"). The owner's app PUTs its non-secret settings with OWNER_KEY;
  * family devices GET them with the family code and apply them. The app decides which keys are
@@ -1160,6 +1182,7 @@ export default {
         return json({ error: 'method not allowed' }, 405, cors)
       }
       if (request.method === 'POST' && url.pathname === '/v1/reason') return await startReasoning(request, env, cors)
+      if (request.method === 'GET' && url.pathname === '/v1/owner/key') return await provisionOwnerKey(request, env, cors)
       if (request.method === 'PUT' && url.pathname === '/v1/owner/family-profile') return await putFamilyProfile(request, env, cors)
       if (request.method === 'POST' && url.pathname === '/v1/errors') return await receiveErrors(request, env, cors)
       if (request.method === 'GET' && url.pathname === '/v1/learning') return await exportRecords(request, env, cors, 'learn:')
