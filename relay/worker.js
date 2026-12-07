@@ -34,16 +34,22 @@
 
 const WORKFLOW = 'qwen3-8b.yml'
 const RESEARCH_WORKFLOW = 'deep-research.yml'
-// Family tier: the interactive workflows the owner's app dispatches for chat, Nexus, images,
-// research, search, browsing, shell and self-sculpt. Money and trading workflows
-// (trader-agent.yml, kalshi-snapshot.yml, owner-exit.yml) are deliberately absent: a shared
-// family code never gains a route to them, whatever the app asks for.
-const FAMILY_WORKFLOWS = new Set([
-  'qwen3-8b.yml', 'nexus-intelligence.yml', 'generate-image.yml', 'image-analyze.yml',
-  'deep-research.yml', 'ddg_search.yml', 'code-review.yml', 'browser-agent.yml',
-  'browser-automation.yml', 'shell-exec.yml', 'shell-repair.yml', 'self-sculpt.yml',
-  'site-build.yml', 'search-proxy.yml', 'audio-transcribe.yml',
-])
+// Family tier (owner directive 2026-12-07): family members get the owner's own access — every
+// workflow in the repository, so a workflow the owner adds reaches them with no relay change —
+// except the workflows listed in FAMILY_DENY_WORKFLOWS. The default keeps money/trading and site
+// deploys owner-only (real-money and site-wide actions); the owner can change the list with the
+// FAMILY_DENY_WORKFLOWS var (comma-separated file names; "none" opens everything).
+const DEFAULT_FAMILY_DENY = 'trader-agent.yml,kalshi-snapshot.yml,owner-exit.yml,deploy.yml'
+const WORKFLOW_FILE_RE = /^[A-Za-z0-9_.-]+\.ya?ml$/
+function familyWorkflowAllowed(env, workflow) {
+  if (!WORKFLOW_FILE_RE.test(String(workflow || ''))) return false
+  const raw = (env.FAMILY_DENY_WORKFLOWS ?? DEFAULT_FAMILY_DENY).trim()
+  if (raw.toLowerCase() === 'none') return true
+  return !raw.split(',').map(s => s.trim()).filter(Boolean).includes(workflow)
+}
+// The owner's non-secret app setup, mirrored to family devices (see familyProfile routes).
+const FAMILY_PROFILE_KV_KEY = 'family-profile'
+const MAX_FAMILY_PROFILE_BYTES = 64 * 1024
 const ID_RE = /^public-[a-z0-9]{6,12}-[a-z0-9]{6,12}$/
 const MAX_TASK_CHARS = 4000
 // Gathered web evidence for the answer; about 4K tokens of the model's 8K context.
@@ -69,7 +75,7 @@ function corsHeaders(request, env) {
   const origin = request.headers.get('Origin') || ''
   const allowed = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean)
   if (!allowed.includes(origin)) return null
-  return { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400', Vary: 'Origin' }
+  return { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400', Vary: 'Origin' }
 }
 
 function gh(env, path, init = {}) {
@@ -418,7 +424,7 @@ async function forwardKalshi(request, env, cors) {
  * GitHub token gets the owner's interactive surface. The app rewrites its GitHub Actions API
  * calls to /v1/family/repos/<owner>/<repo>/actions/... and this handler performs them with the
  * relay's token, returning GitHub's response verbatim. The scope is pinned three ways: the
- * repository must be this relay's REPO, the workflow must be in FAMILY_WORKFLOWS (checked on
+ * repository must be this relay's REPO, the workflow must pass familyWorkflowAllowed (checked on
  * dispatch, and on run/artifact reads via the run's own workflow path), and nothing outside
  * /actions/ exists here at all — repository contents, issues and every other API stay
  * unreachable, because the relay token itself holds Actions permission only.
@@ -466,6 +472,39 @@ async function runWorkflow(env, runId) {
   return { run, status: res.status, workflow: String(run.path || '').split('/').pop() || '' }
 }
 
+/**
+ * Owner setup mirror (owner directive 2026-12-07: "however I have it set up at the time, I want
+ * it to reflect on their end"). The owner's app PUTs its non-secret settings with OWNER_KEY;
+ * family devices GET them with the family code and apply them. The app decides which keys are
+ * mirrorable (src/lib/familyProfile.ts); this route only stores one bounded JSON object and
+ * rejects anything token-shaped, so a secret can never be published to family devices.
+ */
+async function putFamilyProfile(request, env, cors) {
+  if (!env.OWNER_KEY || !sameSecret(request.headers.get('Authorization') || '', `Bearer ${env.OWNER_KEY}`)) return json({ error: 'owner key required' }, 401, cors)
+  if (!env.LEARN) return json({ error: 'relay storage is not configured' }, 503, cors)
+  const text = await request.text()
+  if (text.length > MAX_FAMILY_PROFILE_BYTES) return json({ error: 'profile too large' }, 413, cors)
+  let body
+  try { body = JSON.parse(text) } catch { return json({ error: 'body must be JSON {"settings": {...}}' }, 400, cors) }
+  const settings = body && typeof body === 'object' ? body.settings : undefined
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return json({ error: 'settings must be an object' }, 400, cors)
+  for (const [key, value] of Object.entries(settings)) {
+    if (typeof value !== 'string') return json({ error: `setting ${key} must be a string` }, 400, cors)
+    SECRET_RE.lastIndex = 0
+    if (SECRET_RE.test(value)) return json({ error: `setting ${key} looks like a secret; not published` }, 400, cors)
+  }
+  const profile = { settings, updatedAt: Date.now() }
+  await env.LEARN.put(FAMILY_PROFILE_KV_KEY, JSON.stringify(profile))
+  return json({ ok: true, updatedAt: profile.updatedAt }, 200, cors)
+}
+
+async function getFamilyProfile(env, cors) {
+  if (!env.LEARN) return json({ settings: {}, updatedAt: 0 }, 200, cors)
+  const raw = await env.LEARN.get(FAMILY_PROFILE_KV_KEY)
+  if (!raw) return json({ settings: {}, updatedAt: 0 }, 200, cors)
+  try { return json(JSON.parse(raw), 200, cors) } catch { return json({ settings: {}, updatedAt: 0 }, 200, cors) }
+}
+
 async function familyProxy(request, env, cors, url) {
   const repo = env.REPO || 'DeviousDevv303/forgeclaw'
   const m = /^\/v1\/family\/repos\/([^/]+)\/([^/]+)\/actions\/(.+)$/.exec(url.pathname)
@@ -478,7 +517,7 @@ async function familyProxy(request, env, cors, url) {
   const dispatch = /^workflows\/([^/]+)\/dispatches$/.exec(rest)
   if (request.method === 'POST' && dispatch) {
     const workflow = decodeURIComponent(dispatch[1])
-    if (!FAMILY_WORKFLOWS.has(workflow)) return denied(workflow)
+    if (!familyWorkflowAllowed(env, workflow)) return denied(workflow)
     if (await overQuota(request, env, 'family', Number(env.FAMILY_MAX_PER_HOUR || 300))) {
       return json({ error: 'family hourly limit reached; try again later' }, 429, cors)
     }
@@ -495,7 +534,7 @@ async function familyProxy(request, env, cors, url) {
   const runsList = /^workflows\/([^/]+)\/runs$/.exec(rest)
   if (request.method === 'GET' && runsList) {
     const workflow = decodeURIComponent(runsList[1])
-    if (!FAMILY_WORKFLOWS.has(workflow)) return denied(workflow)
+    if (!familyWorkflowAllowed(env, workflow)) return denied(workflow)
     return passthrough(await gh(env, `/actions/workflows/${workflow}/runs${url.search}`), cors)
   }
 
@@ -503,7 +542,7 @@ async function familyProxy(request, env, cors, url) {
   if (request.method === 'GET' && runRoute) {
     const { res, run, status, workflow } = await runWorkflow(env, runRoute[1])
     if (!run) return passthrough(res, cors)
-    if (!FAMILY_WORKFLOWS.has(workflow)) return denied(workflow)
+    if (!familyWorkflowAllowed(env, workflow)) return denied(workflow)
     if (!runRoute[2]) return json(run, status, cors)
     return passthrough(await gh(env, `/actions/runs/${runRoute[1]}/artifacts${url.search}`), cors)
   }
@@ -516,7 +555,7 @@ async function familyProxy(request, env, cors, url) {
     const runId = art?.workflow_run?.id
     if (!runId) return json({ error: 'artifact has no workflow run' }, 404, cors)
     const { workflow } = await runWorkflow(env, runId)
-    if (!workflow || !FAMILY_WORKFLOWS.has(workflow)) return denied(workflow || 'unknown')
+    if (!workflow || !familyWorkflowAllowed(env, workflow)) return denied(workflow || 'unknown')
     return passthrough(await gh(env, `/actions/artifacts/${zipRoute[1]}/zip`, { redirect: 'follow' }), cors)
   }
 
@@ -796,6 +835,7 @@ export default {
       if (url.pathname.startsWith('/v1/family/')) {
         if (!env.FAMILY_CODE) return json({ error: 'family mode is not configured' }, 503, cors)
         if (!familyAuthorized(request, env)) return json({ error: 'family code required' }, 401, cors)
+        if (url.pathname === '/v1/family/profile' && request.method === 'GET') return await getFamilyProfile(env, cors)
         return await familyProxy(request, env, cors, url)
       }
       if (url.pathname === '/seat-orders') {
@@ -806,6 +846,7 @@ export default {
         return json({ error: 'method not allowed' }, 405, cors)
       }
       if (request.method === 'POST' && url.pathname === '/v1/reason') return await startReasoning(request, env, cors)
+      if (request.method === 'PUT' && url.pathname === '/v1/owner/family-profile') return await putFamilyProfile(request, env, cors)
       if (request.method === 'POST' && url.pathname === '/v1/errors') return await receiveErrors(request, env, cors)
       if (request.method === 'GET' && url.pathname === '/v1/learning') return await exportRecords(request, env, cors, 'learn:')
       if (request.method === 'GET' && url.pathname === '/v1/errors') return await exportRecords(request, env, cors, 'err:')

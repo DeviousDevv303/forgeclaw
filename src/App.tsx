@@ -223,6 +223,7 @@ import { lessonsForPrompt, PROMPT_CANDIDATE_WINDOW, summarizeLearning } from './
 import { heuristicsForPrompt } from './lib/nexusHeuristics'
 import { skillForPrompt } from './lib/skills'
 import { browserPlaybooksForPrompt } from './lib/browserLearning'
+import { publishOwnerProfile, pullFamilyProfile } from './lib/familyProfile'
 import { getFamilyCode, isFamilyCodeRejection, isVisitor, PUBLIC_RELAY_URL, setFamilyCode, validateFamilyCode } from './lib/publicRelay'
 import { toolFetch } from './lib/githubFetch'
 import { checkGithubReadArgs } from './lib/githubArgCheck'
@@ -1195,6 +1196,40 @@ function App() {
       }
     } finally { setFamilyCodeChecking(false) }
   }
+  // Family mode (owner directive 2026-12-07): a device unlocked with the family code gets the
+  // owner's access minus Settings, and follows the owner's current setup (src/lib/familyProfile.ts).
+  const familyMode = Boolean(familyCode) && !ghToken.trim()
+  useEffect(() => { if (familyMode && activeTab === 'settings') setActiveTab('forgemind') }, [familyMode, activeTab])
+  useEffect(() => {
+    if (!familyMode) return
+    let cancelled = false
+    const pull = () => {
+      pullFamilyProfile({ code: familyCode }).then(changed => {
+        // Provider and scaffold are read at startup, so a changed setup takes effect on reload.
+        if (changed && !cancelled) { try { window.location.reload() } catch { /* not in a browser */ } }
+      }).catch(() => { /* relay unreachable: keep the last applied setup */ })
+    }
+    pull()
+    window.addEventListener('focus', pull)
+    return () => { cancelled = true; window.removeEventListener('focus', pull) }
+  }, [familyMode, familyCode])
+  useEffect(() => {
+    // Owner device: publish the current non-secret setup so family devices follow it.
+    if (!ghToken.trim()) return
+    let last = ''
+    const publish = () => {
+      const ownerKey = safeGetItem('fc_relay_owner_key') || ''
+      if (!ownerKey) return
+      const snapshot = JSON.stringify([safeGetItem('fm_provider'), safeGetItem('fc_gh_owner'), safeGetItem('fc_gh_repo'), safeGetItem('fc_owner_scaffold_v1'), safeGetItem('fm_anthropic_model'), safeGetItem('fm_openrouter_model'), safeGetItem('fm_moonshot_model'), safeGetItem('fm_meta_model')])
+      if (snapshot === last) return
+      publishOwnerProfile(ownerKey).then(ok => { if (ok) last = snapshot }).catch(() => { /* retried on the next tick */ })
+    }
+    publish()
+    const timer = setInterval(publish, 60_000)
+    const onHide = () => { if (document.visibilityState === 'hidden') publish() }
+    document.addEventListener('visibilitychange', onHide)
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onHide) }
+  }, [ghToken])
   const [ghRepo, setGhRepo] = useState(() => safeGetItem('fc_gh_repo') || '')
   const [corpus, setCorpus] = useState<CorpusEntry[]>(() => {
     const saved = safeGetItem('forgemind_corpus')
@@ -3528,7 +3563,8 @@ function App() {
     // NEXUS is the owner's private training data: never shown to free-mode visitors.
     ...(isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) ? [] : [{ id: 'nexus' as Tab, label: t('tab.nexus') }]),
     { id: 'activity',    label: t('tab.activity'), badge: unresolvedCount > 0 ? String(unresolvedCount) : activityLog.some(e => e.status === 'running') ? '•' : undefined },
-    { id: 'settings',    label: t('tab.settings') },
+    // Family devices get everything except Settings (owner directive 2026-12-07).
+    ...(familyMode ? [] : [{ id: 'settings' as Tab, label: t('tab.settings') }]),
   ]
 
   return (
@@ -3545,7 +3581,7 @@ function App() {
       {/* Header */}
       <header style={{ borderBottom: '1px solid #1a1a1a', padding: '10px clamp(10px, 3vw, 20px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px 12px', background: '#0a0a0a' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <button onClick={() => setActiveTab('settings')} aria-label="Open settings" style={{ background: 'none', border: 'none', color: '#f97316', fontSize: '18px', cursor: 'pointer', padding: '6px', minWidth: '36px', minHeight: '36px' }}>⚙</button>
+          {!familyMode && <button onClick={() => setActiveTab('settings')} aria-label="Open settings" style={{ background: 'none', border: 'none', color: '#f97316', fontSize: '18px', cursor: 'pointer', padding: '6px', minWidth: '36px', minHeight: '36px' }}>⚙</button>}
           <span style={{ color: '#f97316', fontWeight: 'bold', fontSize: '16px', letterSpacing: '1px' }}>FORGECLAW</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px 12px', flexWrap: 'wrap', justifyContent: 'flex-end', minWidth: 0, flex: '1 1 auto' }}>
@@ -3558,7 +3594,7 @@ function App() {
             <div style={{ display: 'flex', gap: '3px', alignItems: 'center' }}>
               <span
                 title={t('header.ghTitle', { state: t(safeGetItem('gh_token') ? 'state.set' : 'state.notSet') })}
-                onClick={() => setActiveTab('settings')}
+                onClick={() => { if (!familyMode) setActiveTab('settings') }}
                 style={{
                   width: '22px', height: '22px', borderRadius: '3px', cursor: 'pointer',
                   background: safeGetItem('gh_token') ? '#22c55e22' : '#1a1a1a',
@@ -3571,7 +3607,7 @@ function App() {
               {/* WhatsApp dot */}
               <span
                 title={t('header.waTitle', { state: t(waConfigured ? 'state.configured' : 'state.notSet') })}
-                onClick={() => setActiveTab('settings')}
+                onClick={() => { if (!familyMode) setActiveTab('settings') }}
                 style={{
                   width: '22px', height: '22px', borderRadius: '3px', cursor: 'pointer',
                   background: waConfigured ? '#22c55e22' : '#1a1a1a',
@@ -3664,7 +3700,7 @@ function App() {
       <main style={{ flex: 1, display: 'flex', flexDirection: 'column', maxWidth: '800px', margin: '0 auto', width: '100%', padding: '16px', position: 'relative', minHeight: 0, zIndex: 2, isolation: 'isolate', overflow: 'hidden' }}>
 
         {/* ── Settings Tab ── */}
-        {activeTab === 'settings' && (
+        {activeTab === 'settings' && !familyMode && (
           <div style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', padding: '16px 0' }}>
             <div style={{ maxWidth: '480px', margin: '0 auto' }}>
 
