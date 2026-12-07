@@ -87,12 +87,20 @@ function separateRuntimeEnvelope(rawTask: string): { task: string; runtimeContex
  * and filled the gap from the runtime envelope (bankroll, ledger). Envelopes and image payloads are stripped from user turns; tool
  * traffic is left out; the newest turns win the budget, oldest first in the output.
  */
+const CHECKPOINT_ALONE_NOTE = /\n\s*Note: this is the Nexus checkpoint answering alone\b/
+const ATTRIBUTION_NOTE = /\n\s*Note: Nexus Intelligence \([^)]*\) chose to answer in text[\s\S]*$/
+
 export function formatQwenConversation(prior: ReadonlyArray<{ role: string; content: string }>): string {
   const turns: string[] = []
   for (const m of prior.slice(-MAX_CONVERSATION_MESSAGES).reverse()) {
     if (m.role !== 'user' && m.role !== 'assistant') continue
     // The app signs every reply "— ForgeClaw"; the answer-form law forbids the model that sign-off, so it is not fed back as history.
-    const raw = m.role === 'user' ? extractOriginalQwenTask(m.content) : m.content.replace(/\s*[—–-]+\s*ForgeClaw\s*$/i, '').trim()
+    // 2026-12-07 (owner report): a Nexus checkpoint-alone answer is unreliable text, and the old attribution notes are
+    // app chrome; fed back as history they made Qwen answer the earlier exchange instead of the current message.
+    if (m.role === 'assistant' && CHECKPOINT_ALONE_NOTE.test(m.content)) continue
+    const raw = m.role === 'user'
+      ? extractOriginalQwenTask(m.content)
+      : m.content.replace(/\s*[—–-]+\s*ForgeClaw\s*$/i, '').replace(ATTRIBUTION_NOTE, '').trim()
     if (!raw) continue
     const text = raw.length > MAX_CONVERSATION_MESSAGE_CHARS ? `${raw.slice(0, MAX_CONVERSATION_MESSAGE_CHARS)} […]` : raw
     const line = `${m.role === 'user' ? 'User' : 'Assistant'}: ${text}`
@@ -211,8 +219,12 @@ export function buildQwenTaskPayload(rawTask: string, verifiedToolResults = '', 
   // only other limiter.
   const thread = conversation.trim()
   if (thread) {
-    const carried = conversationRelevantToTask(task, thread) ? thread : lastConversationTurns(thread, CONVERSATION_FLOOR_MESSAGES)
-    sections.push(`${CONVERSATION_OPEN}\nThe conversation so far, oldest first. The user's current message may refer back to it ("that", "it", "the last one"); resolve such references from here, not from the runtime envelope:\n${carried.split(CONVERSATION_OPEN).join('').split(CONVERSATION_CLOSE).join('')}\n${CONVERSATION_TOPIC_GUARD}\n${CONVERSATION_CLOSE}`)
+    const followUp = conversationRelevantToTask(task, thread)
+    const carried = followUp ? thread : lastConversationTurns(thread, CONVERSATION_FLOOR_MESSAGES)
+    // A fresh question gets the current message restated after the history (2026-12-07): a small model reads the last
+    // thing it is shown as the question, and an unresolved earlier exchange above the guard otherwise wins.
+    const restated = followUp ? '' : `\nCURRENT MESSAGE (answer this one): ${task.slice(0, 600)}`
+    sections.push(`${CONVERSATION_OPEN}\nThe conversation so far, oldest first. The user's current message may refer back to it ("that", "it", "the last one"); resolve such references from here, not from the runtime envelope:\n${carried.split(CONVERSATION_OPEN).join('').split(CONVERSATION_CLOSE).join('')}\n${CONVERSATION_TOPIC_GUARD}${restated}\n${CONVERSATION_CLOSE}`)
   }
 
   if (asksAboutForgeClawArchitecture(task)) sections.push(FORGECLAW_ARCHITECTURE_CONTEXT)
