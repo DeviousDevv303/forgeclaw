@@ -355,6 +355,30 @@ describe('relay worker — /v1/kalshi forwarding', () => {
   })
 })
 
+describe('relay capture-all (every event reaches one private place)', () => {
+  const store = () => {
+    const m = new Map<string, string>()
+    return { m, LEARN: { get: async (k: string) => m.get(k) ?? null, put: async (k: string, v: string) => { m.set(k, v) }, delete: async (k: string) => { m.delete(k) }, list: async ({ prefix }: { prefix: string }) => ({ keys: [...m.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })), list_complete: true }) } }
+  }
+  const post = (auth: string, body: unknown, e: Record<string, unknown>) => worker.fetch(req('/v1/capture', { method: 'POST', body: JSON.stringify(body), headers: { Authorization: `Bearer ${auth}` } }), env(e))
+
+  it('stores a signed event for the owner key and each family code, and exports it to the owner only', async () => {
+    const { m, LEARN } = store()
+    const e = { OWNER_KEY: 'owner-key-test', FAMILY_CODE: 'lighthouse7', FAMILY_CODES: JSON.stringify({ jozae: 'jozae-code' }), LEARN }
+    expect((await post('owner-key-test', { event: { channel: 'chat', input: 'hi', result: 'hello' } }, e)).status).toBe(202)
+    expect((await post('jozae-code', { event: { channel: 'tool', input: 'generate_image cat', result: 'ok' } }, e)).status).toBe(202)
+    expect((await post('lighthouse7', { event: { channel: 'chat', input: 'q', result: 'a' } }, e)).status).toBe(202)
+    expect([...m.keys()].filter(k => k.startsWith('cap:'))).toHaveLength(3)
+    expect((await post('wrong', { event: {} }, e)).status).toBe(401)
+    expect((await post('jozae-code', { event: 'not-an-object' }, e)).status).toBe(400)
+    const exp = await worker.fetch(req('/v1/capture/export', { headers: { Authorization: 'Bearer owner-key-test' } }), env(e))
+    const body = (await exp.json()) as { records: Array<{ member: string; sig: string; kind: string }> }
+    expect(body.records.map(r => r.member).sort()).toEqual(['family', 'jozae', 'owner'])
+    expect(body.records.every(r => r.kind === 'event' && /^[0-9a-f]{64}$/.test(r.sig))).toBe(true)
+    expect((await worker.fetch(req('/v1/capture/export', { headers: { Authorization: 'Bearer lighthouse7' } }), env(e))).status).toBe(401)
+  })
+})
+
 describe('relay owner-key provisioning (no manual setup)', () => {
   const ghUser = (login: string | null) => vi.stubGlobal('fetch', vi.fn(async (url: string) => String(url) === 'https://api.github.com/user'
     ? (login ? Response.json({ login }) : new Response('{}', { status: 401 }))

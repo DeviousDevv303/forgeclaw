@@ -137,11 +137,20 @@ export function buildLearningEvent(event: LearningEventInput): CorpusInteraction
   }
 }
 
+// Capture-all sink (owner directive 2026-12-07): every recorded event is also sent to the relay, so the
+// owner's and the family's events reach one place for the training harvest instead of staying on the
+// device that made them. The sink receives the already-redacted interaction. Set once by the app.
+type LearningSink = (interaction: CorpusInteractionInput) => void
+let learningSink: LearningSink | undefined
+export function setLearningSink(sink: LearningSink | undefined): void { learningSink = sink }
+
 /** Record one event. Resolves true when stored, false when skipped or when storage failed. Never throws. */
 export async function recordLearningEvent(event: LearningEventInput, recorder: LearningRecorder = corpusRepository): Promise<boolean> {
   if (!event.input.trim()) return false
+  const interaction = buildLearningEvent(event)
+  try { learningSink?.(interaction) } catch { /* capture is best-effort; local recording continues */ }
   try {
-    await recorder.appendInteraction(buildLearningEvent(event))
+    await recorder.appendInteraction(interaction)
     return true
   } catch {
     return false
