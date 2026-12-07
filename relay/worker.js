@@ -481,6 +481,47 @@ async function runWorkflow(env, runId) {
 }
 
 /**
+ * Capture-all (owner directive 2026-12-07: "everything ... every single run goes into corpus").
+ * Every learning event the app records on any device — chat, voice, tool, shell, image, coding,
+ * the owner's and the family's — is also POSTed here, so it lands in one private place instead of
+ * staying on the device that made it. The app sends the event already redacted
+ * (learningEvents.ts buildLearningEvent). Stored under cap: (separate from visitor learn: records,
+ * which the in-app importer reads), signed with OWNER_KEY, exported for the training harvest via
+ * GET /v1/capture/export with the owner key. Private: never on the public repository.
+ */
+const CAPTURE_TTL_S = 365 * 24 * 3600
+const MAX_CAPTURE_BYTES = 48 * 1024
+async function captureEvent(request, env, cors) {
+  const member = familyMemberName(request, env)
+  if (!member) return json({ error: 'family code or owner key required' }, 401, cors)
+  if (!env.LEARN || !env.OWNER_KEY) return json({ error: 'capture is not configured' }, 503, cors)
+  const text = await request.text()
+  if (text.length > MAX_CAPTURE_BYTES) return json({ error: 'event too large' }, 413, cors)
+  let body
+  try { body = JSON.parse(text) } catch { return json({ error: 'body must be JSON {"event": {...}}' }, 400, cors) }
+  const event = body && typeof body === 'object' ? body.event : undefined
+  if (!event || typeof event !== 'object' || Array.isArray(event)) return json({ error: 'event must be an object' }, 400, cors)
+  const ts = new Date().toISOString()
+  const id = crypto.randomUUID().slice(0, 12)
+  const record = { v: 1, kind: 'event', id, ts, member, event }
+  record.sig = await hmacHex(env.OWNER_KEY, canonicalRecord(record))
+  await env.LEARN.put(`cap:${ts}:${id}`, JSON.stringify(record), { expirationTtl: CAPTURE_TTL_S })
+  return json({ ok: true, id }, 202, cors)
+}
+
+async function exportCapture(request, env, cors, url) {
+  if (!env.OWNER_KEY || !sameSecret(request.headers.get('Authorization') || '', `Bearer ${env.OWNER_KEY}`)) return json({ error: 'owner key required' }, 401, cors)
+  if (!env.LEARN) return json({ records: [], complete: true }, 200, cors)
+  const list = await env.LEARN.list({ prefix: 'cap:', limit: 1000, cursor: url.searchParams.get('cursor') || undefined })
+  const records = []
+  for (const key of list.keys) {
+    const value = await env.LEARN.get(key.name)
+    if (value) try { records.push(JSON.parse(value)) } catch { /* skip a corrupt record */ }
+  }
+  return json({ records, complete: list.list_complete !== false, cursor: list.cursor || null }, 200, cors)
+}
+
+/**
  * Owner-key provisioning (owner directive 2026-12-07: no manual setup steps). The owner's app
  * proves it is the owner with the GitHub token it already holds: the relay asks GitHub who the
  * token belongs to and answers with OWNER_KEY only when that login owns this relay's REPO. The
@@ -1183,6 +1224,8 @@ export default {
       }
       if (request.method === 'POST' && url.pathname === '/v1/reason') return await startReasoning(request, env, cors)
       if (request.method === 'GET' && url.pathname === '/v1/owner/key') return await provisionOwnerKey(request, env, cors)
+      if (request.method === 'POST' && url.pathname === '/v1/capture') return await captureEvent(request, env, cors)
+      if (request.method === 'GET' && url.pathname === '/v1/capture/export') return await exportCapture(request, env, cors, url)
       if (request.method === 'PUT' && url.pathname === '/v1/owner/family-profile') return await putFamilyProfile(request, env, cors)
       if (request.method === 'POST' && url.pathname === '/v1/errors') return await receiveErrors(request, env, cors)
       if (request.method === 'GET' && url.pathname === '/v1/learning') return await exportRecords(request, env, cors, 'learn:')

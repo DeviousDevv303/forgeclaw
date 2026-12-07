@@ -179,6 +179,20 @@ describe('family access (locked phone)', () => {
       && (init?.headers as Record<string, string>).Authorization === 'Bearer auto-owner-key')).toBe(true))
   })
 
+  it('a family device sends every recorded event to the relay capture', async () => {
+    localStorage.setItem('forgeclaw_family_code', 'lighthouse-test')
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await renderApp()
+    expect(await screen.findByRole('button', { name: /^NEXUS$/ })).toBeTruthy()
+    const { recordLearningEvent } = await import('./lib/learningEvents')
+    await recordLearningEvent({ channel: 'chat', input: 'make me a game', result: 'here', outcome: 'completed', actor: 'user', lineage: 'qwen', runtime: 'qwen', model: 'qwen3-8b' }, { appendInteraction: async () => undefined })
+    const cap = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/v1/capture'))
+    expect(cap).toBeTruthy()
+    expect((cap![1]?.headers as Record<string, string>).Authorization).toBe('Bearer lighthouse-test')
+    expect(String(cap![1]?.body)).toContain('make me a game')
+  })
+
   it('owner-token browser never sees the family entry (it is already unlocked)', async () => {
     localStorage.setItem('gh_token', 'ghp_owner_token_for_test_only_000000000000')
     await renderApp()

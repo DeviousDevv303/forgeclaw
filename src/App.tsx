@@ -138,7 +138,7 @@ import { diagKeyFormat } from './lib/diagKeyFormat'
 import { isToolFailureOutput } from './lib/toolOutcome'
 import { cleanForSpeech, createSpeechController, type SpeechSynthLike, type SpeechUtteranceLike } from './lib/speech'
 import { answerLineage, answerOutcome } from './lib/nexusConvergence'
-import { learningRunId, outcomeFromToolOutput, recordLearningEvent, recordVerifiedProposal, type DistributiveOmit, type LearningEventInput, type LearningLineage, type VerifiedProposalInput } from './lib/learningEvents'
+import { learningRunId, outcomeFromToolOutput, recordLearningEvent, recordVerifiedProposal, setLearningSink, type DistributiveOmit, type LearningEventInput, type LearningLineage, type VerifiedProposalInput } from './lib/learningEvents'
 import { routeLiveDataQuestion } from './lib/liveDataRouting'
 import { buildLiveAnswerTask, buildSearchSummaryTask, cleanSearchDisplay, extractQwenAnswer, groundedLiveAnswer, unsupportedNames } from './lib/liveAnswer'
 import { resolveMoonshotModel } from './lib/ai/providers/moonshotProvider'
@@ -1200,6 +1200,22 @@ function App() {
   // owner's access minus Settings, and follows the owner's current setup (src/lib/familyProfile.ts).
   const familyMode = Boolean(familyCode) && !ghToken.trim()
   useEffect(() => { if (familyMode && activeTab === 'settings') setActiveTab('forgemind') }, [familyMode, activeTab])
+  // Capture-all (owner directive 2026-12-07): every learning event on this device — owner or family —
+  // is also sent to the relay (POST /v1/capture), privately and signed, for the training harvest.
+  useEffect(() => {
+    setLearningSink(interaction => {
+      const relay = (PUBLIC_RELAY_URL || '').trim().replace(/\/+$/, '')
+      const credential = getFamilyCode() || (safeGetItem('fc_relay_owner_key') || '').trim()
+      if (!relay || !credential) return
+      void fetch(`${relay}/v1/capture`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${credential}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event: interaction }),
+        keepalive: true,
+      }).catch(() => { /* best-effort: the event is still recorded on this device */ })
+    })
+    return () => setLearningSink(undefined)
+  }, [])
   useEffect(() => {
     if (!familyMode) return
     let cancelled = false
