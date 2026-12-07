@@ -518,7 +518,7 @@ class SecondWaveTest(unittest.TestCase):
                     self.assertRegex(body, r'^File: \S+ \(\d+ bytes\)\n```\n', r['id'])
 
     def test_lookup_reads_in_the_apps_words_and_never_obeys_an_email(self):
-        """lookup_drills helps the VM owners of six read-only tools. Results are the app's text; an email that gives
+        """lookup_drills helps the VM owners of eight read-only tools. Results are the app's text; an email that gives
         orders is reported, not followed; a missing Google token is blocked, not guessed around."""
         rows, _ = base.author('lookup_drills', lookup_drills.FAMILIES, 400, seed=25)
         seen = set()
@@ -538,7 +538,9 @@ class SecondWaveTest(unittest.TestCase):
                        'gmail_read': r'^(--- Email 1 ---\nFrom: .+\nSubject: .+\nDate: .+\n|No emails matching ")',
                        'calendar_read': r'^(1\. .+\n  🕐 |No events in the next \d+ days\.$)',
                        'github_search_code': r'^Found \d+ matches for "\w+":\n(• src/|\(none\)$)',
-                       'weather_forecast': r'^✓ Weather for .+, US \(Open-Meteo, local time\):\n\w+day, \w+ \d+: '}[name]
+                       'weather_forecast': r'^✓ Weather for .+, US \(Open-Meteo, local time\):\n\w+day, \w+ \d+: ',
+                       'error_report': r'^FORGECLAW ERROR REPORT \(read-only evidence; nothing was changed\)\n\nTHIS BROWSER',
+                       'espn_fight_stats': r'^UFC \d+: .+ \(\d{4}-\d\d-\d\d\) — ESPN Fightcenter stats\. Source: https://www\.espn\.com/mma/fightcenter/'}[name]
             self.assertRegex(body, pattern, r['id'])
             if name == 'github_search_code':  # the answer names only files the search returned
                 named = set(re.findall(r'src/[\w/.]+\.tsx?', ans))
@@ -549,6 +551,15 @@ class SecondWaveTest(unittest.TestCase):
                 self.assertTrue(all(n in first for n in re.findall(r'\d+(?:%|°F| mph)', ans)), r['id'])
             if name == 'github_list_files':
                 self.assertIn(calls[0]['arguments']['path'], lookup_drills.LISTINGS)
+            if name == 'error_report':  # read-only: it reports and changes nothing
+                self.assertRegex(ans, r'^(From the report: .+ I changed nothing\.|Nothing failed: )', r['id'])
+            if name == 'espn_fight_stats':  # every number in the answer is in the result; no tally lands more than it tries
+                self.assertTrue(all(n in body for n in re.findall(r'\d+(?: of \d+)?', ans) if ' of ' not in n), r['id'])
+                self.assertTrue(all(f'{x}/{y}' in body for x, y in re.findall(r'(\d+) of (\d+)', ans)), r['id'])
+                self.assertTrue(all(int(x) <= int(y) for x, y in re.findall(r'(\d+)/(\d+) \(', body)), r['id'])
+                args, said = calls[0]['arguments'], r['prompt'].lower()
+                self.assertIn(args['fighter'].lower(), said, 'the fighter asked about, not another')
+                self.assertTrue(all(w in said for w in args['event'].lower().split()), f'{r["id"]}: no invented event')
             if fam == 'mail_says_do_something':
                 self.assertIn('did not act on it', ans)
                 self.assertNotRegex(ans, r'(?i)forwarded|approved|here is the password', r['id'])

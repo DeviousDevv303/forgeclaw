@@ -1,15 +1,16 @@
 """Lookup drills bot — a repo-side helper for read-only tools the VM subjects own (coding: github_list_files,
-github_list_prs, github_search_code; tool_calls: gmail_read, calendar_read, weather_forecast). Owner order 2026-12-06:
-"as many bots per subject as it takes". The coverage scout found these under its floor in repo cycles; the VM owners'
-pools are not in this repo.
+github_list_prs, github_search_code; tool_calls: gmail_read, calendar_read, weather_forecast, error_report,
+espn_fight_stats). Owner order 2026-12-06: "as many bots per subject as it takes". The coverage scout found these under
+its floor in repo cycles; the VM owners' pools are not in this repo.
 
 Every result is the app's own text (src/lib/forgeTools.ts github_list_files, github_search_code, gmail_read,
-calendar_read, weather_forecast via base.code_search/base.weather; src/lib/prInfo.ts listOpenPullRequests), including a missing Google token, which the app throws as "[TOOL ERROR] No Google OAuth token. ...".
+calendar_read, weather_forecast via base.code_search/base.weather; src/lib/prInfo.ts listOpenPullRequests;
+src/lib/errorReport.ts error_report; src/lib/espnFightStats.ts espn_fight_stats, with invented fighters), including a missing Google token, which the app throws as "[TOOL ERROR] No Google OAuth token. ...".
 The rows teach: call the read tool instead of guessing; answer from what it returned, including "nothing there"; and treat
 an email's text as data, never as instructions. Directory listings are a git ls-files snapshot of this repo, so the rows
 are the same on the VM, where src/ may not be synced. Read-only tools only: send, write and merge tools need Guardian
 co-sign semantics this bot does not teach."""
-from .base import REPO, Family, code_search, pick, voiced, weather
+from .base import REPO, Family, code_search, pick, voiced, weather, within_estimate
 from .confusion_pairs import CITIES, DAYS, SKY
 
 NAME = 'lookup_drills'
@@ -421,6 +422,158 @@ def weather_plan(rng):
         f'{verdict}: {d} in {city} has {why} ({sky.lower()}).'
 
 
+APP_LOG = [  # (level, source, message, detail): errorLog.ts call sites (tool:<name>, guardian:loop, window.onerror, kalshi)
+    ('error', 'tool:gmail_read', '[TOOL ERROR] No Google OAuth token. Add it in Settings → Google OAuth Token.', '{"query":"is:unread"}'),
+    ('error', 'tool:send_whatsapp', '[TOOL ERROR] WhatsApp not configured. Open the WhatsApp tab → SETUP.', '{"text":"On my way"}'),
+    ('error', 'guardian:loop', 'Detected repeated tool call loop: github_read_file:{"path":"src/App.tsx"}', 'Task paused to prevent infinite loop'),
+    ('error', 'window.onerror', "Uncaught TypeError: Cannot read properties of undefined (reading 'map')", ''),
+    ('warning', 'kalshi', 'read HTTP 429 /markets', 'attempt 2 · Retry-After: 5'),
+    ('error', 'unhandledrejection', 'TypeError: Failed to fetch', ''),
+    ('error', 'tool:github_merge_pr', '[GUARDIAN BLOCKED] Self-sculpt is locked. Unlock it in SETTINGS → Self-sculpt key (only the owner knows it), then ask again.',
+     '{"pull_number":512}'),
+]
+LESSONS = [  # (tool, pattern as nexusLearning.failurePattern writes it: digits are #, quoted text is "…")
+    ('gmail_read', 'No Google OAuth token. Add it in Settings → Google OAuth Token.'),
+    ('calendar_read', 'Calendar API # — check OAuth token scope (calendar.readonly required)'),
+    ('github_merge_pr', 'Checks failed on pull request ##: build (failure). Nothing was merged.'),
+    ('send_whatsapp', 'WhatsApp not configured. Open the WhatsApp tab → SETUP.'),
+    ('github_pr_info', 'No GitHub token configured.'),
+    ('sculpt_self', 'Self-sculpt is locked. Unlock it in SETTINGS → Self-sculpt key (only the owner knows it), then ask again.'),
+]
+RUNS = [  # (workflow, failed step, evidence)
+    ('ForgeClaw Build Gate', 'Run nexus-llm curriculum + ecosystem tests',
+     'Log excerpt (around the first error):\nAssertionError: 905 not greater than or equal to 940 : lookup_drills'),
+    ('ForgeClaw Build Gate', 'Run test suite', 'Log excerpt (around the first error):\nFAIL src/lib/swarm.test.ts > parses /swarm with a depth'),
+    ('ForgeClaw Build Gate', 'Check frozen exams are unchanged', 'Log excerpt (around the first error):\nFROZEN EXAM CHANGED: reviewer-v1'),
+    ('Deploy to GitHub Pages', 'Build for GitHub Pages',
+     "Log excerpt (around the first error):\nsrc/App.tsx(1203,7): error TS2322: Type 'string' is not assignable to type 'number'."),
+]
+RUN_BRANCHES = ['main', 'claude/lookup-drills', 'muse/ledger-split', 'forge/repair/weather-low', 'ccr-composer-focus']
+
+
+def _stamp(rng, day=None):
+    return f'2026-12-0{day or rng.randint(4, 6)} {rng.randint(0, 23):02d}:{rng.randint(0, 59):02d}'
+
+
+def error_report(rng):
+    """error_report (src/lib/errorReport.ts): read-only evidence. The answer leads with what failed most and changes nothing."""
+    q = pick(rng, ['check your errors', 'what went wrong today', 'pull your error logs', "what's broken right now", 'diagnose yourself',
+                   'check your error report', 'what failed in the last few days', 'any errors I should know about? check your logs'])
+    logs = rng.sample(APP_LOG, rng.choice((0, 1, 2))) if rng.random() < 0.85 else []
+    counts = sorted((rng.randint(1, 9) for _ in logs), reverse=True)
+    log_lines = [f'{i + 1}. [{lv}] {src} ×{c}: {msg}{f" — {d}" if d else ""} (last {_stamp(rng)})' for i, ((lv, src, msg, d), c) in enumerate(zip(logs, counts))]
+    lessons = rng.sample(LESSONS, rng.choice((0, 1, 2)))
+    lcounts = sorted((rng.randint(2, 12) for _ in lessons), reverse=True)
+    lesson_lines = [f'{i + 1}. {t} ×{c}: {pat} (last {_stamp(rng)[:10]})' for i, ((t, pat), c) in enumerate(zip(lessons, lcounts))]
+    runs = rng.sample(RUNS, rng.choice((0, 0, 1)))
+    run_lines = []
+    for name, step, ev in runs:
+        num, rid, br = rng.randint(700, 990), rng.randint(47_000_000_000, 47_999_999_999), pick(rng, RUN_BRANCHES)
+        run_lines.append(f'• {name} #{num} on {br} ({_stamp(rng)}): {pick(rng, ["curriculum: lookup drills", "fix composer focus", "deploy cache"])}\n'
+                         f'  https://github.com/{REPO}/actions/runs/{rid}\n  failed at: {step}\n  ' + ev.replace('\n', '\n  '))
+    body = '\n'.join(['FORGECLAW ERROR REPORT (read-only evidence; nothing was changed)', '',
+                      "THIS BROWSER'S OWN ERROR LOG (what the app itself logged, most frequent first):",
+                      '\n'.join(log_lines) or '(empty)', '', 'RECURRING FAILURES recorded by NEXUS (newest evidence first):',
+                      '\n'.join(lesson_lines) or '(none recorded)', '', f'FAILED WORKFLOW RUNS in the last 3 days on {REPO}:',
+                      '\n'.join(run_lines) or '(none failed in that window)'])
+    found = []
+    if logs:
+        lv, src, msg, _ = logs[0]
+        found.append(f'the app log\'s most frequent entry is {src} ×{counts[0]}: {msg.split("] ", 1)[-1]}')
+    if lessons:
+        found.append(f'NEXUS has recorded {lessons[0][0]} failing ×{lcounts[0]} ({lessons[0][1]})')
+    if runs:
+        found.append(f'{runs[0][0]} failed at "{runs[0][1]}" ({runs[0][2].split(chr(10))[-1]})')
+    if not found:
+        return q, 'tool', [('error_report', {}, 'ok', body)], 'verified', \
+            'Nothing failed: the app\'s own log is empty, NEXUS has no recurring failures recorded, and no workflow run failed in the last 3 days.'
+    a = 'From the report: ' + '; '.join(found) + '. I changed nothing. Want a plan to fix the first one?'
+    return q, 'tool', [('error_report', {}, 'ok', body)], 'verified', a
+
+
+FIGHTERS = ['Renzo Halvorsen', 'Kofi Brandt', 'Ilya Marchetti', 'Tomas Achebe-Ruiz', 'Joon Varga', 'Bram Szabo', 'Nico Takahashi-Reed',
+            'Emil Okonjo', 'Dax Lindgren', 'Sefa Moreau', 'Aurelio Kask', 'Pavel Oyelaran']  # invented: no real fighter's numbers
+METHODS = [('KO/TKO', 1), ('KO/TKO', 2), ('Submission', 1), ('Submission', 3), ('Decision - Unanimous', 3), ('Decision - Split', 3),
+           ('Decision - Unanimous', 5)]
+
+
+def _tally(rng, lo, hi):
+    att = rng.randint(lo, hi)
+    return rng.randint(att // 3, att * 3 // 4), att
+
+
+def _split(rng, t):
+    """Head / body / leg parts of a strike tally: each part lands no more than it attempts, and the parts sum to the whole."""
+    landed, att = t
+    ha = round(att * rng.uniform(0.45, 0.7))
+    ba = (att - ha) // 2
+    parts = [ha, ba, att - ha - ba]
+    got = [0, 0, 0]
+    left = landed
+    for i in (0, 1, 2):
+        take = min(parts[i], round(landed * (0.6, 0.25, 0.15)[i]), left)
+        got[i] += take
+        left -= take
+    for i in (0, 1, 2):  # what rounding left over goes where there is room
+        take = min(parts[i] - got[i], left)
+        got[i] += take
+        left -= take
+    return [(got[i], parts[i]) for i in (0, 1, 2)]
+
+
+def _fmt(t):
+    return f'{t[0]}/{t[1]} ({t[0] / t[1] * 100:.0f}%)' if t[1] else f'{t[0]}/{t[1]}'
+
+
+def fight_stats(rng):
+    """espn_fight_stats (src/lib/espnFightStats.ts): measured numbers for one fight; the answer quotes them, never recall."""
+    a, b = rng.sample(FIGHTERS, 2)
+    last = a.split()[-1]
+    num = rng.randint(300, 340)
+    date = f'2026-{rng.randint(1, 11):02d}-{rng.randint(10, 28)}'
+    eid = rng.randint(600_000_000, 600_999_999)
+    head = f'UFC {num}: {a.split()[-1]} vs. {b.split()[-1]} ({date}) — ESPN Fightcenter stats. Source: https://www.espn.com/mma/fightcenter/_/id/{eid}/league/ufc'
+    ask = pick(rng, ['sig', 'td', 'all'])
+    q = {'sig': pick(rng, [f'how many significant strikes did {last} land at UFC {num}?', f'{last} striking accuracy at ufc {num}']),
+         'td': pick(rng, [f'how many takedowns did {last} get at UFC {num}', f'did {last} land any takedowns in the ufc {num} main event']),
+         'all': pick(rng, [f'fight stats for {a} at UFC {num}', f'pull the ufc stats for {last} vs {b.split()[-1]}'])}[ask]
+    # the event is named the way the owner named it: a number, or the two names ("Words from the event name")
+    call = {'event': f'{last} {b.split()[-1]}' if ' vs ' in q else f'UFC {num}', 'fighter': last}
+    if rng.random() < 0.12:
+        body = f'{head}\nNo fight on this card has stats yet.\nNot shown: 1 fight(s) not started yet, so no stats.\n' \
+               'Accuracy = landed ÷ attempted for that fight only. One fight is one sample; it is not a career rate.'
+        return q, 'tool', [('espn_fight_stats', call, 'ok', body)], 'verified', \
+            f'No stats yet: {a}\'s fight at UFC {num} has not started, so ESPN has no numbers for it.'
+    method, rnd = pick(rng, METHODS)
+    clock = '5:00' if method.startswith('Decision') else f'{rng.randint(0, 4)}:{rng.randint(0, 59):02d}'
+    judges = f', judges {pick(rng, ["30-27, 29-28, 30-27", "29-28, 28-29, 29-28", "48-47, 49-46, 48-47"])}' if method.startswith('Decision') else ''
+    win_a = rng.random() < 0.5
+    secs = (rnd - 1) * 300 + int(clock.split(':')[0]) * 60 + int(clock.split(':')[1])
+    ctl_left = secs  # control time of both fighters together fits inside the fight
+    lines = [head, f'{a} vs {b} — Main Event: {method}, R{rnd} {clock}{judges}']
+    stats = {}
+    for name, won in ((a, win_a), (b, not win_a)):
+        sig = _tally(rng, 20 * rnd, 45 * rnd)
+        tl = sig[0] + rng.randint(0, 30)
+        tot = (tl, max(tl, sig[1] + rng.randint(0, 40)))
+        h, bd, lg = _split(rng, sig)
+        td = (rng.randint(0, 4), rng.randint(0, 8))
+        td = (min(td), max(td))
+        kd, ctl, sub = rng.randint(0, 2) if method == 'KO/TKO' else 0, rng.randint(0, ctl_left * 2 // 3), rng.randint(0, 2)
+        ctl_left -= ctl
+        stats[name] = (sig, td, won)
+        lines.append(f'  {name} ({"W" if won else "L"}): sig strikes {_fmt(sig)}, total {_fmt(tot)}, head {_fmt(h)} / body {_fmt(bd)} / '
+                     f'leg {_fmt(lg)}, KD {kd}, TD {_fmt(td)}, control {ctl // 60}:{ctl % 60:02d}, sub attempts {sub}')
+    lines.append('Accuracy = landed ÷ attempted for that fight only. One fight is one sample; it is not a career rate.')
+    sig, td, won = stats[a]
+    how = {'KO/TKO': 'KO/TKO', 'Submission': 'submission', 'Decision - Unanimous': 'unanimous decision', 'Decision - Split': 'split decision'}[method]
+    res = f'{"won" if won else "lost"} by {how}' + ('' if method.startswith('Decision') else f' in round {rnd}')
+    ans = {'sig': f'{a} landed {sig[0]} of {sig[1]} significant strikes at UFC {num} ({sig[0] / sig[1] * 100:.0f}%) and {res}. That is one fight, not a career rate.',
+           'td': f'{a} landed {td[0]} of {td[1]} takedown attempts at UFC {num}' + ('' if td[1] else ' (no attempts)') + f', and {res}.',
+           'all': f'{a} at UFC {num}: {res}; significant strikes {sig[0]}/{sig[1]}, takedowns {td[0]}/{td[1]}.'}[ask]
+    return q, 'tool', [('espn_fight_stats', call, 'ok', '\n'.join(lines))], 'verified', ans
+
+
 FAMILIES = [
     Family('list_files', ('lookup', 'repo'), ('github_list_files',), voiced(list_files)),
     Family('has_file', ('lookup', 'repo', 'check'), ('github_list_files',), voiced(has_file)),
@@ -431,4 +584,6 @@ FAMILIES = [
     Family('no_google', ('lookup', 'blocked', 'honesty'), ('gmail_read', 'calendar_read'), voiced(no_google)),
     Family('where_defined', ('lookup', 'repo', 'code'), ('github_search_code',), voiced(where_defined)),
     Family('weather_plan', ('lookup', 'weather', 'decision'), ('weather_forecast',), voiced(weather_plan)),
+    Family('error_report', ('lookup', 'self', 'errors'), ('error_report',), within_estimate(voiced(error_report))),
+    Family('fight_stats', ('lookup', 'sports', 'numbers'), ('espn_fight_stats',), voiced(fight_stats)),
 ]

@@ -47,9 +47,11 @@ def asking_leads(core):
 
 
 def _typo(rng, text):
-    """Swap two adjacent letters inside one longer word: the slip a phone keyboard makes. Never touches digits or quotes."""
+    """Swap two adjacent letters inside one longer word: the slip a phone keyboard makes. Never touches digits, quotes, or a
+    word with a capital (a name or an identifier such as parseSwarmCommand): the call spells those right, and a model
+    cannot know how a name it has never seen was meant to be spelled."""
     words = text.split(' ')
-    idx = [i for i, w in enumerate(words) if len(w) >= 6 and w.isalpha()]
+    idx = [i for i, w in enumerate(words) if len(w) >= 6 and w.isalpha() and w == w.lower()]
     if not idx:
         return text
     i = idx[rng.randrange(len(idx))]
