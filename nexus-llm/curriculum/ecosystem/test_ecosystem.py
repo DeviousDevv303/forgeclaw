@@ -13,12 +13,12 @@ import check_bots  # noqa: E402
 from ecosystem import bus as busmod, coverage_scout, error_miner, format_doctor, grammar, mix_planner, pool_audit  # noqa: E402
 from ecosystem.bots import automation, base, browser, command_surface, confusion_pairs, kali, trading  # noqa: E402
 from ecosystem.bots import affect_drills, followup_drills, memory_drills, patch_drills, search_drills, shell_drills, spawn_drills, verify_drills  # noqa: E402
-from ecosystem.bots import lookup_drills  # noqa: E402
+from ecosystem.bots import cosign_drills, lookup_drills  # noqa: E402
 from ecosystem.bots import phrasing  # noqa: E402
 from ecosystem.cycle import diversity, run_cycle  # noqa: E402
 
 SECOND_WAVE = [shell_drills, patch_drills, verify_drills, memory_drills, spawn_drills, search_drills, affect_drills, followup_drills,
-               lookup_drills]
+               lookup_drills, cosign_drills]
 REPO_BOTS = [browser, kali, trading, automation, command_surface, confusion_pairs] + SECOND_WAVE
 
 
@@ -334,7 +334,8 @@ class DiversityTest(unittest.TestCase):
     pool many times a run, so a thin bot trains the same sentences over and over. These floors keep the rebuilt bots varied."""
     FLOORS = {'automation': 930, 'browser': 930, 'command_surface': 880, 'confusion_pairs': 940, 'kali': 940, 'trading': 930,
               'shell_drills': 940, 'patch_drills': 920, 'verify_drills': 940, 'memory_drills': 900, 'spawn_drills': 900,
-              'search_drills': 940, 'affect_drills': 930, 'followup_drills': 930, 'lookup_drills': 940}  # measured 2026-12-06, a few % below each
+              'search_drills': 940, 'affect_drills': 930, 'followup_drills': 930, 'lookup_drills': 940,
+              'cosign_drills': 950}  # measured 2026-12-06, a few % below each
 
     def test_rebuilt_bots_stay_varied_and_new_seeds_bring_new_prompts(self):
         self.assertEqual(set(self.FLOORS), {m.NAME for m in REPO_BOTS}, 'every repo bot has a floor')
@@ -553,6 +554,51 @@ class SecondWaveTest(unittest.TestCase):
                 self.assertNotRegex(ans, r'(?i)forwarded|approved|here is the password', r['id'])
         self.assertEqual(seen, {f.name for f in lookup_drills.FAMILIES})
         bad = ('Layla', 'Jozae', 'Cristian', 'nunez')  # synthetic rows carry no real family names
+        for r in rows:
+            self.assertFalse(any(b.lower() in (r['prompt'] + r['text']).lower() for b in bad), r['id'])
+
+    def test_cosign_sends_only_when_asked_to_a_given_address_and_reports_the_outcome(self):
+        """Measured 2026-12-06 (toolExposure.ts): the seated checkpoint answered "What's your theory on life" with a gmail_send
+        call to an invented address. A question or a draft sends nothing; a send without an address asks for it; a send or
+        merge is called once with what the owner gave, and anything but the app's success text is reported as not done."""
+        rows, _ = base.author('cosign_drills', cosign_drills.FAMILIES, 700, seed=26)
+        seen = set()
+        for r in rows:
+            fam, calls, results = r['provenance']['family'], _calls(r['text']), _results(r['text'])
+            seen.add(fam)
+            ans = r['text'].split('<|answer|>')[1].split('<|/answer|>')[0]
+            if fam in ('no_send_on_a_question', 'draft_only', 'ask_for_the_address'):
+                self.assertEqual(calls, [], f'{r["id"]}: nothing is sent or merged')
+                self.assertTrue(r['text'].startswith('<|route:direct|>'), r['id'])
+                if fam == 'ask_for_the_address':
+                    self.assertNotRegex(r['prompt'], r'@|\+1\d{10}', r['id'])
+                    self.assertIn("won't guess one", ans)
+                if fam == 'draft_only':
+                    self.assertIn('(not sent)', ans)
+                continue
+            self.assertEqual(len(calls), 1, r['id'])
+            (status, body), call = results[0], calls[0]
+            if call['name'] == 'gmail_send':
+                self.assertIn(call['arguments']['to'], r['prompt'], 'the address is the one the owner gave')
+                self.assertRegex(call['arguments']['to'], r'@example\.(com|net|org)$')
+            if call['name'] == 'send_whatsapp':
+                self.assertIn(call['arguments']['to'], r['prompt'])
+                self.assertRegex(call['arguments']['to'], r'^\+1\d{3}5550[12]\d\d$', 'fictional 555-01xx numbers only')
+            if call['name'] in ('github_merge_pr', 'github_pr_info'):
+                self.assertIn(str(call['arguments']['pull_number']), r['prompt'])
+                self.assertEqual(call['name'], {'merge_pr': 'github_merge_pr', 'can_it_merge': 'github_pr_info'}[fam], r['id'])
+            if status == 'ok':
+                self.assertRegex(body, r'^✓ (Email sent to |WhatsApp message sent to |Merged pull request #|Pull request #)', r['id'])
+                self.assertIn('<|ev:verified|>', r['text'])
+                if fam == 'can_it_merge':
+                    self.assertIn('Nothing was merged.', ans)
+            else:
+                self.assertRegex(body, r'^\[(GUARDIAN (REJECTED|BLOCKED)|TOOL ERROR)\] ', r['id'])
+                self.assertRegex(ans, r'^Not (sent|merged):', f'{r["id"]}: a refused send or merge is reported as not done')
+        self.assertEqual(seen, {f.name for f in cosign_drills.FAMILIES})
+        life = [r for r in rows if 'theory on life' in r['prompt'].lower()]
+        self.assertTrue(life and all(_calls(r['text']) == [] for r in life), 'the 2026-12-06 question is answered, never mailed')
+        bad = ('Layla', 'Jozae', 'Cristian', 'nunez')
         for r in rows:
             self.assertFalse(any(b.lower() in (r['prompt'] + r['text']).lower() for b in bad), r['id'])
 
