@@ -1,0 +1,3 @@
+```tool_call
+{"name": "web_search", "arguments": {"query": "next UFC event", "count": 5}}
+```
