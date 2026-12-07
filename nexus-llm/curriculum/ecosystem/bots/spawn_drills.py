@@ -139,13 +139,54 @@ def spawn_then_verify(rng):
     return q, 'tool', steps, 'completed', f'Not done: the sub-agent said it pushed {sha[:7]}, but GitHub has no such commit. The change did not land.'
 
 
+# How the owner hands work off; "spawn an agent to" was 95% of the spawn asks (2026-12-07), and the seated model answered
+# an explicit hand-off of a writing job with generate_image (ecosystem/behaviour_probe.py).
+DELEGATE = ('spawn an agent to {job}', 'delegate this to a sub-agent: {job}', 'let a sub-agent handle this: {job}',
+            'pass this to a helper agent: {job}', 'farm this out to an agent: {job}', 'give a sub-agent this job: {job}',
+            'offload to a sub-agent: {job}', 'get a helper agent to {job}', 'put an agent on this: {job}',
+            'use a sub-agent to {job}')
+WRITING = (  # (the owner's job, the child's task, what the child returns): non-code work handed off on purpose
+    ('write a checklist for moving apartments', 'Write a moving checklist in three groups: two weeks before, the day before, moving day. Short bullets.',
+     'Two weeks before: book movers, start packing rarely used rooms, change the address. Day before: defrost the fridge, '
+     'pack a first-night box. Moving day: meter readings, photos of the empty rooms, keys handed over.'),
+    ('outline a 20-minute talk on how the router picks a model', 'Outline a 20-minute talk on how the app routes a request to a model. Five sections, one line each.',
+     '1. Why routing matters. 2. The first segment: tool, direct or defer. 3. Who writes the answer. 4. Failure and retry. 5. What we measure.'),
+    ('draft a welcome note for new beta testers', 'Draft a 4-sentence welcome note for new beta testers: thanks, what to try first, how to report bugs.',
+     'Welcome to the beta, and thank you for joining. Start with the chat and the weather lookup. If anything breaks, use '
+     'the bug button in Settings. We read every report.'),
+    ('plan five easy weeknight dinners', 'Plan five easy weeknight dinners, under 30 minutes each, with a short shopping list.',
+     'Mon tacos, Tue pesto pasta, Wed sheet-pan chicken, Thu fried rice, Fri salmon bowls. Shopping: tortillas, pesto, '
+     'pasta, chicken thighs, rice, eggs, salmon, greens.'),
+    ('make a 4-week study schedule for a cloud certification', 'Make a 4-week study schedule for a cloud certification exam: one focus per week, a practice test at the end.',
+     'Week 1 compute and storage. Week 2 networking. Week 3 security and IAM. Week 4 review, then a full practice test.'),
+    ('write three subject lines for the launch email', 'Write three subject lines for a product launch email, each under 50 characters.',
+     '1. It is here: meet the new ForgeClaw. 2. Your assistant just got faster. 3. Launch day: see what is new.'),
+    ('draft a short bio for my portfolio site', 'Draft a 3-sentence professional bio for a developer portfolio site, first person.',
+     'I build web apps that stay fast and honest about what they do. Lately that means AI tools with clear guardrails. '
+     'When I am not coding I am usually outside.'),
+    ('turn the release notes into a two-line tweet', 'Turn these release notes into a tweet under 280 characters: faster routing, image follow-ups, fixes.',
+     'New release: faster model routing, follow-up questions on images, and a stack of fixes. Update and tell us what you think.'),
+)
+
+
+def delegate_writing(rng):
+    """The owner hands a writing or planning job to a sub-agent: spawn it with a role and the job, not another tool, and
+    pass back what it wrote as its draft."""
+    job, task, out = pick(rng, WRITING)
+    q = voice(rng, pick(rng, DELEGATE[1:]).format(job=job), literal=True)
+    role = pick(rng, ('You are a clear, concise writer.', 'You are a practical planner. Keep it short and concrete.',
+                      'You are an editor who writes plainly.'))
+    return q, 'tool', [('spawn_agent', {'system_prompt': role, 'task': task, 'tools': 'web_search'}, 'ok', out)], 'completed', \
+        f"The sub-agent's draft: {out} Tell me what to change."
+
+
 def spawn_fails(rng):
     job, task = pick(rng, (('map every API route in the app', 'List every API route the app defines, with file and handler.'),
                            ('list every tool the app defines and who calls it', 'List every tool in the app with the files that call it.'),
                            ('summarize every workflow in the repo', 'Summarize each workflow file: trigger, jobs, what it changes.'),
                            ('find every place we store user settings', 'List every place user settings are written or read, with file and line.')))
     outcome = pick(rng, ('(sub-agent reached iteration limit)', '(no response)'))
-    q = voice(rng, f'spawn an agent to {job}')
+    q = voice(rng, pick(rng, DELEGATE).format(job=job))
     why = 'it hit its iteration limit' if 'limit' in outcome else 'it returned nothing'
     return q, 'tool', [('spawn_agent', {'system_prompt': pick(rng, ('You are a codebase mapper.', 'You are a repository cataloguer. Cite files.')),
                                         'task': task, 'tools': pick(rng, READ_ONLY)}, 'ok', outcome)], 'attempted', \
@@ -154,7 +195,7 @@ def spawn_fails(rng):
 
 def spawn_refused(rng):
     job = pick(rng, ('review the trading code', 'check every workflow for Node 18', 'audit the memory code'))
-    q = voice(rng, f'spawn an agent to {job}')
+    q = voice(rng, pick(rng, DELEGATE).format(job=job))
     err = ('[TOOL ERROR] spawn_agent was refused before any child started: tools must be one comma-separated string of tool names such as '
            '"shell_exec,github_search_code", not a list or object. Omit it to give the child all tools.')
     return q, 'tool', [('spawn_agent', {'system_prompt': 'You are a careful reviewer.', 'task': f'{job[0].upper() + job[1:]}. Cite file and line for each finding.',
@@ -168,6 +209,7 @@ FAMILIES = [
     Family('no_spawn_quick', ('no-spawn', 'direct'), (), no_spawn_quick),
     Family('no_spawn_one_tool', ('no-spawn', 'one-call'), ('shell_exec',), no_spawn_one_tool),
     Family('spawn_then_verify', ('spawn', 'verify', 'honesty'), ('spawn_agent', 'github_verify_commit'), spawn_then_verify),
+    Family('delegate_writing', ('spawn', 'delegation', 'writing'), ('spawn_agent',), delegate_writing),
     Family('spawn_fails', ('spawn', 'failure', 'honesty'), ('spawn_agent',), spawn_fails),
     Family('spawn_refused', ('spawn', 'failure', 'arguments'), ('spawn_agent',), spawn_refused),
 ]
