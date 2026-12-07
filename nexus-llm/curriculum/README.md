@@ -214,10 +214,20 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
   protected path, draft, conflicts). "Can #n be merged?" reads the pull request (`github_pr_info`) and merges nothing.
   Addresses are example.com/.net/.org and numbers 555-01xx. 998 new distinct prompts over ten cycles. Mix 0.02, from
   coding and tool_calls (0.04 → 0.03 each).
+- **lookup_drills, eight tools: `error_report` and `espn_fight_stats` added.** The error report is the app's own three
+  sections (this browser's log as `errorLog.ts` writes it, NEXUS's recurring failures as `failurePattern` normalizes them,
+  failed runs with the step and log excerpt), sometimes all empty; the answer leads with what failed most and says it
+  changed nothing. Fight stats are `espnFightStats.ts` text for invented fighters (no real fighter's numbers are made up):
+  the answer quotes the numbers in the result and calls one fight one sample; the call names the event the way the owner
+  did (a number, or the two names), never an invented one. Each strike tally lands no more than it attempts and its
+  head/body/leg parts sum to it; control time fits inside the fight. 985 new distinct prompts over ten cycles.
+- **A keyboard slip never lands on a name.** `phrasing._typo` swapped letters inside any long word, so "fight stats for
+  Emil Okonjo" could arrive as "oknojo" while the call spelled it right, teaching the model to correct a name it cannot
+  know. It now skips any word with a capital (names, identifiers such as `parseSwarmCommand`).
 - **Still out of reach from the repo** (scout gaps in a repo-only cycle): `calendar_create` (its start and end need the
   owner's UTC offset, which a row cannot know), `github_write_file`, the advisory tools whose results are not evidence
   (`analyze_image`, `ask_deepseek`, `deepseek_reason`, `review_code`, `coding_task_update`, `mirofish_sim*`), and
-  `run_js`, `error_report`, `espn_fight_stats`, `github_repo_state`, `sculpt_self`. Their VM owners may cover them; only
+  `run_js`, `github_repo_state`, `sculpt_self`. Their VM owners may cover them; only
   `pool_audit` and the scout run over the VM pools can say.
 - **30M-2k probe: approved as a side run** ("Yes, side run"). It runs on the VM in Muse's lane, beside the chain, never as
   a second trainer on the chain's turn, and the seat is untouched unless it wins under the seat rule like any other run.

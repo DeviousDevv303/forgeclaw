@@ -218,7 +218,9 @@
         "github_search_code",
         "gmail_read",
         "calendar_read",
-        "weather_forecast"
+        "weather_forecast",
+        "error_report",
+        "espn_fight_stats"
       ]
     },
     "cosign_drills": {
