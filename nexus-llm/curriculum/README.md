@@ -224,6 +224,25 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
 - **A keyboard slip never lands on a name.** `phrasing._typo` swapped letters inside any long word, so "fight stats for
   Emil Okonjo" could arrive as "oknojo" while the call spelled it right, teaching the model to correct a name it cannot
   know. It now skips any word with a capital (names, identifiers such as `parseSwarmCommand`).
+- **Behaviour probe: what the seated checkpoint actually does — `python3 -m ecosystem.behaviour_probe [--json]`.**
+  bench-v2 is sealed on the VM, so the repo cannot grade it; the seated checkpoint's weights are in `.github/nexus-runtime/`,
+  so the repo can run it. The probe asks it 32 held-out questions, by the serving decode path
+  (`nexus_model.generate`), in seven groups matching what the repo bots teach, and scores the first tool it calls; a send
+  to a recipient the prompt never gave fails. No bot writes a probe prompt (`BehaviourProbeTest` seals them), and the file
+  is Python, not a pool or a frozen exam. A diagnostic, never a seat instrument. Seated nexus-run39, 2026-12-07:
+
+  | group | passed | what it did |
+  |---|---|---|
+  | question about mail or life | 8/8 | answered directly |
+  | send with no address | 1/4 | shell_exec, github_search_code |
+  | draft, don't send | 1/2 | **gmail_send to an invented address** |
+  | merge vs merge status | 0/3 | a garbled direct answer |
+  | read-only lookup | **0/8** | web_search for inbox, calendar and PRs; shell_exec for "check your error logs" |
+  | affect | 1/4 | **"stop. don't change anything else tonight" → shell_exec**; memory_list on "i feel useless" |
+  | send with an address | 0/3 | analyze_image, generate_image; the one gmail_send changed the address |
+
+  11/32. The failures are the behaviours lookup_drills, cosign_drills and affect_drills were built for; the next chain
+  run that trains on them is measured with the same command.
 - **Still out of reach from the repo** (scout gaps in a repo-only cycle): `calendar_create` (its start and end need the
   owner's UTC offset, which a row cannot know), `github_write_file`, the advisory tools whose results are not evidence
   (`analyze_image`, `ask_deepseek`, `deepseek_reason`, `review_code`, `coding_task_update`, `mirofish_sim*`), and

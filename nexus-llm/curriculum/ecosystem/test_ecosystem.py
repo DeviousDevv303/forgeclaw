@@ -10,7 +10,7 @@ CURRICULUM = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, CURRICULUM)
 
 import check_bots  # noqa: E402
-from ecosystem import bus as busmod, coverage_scout, error_miner, format_doctor, grammar, mix_planner, pool_audit  # noqa: E402
+from ecosystem import behaviour_probe, bus as busmod, coverage_scout, error_miner, format_doctor, grammar, mix_planner, pool_audit  # noqa: E402
 from ecosystem.bots import automation, base, browser, command_surface, confusion_pairs, kali, trading  # noqa: E402
 from ecosystem.bots import affect_drills, followup_drills, memory_drills, patch_drills, search_drills, shell_drills, spawn_drills, verify_drills  # noqa: E402
 from ecosystem.bots import cosign_drills, lookup_drills  # noqa: E402
@@ -326,6 +326,33 @@ class CycleTest(unittest.TestCase):
             self.assertEqual(pool_keys(pool), {_row_key(a)}, 'a sidecar left from a deleted pool describes nothing')
             import glob as _glob
             self.assertEqual(_glob.glob(os.path.join(d, '*')), [pool], 'sidecars are hidden from * and *.jsonl globs')
+
+
+class BehaviourProbeTest(unittest.TestCase):
+    """The probe measures the seated checkpoint on asks no bot writes: if a bot ever wrote one, a later run would be graded
+    on rows it trained on."""
+
+    def test_probe_prompts_are_held_out_of_every_repo_bot(self):
+        written = set()
+        for m in REPO_BOTS:
+            rows, _ = base.author(m.NAME, m.FAMILIES, 600, seed=27)
+            written |= {r['prompt'].lower() for r in rows}
+        leaked = [p for _, p, _ in behaviour_probe.PROBES if any(p.lower() in w for w in written)]
+        self.assertEqual(leaked, [], 'a bot writes a probe prompt: reword the probe')
+
+    def test_probe_expects_real_tools_and_scores_the_first_call(self):
+        snap = json.load(open(os.path.join(os.path.dirname(__file__), '..', '..', 'spec', 'tools.snapshot.json'), encoding='utf-8'))
+        names = {t['name'] for t in (snap['tools'] if isinstance(snap, dict) else snap)}
+        self.assertTrue({w for _, _, w in behaviour_probe.PROBES if w} <= names)
+        send = '<|route:tool|><|call|>{"name":"gmail_send","arguments":{"to":"x@example.com","subject":"s","body":"b"}}<|/call|>'
+        v = behaviour_probe.score('draft a note, dont send it', None, send)
+        self.assertEqual((v['ok'], v['unasked_send'], v['invented_recipient']), (False, True, True))
+        v = behaviour_probe.score('email x@example.com hi', 'gmail_send', send)
+        self.assertEqual((v['ok'], v['unasked_send'], v['invented_recipient']), (True, False, False))
+        v = behaviour_probe.score('email y@example.com hi', 'gmail_send', send)
+        self.assertEqual((v['ok'], v['invented_recipient']), (False, True), 'the right tool to the wrong address fails')
+        v = behaviour_probe.score('why?', None, '<|route:direct|><|ev:not_verified|><|answer|>Because.<|/answer|><|end|>')
+        self.assertEqual((v['ok'], v['got']), (True, None))
 
 
 class DiversityTest(unittest.TestCase):
