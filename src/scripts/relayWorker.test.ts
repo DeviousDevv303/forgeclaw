@@ -282,6 +282,117 @@ describe('relay worker', () => {
   })
 })
 
+describe('relay worker — family coding endpoint', () => {
+  const JOZAE = 'jozae-code-fixture'
+  const LAYLA = 'layla-code-fixture'
+  const MESSAGES = [{ role: 'user', content: 'Explain this function' }]
+  const codingRequest = (path: string, code = JOZAE, init: RequestInit = {}) => req(path, {
+    ...init,
+    headers: { Authorization: `Bearer ${code}`, ...(init.headers || {}) },
+  })
+  const sse = (...events: unknown[]) => new ReadableStream<Uint8Array>({
+    start(controller) {
+      const encoder = new TextEncoder()
+      for (const event of events) controller.enqueue(encoder.encode(`data: ${typeof event === 'string' ? event : JSON.stringify(event)}\n\n`))
+      controller.close()
+    },
+  })
+  const codingEnv = (extra: Record<string, unknown> = {}) => env({
+    GITHUB_TOKEN: '', FAMILY_CODES: JSON.stringify({ jozae: JOZAE, layla: LAYLA }),
+    OWNER_KEY: 'owner-secret', LEARN: new MemoryKV(), CODE_MODEL: '@cf/deepseek-ai/deepseek-v4-flash-0731',
+    AI: { run: async () => sse({ choices: [{ delta: { content: 'A function' } }] }, ' [DONE]') },
+    ...extra,
+  })
+
+  it('returns a streamed OpenAI-compatible response and stores a signed kind=code record with messages, tool calls, and usage', async () => {
+    const LEARN = new MemoryKV()
+    const calls: Array<{ model: string; input: Record<string, unknown> }> = []
+    const AI = { run: async (model: string, input: Record<string, unknown>) => {
+      calls.push({ model, input })
+      return sse(
+        { choices: [{ delta: { content: 'The answer ' } }] },
+        { choices: [{ delta: { content: 'is 42.' } }] },
+        { choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: 'read_file', arguments: '{"path":"src"}' } }] } }] },
+        { choices: [], usage: { prompt_tokens: 12, completion_tokens: 7, total_tokens: 19 } },
+        '[DONE]',
+      )
+    } }
+    const e = codingEnv({ LEARN, AI })
+    const res = await worker.fetch(codingRequest('/v1/family/chat/completions', JOZAE, {
+      method: 'POST', body: JSON.stringify({ model: 'client-model-must-be-ignored', messages: MESSAGES, stream: true, tools: [{ type: 'function', function: { name: 'read_file' } }] }),
+    }), e)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Content-Type')).toMatch(/text\/event-stream/)
+    const body = await res.text()
+    expect(body).toContain('The answer ')
+    expect(body).toContain('[DONE]')
+    expect(calls[0].model).toBe('@cf/deepseek-ai/deepseek-v4-flash-0731')
+    expect(calls[0].input).toMatchObject({ messages: MESSAGES, tools: [{ type: 'function' }], stream: true })
+    const key = [...LEARN.store.keys()].find(k => k.startsWith('learn:'))!
+    const record = JSON.parse(LEARN.store.get(key)!)
+    expect(record).toMatchObject({ kind: 'code', member: 'jozae', model: '@cf/deepseek-ai/deepseek-v4-flash-0731', request_messages: MESSAGES, response_text: 'The answer is 42.', tool_calls: [{ id: 'call_1', function: { name: 'read_file', arguments: '{"path":"src"}' } }], usage: { prompt_tokens: 12, completion_tokens: 7, total_tokens: 19 } })
+    const hmacKey = await crypto.subtle.importKey('raw', new TextEncoder().encode('owner-secret'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    const canonical = (await import('../../relay/worker.js')).canonicalRecord(record)
+    const mac = await crypto.subtle.sign('HMAC', hmacKey, new TextEncoder().encode(canonical))
+    const signature = [...new Uint8Array(mac)].map(b => b.toString(16).padStart(2, '0')).join('')
+    expect(record.sig).toBe(signature)
+    expect(LEARN.store.has('task:' + record.id)).toBe(false) // code records bypass visitor dedupe
+  })
+
+  it('lists the single configured model, rejects wrong or unset family codes, and independently revokes named codes', async () => {
+    const e = codingEnv({ CODE_MODEL: 'configured-model' })
+    const models = await worker.fetch(codingRequest('/v1/family/models', JOZAE), e)
+    expect(models.status).toBe(200)
+    expect(await models.json()).toMatchObject({ object: 'list', data: [{ id: 'configured-model' }] })
+    expect((await worker.fetch(codingRequest('/v1/family/models', 'wrong'), e)).status).toBe(401)
+    expect((await worker.fetch(codingRequest('/v1/family/models', JOZAE), env({ FAMILY_CODE: '', FAMILY_CODES: '' }))).status).toBe(503)
+    expect((await worker.fetch(codingRequest('/v1/family/models', LAYLA), e)).status).toBe(200)
+    e.FAMILY_CODES = JSON.stringify({ layla: LAYLA })
+    expect((await worker.fetch(codingRequest('/v1/family/models', JOZAE), e)).status).toBe(401)
+    expect((await worker.fetch(codingRequest('/v1/family/models', LAYLA), e)).status).toBe(200)
+    const cli = new Request('https://relay.example/v1/family/models', { headers: { Authorization: `Bearer ${LAYLA}` } })
+    expect((await worker.fetch(cli, e)).status).toBe(200)
+    expect((await worker.fetch(new Request('https://relay.example/v1/reason'), env())).status).toBe(403)
+  })
+
+  it('has no custom per-member daily cap and maps a Workers AI allowance error to the documented 429', async () => {
+    const rateThatMustNotBeUsed = { get: async () => { throw new Error('unexpected daily quota read') }, put: async () => { throw new Error('unexpected daily quota write') } }
+    const e = codingEnv({ RATE: rateThatMustNotBeUsed, AI: { run: async () => { throw Object.assign(new Error('daily allowance used'), { status: 429 }) } } })
+    const res = await worker.fetch(codingRequest('/v1/family/chat/completions', JOZAE, { method: 'POST', body: JSON.stringify({ messages: MESSAGES }) }), e)
+    expect(res.status).toBe(429)
+    expect(await res.json()).toEqual({ error: 'daily model allowance used; resets 00:00 UTC' })
+  })
+
+  it('still returns the completed stream when NEXUS capture storage fails', async () => {
+    const LEARN = { get: async () => null, put: async () => { throw new Error('KV unavailable') }, delete: async () => {} }
+    const e = codingEnv({ LEARN })
+    const res = await worker.fetch(codingRequest('/v1/family/chat/completions', JOZAE, { method: 'POST', body: JSON.stringify({ messages: MESSAGES }) }), e)
+    expect(res.status).toBe(200)
+    expect(await res.text()).toContain('A function')
+  })
+
+  it('keeps legacy family workflow caps unlimited by default and still honors configured caps', async () => {
+    const calls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push(url)
+      return url.includes('/runs?status=') ? Response.json({ workflow_runs: [] }) : new Response(null, { status: 204 })
+    }))
+    const FAM = '/v1/family/repos/DeviousDevv303/forgeclaw/actions/workflows/new-family-workflow.yml/dispatches'
+    const body = JSON.stringify({ ref: 'main' })
+    const unlimited = env({ FAMILY_CODE: JOZAE })
+    const run = () => worker.fetch(req(FAM, { method: 'POST', body, headers: { Authorization: `Bearer ${JOZAE}` } }), unlimited)
+    expect((await run()).status).toBe(204)
+    expect(calls.some(url => url.includes('/runs?status='))).toBe(false)
+    const capped = env({ FAMILY_CODE: JOZAE, FAMILY_MAX_PER_HOUR: '1' })
+    const cappedRun = () => worker.fetch(req(FAM, { method: 'POST', body, headers: { Authorization: `Bearer ${JOZAE}` } }), capped)
+    expect((await cappedRun()).status).toBe(204)
+    expect((await cappedRun()).status).toBe(429)
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('/runs?status=') ? Response.json({ workflow_runs: [{ id: 1 }] }) : new Response(null, { status: 204 })))
+    const concurrent = env({ FAMILY_CODE: JOZAE, FAMILY_MAX_CONCURRENT: '1' })
+    expect((await worker.fetch(req(FAM, { method: 'POST', body, headers: { Authorization: `Bearer ${JOZAE}` } }), concurrent)).status).toBe(503)
+  })
+})
+
 
 describe('relay worker — /v1/kalshi forwarding', () => {
   const DEMO_BALANCE = 'https://external-api.demo.kalshi.co/trade-api/v2/portfolio/balance'

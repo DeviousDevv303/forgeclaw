@@ -28,6 +28,61 @@ Cloudflare Worker (`worker.js`, free tier is enough). The model and research rou
   `FAMILY_MAX_PER_HOUR` (dispatches per IP per hour) and `FAMILY_MAX_CONCURRENT` (runs in progress per workflow).
   Rotate the code with `npx wrangler secret put FAMILY_CODE`; family browsers then need the
   new code once.
+- **Family coding endpoint** (`POST /v1/family/chat/completions`, `GET /v1/family/models`): OpenAI-compatible chat completions over a streamed Workers AI binding (`env.AI`), with the server-selected `CODE_MODEL` (default `@cf/deepseek-ai/deepseek-v4-flash-0731`); client-sent model IDs are ignored. There is no separate ForgeClaw per-member daily request cap. Cloudflare's own Workers AI allowance still applies; an exhausted allowance returns `429 {"error":"daily model allowance used; resets 00:00 UTC"}`. Authenticate with the existing `FAMILY_CODE` or a per-person JSON `FAMILY_CODES` secret such as `{"layla":"...","jozae":"..."}`. Set that mapping with `npx wrangler secret put FAMILY_CODES`; removing one mapping entry revokes only that member's coding access. `FAMILY_CODE` remains accepted as the legacy shared credential. The coding endpoint does not require `GITHUB_TOKEN` and does not expose repository or trading routes. Each completed response is captured as a signed `kind: "code"` NEXUS record using `LEARN` and `OWNER_KEY`, including member name, model, request messages, final response text, tool calls, and usage; it uses neither visitor-question dedupe nor the visitor record cap. Capture errors are logged under `err:` when storage permits and never fail the coding response. The family workflow dispatch caps are separate: `FAMILY_MAX_PER_HOUR` and `FAMILY_MAX_CONCURRENT` are both unlimited when unset, and remain enforceable when explicitly configured.
+
+### One-paste Windows family-PC setup
+
+Paste this whole block into PowerShell. It asks once for the relay base URL and the family member's code, installs the official standalone OpenCode CLI without administrator access, fetches the fixed model ID from the authenticated `/models` endpoint, writes the global OpenCode config, saves the code in that Windows user's environment, and launches OpenCode. No repository or GitHub token is needed. OpenCode's official instructions document its [Windows binaries](https://opencode.ai/docs/) and [OpenAI-compatible custom-provider configuration](https://opencode.ai/docs/providers/).
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$relay = (Read-Host 'ForgeClaw relay base URL, e.g. https://YOUR-WORKER.workers.dev').TrimEnd('/')
+if ($relay -notmatch '^https://') { throw 'Use the HTTPS URL of the ForgeClaw relay.' }
+$secureCode = Read-Host 'Family code' -AsSecureString
+$codePtr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureCode)
+try { $code = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($codePtr) }
+finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($codePtr) }
+$headers = @{ Authorization = "Bearer $code" }
+$catalog = Invoke-RestMethod -Uri "$relay/v1/family/models" -Headers $headers
+$modelId = $catalog.data[0].id
+if (-not $modelId) { throw 'The relay did not return a coding model.' }
+
+$arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
+$install = Join-Path $env:LOCALAPPDATA 'Programs\OpenCode'
+$tempZip = Join-Path $env:TEMP 'opencode-family.zip'
+$tempDir = Join-Path $env:TEMP 'opencode-family-extract'
+New-Item -ItemType Directory -Force -Path $install | Out-Null
+Invoke-WebRequest "https://opencode.ai/update/api/latest/cli/opencode/opencode-windows-$arch.zip" -OutFile $tempZip
+if (Test-Path $tempDir) { Remove-Item -Recurse -Force $tempDir }
+Expand-Archive -Path $tempZip -DestinationPath $tempDir -Force
+$binary = Get-ChildItem -Path $tempDir -Filter 'opencode.exe' -Recurse | Select-Object -First 1
+if (-not $binary) { throw 'The OpenCode download did not contain opencode.exe.' }
+Copy-Item $binary.FullName (Join-Path $install 'opencode.exe') -Force
+$userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+if (($userPath -split ';') -notcontains $install) { [Environment]::SetEnvironmentVariable('Path', (($userPath.TrimEnd(';') + ';' + $install).Trim(';')), 'User') }
+$env:Path = "$install;$env:Path"
+[Environment]::SetEnvironmentVariable('FORGECLAW_FAMILY_CODE', $code, 'User')
+$env:FORGECLAW_FAMILY_CODE = $code
+$configDir = Join-Path $HOME '.config\opencode'
+New-Item -ItemType Directory -Force -Path $configDir | Out-Null
+$config = @{
+  '$schema' = 'https://opencode.ai/config.json'
+  model = 'forgeclaw/coding'
+  providers = @{
+    forgeclaw = @{
+      name = 'ForgeClaw Family'
+      env = @('FORGECLAW_FAMILY_CODE')
+      package = '@opencode/ai/providers/openai-compatible'
+      settings = @{ baseURL = "$relay/v1/family" }
+      models = @{ coding = @{ name = 'ForgeClaw Family Coding'; modelID = $modelId } }
+    }
+  }
+}
+$configPath = Join-Path $configDir 'opencode.json'
+[IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json -Depth 12), [Text.UTF8Encoding]::new($false))
+& (Join-Path $install 'opencode.exe')
+```
+
 - **Nexus Isles seat orders** (`/seat-orders`, needs the `OWNER_CODE` secret and the
   separate `GITHUB_TOKEN_NEXUS` secret): the Nexus Isles resident view's orders box
   POSTs owner order entries here, and the relay appends them to the world's orders
@@ -69,8 +124,11 @@ The logging routes:
 - `GET /v1/learning` and `GET /v1/errors` (owner only, needs `OWNER_KEY`): export the stored visitor
   conversations (import them into NEXUS from the NEXUS tab) and error reports.
 
-It cannot write to the repository or run any other workflow or tool. Visitors never see your session:
-your keys, tools, NEXUS and chats live only in your browser.
+The public visitor model and research routes cannot write to the repository or run other workflows or tools.
+The family coding route only calls Workers AI and streams its OpenAI-compatible response; model tool-call
+data is passed through for the OpenCode client and is not executed by the relay. The family Actions proxy
+is separately scoped as described above. Visitors never see your session: your keys, tools, NEXUS and chats
+live only in your browser.
 
 **Limits** (all set in `wrangler.toml`):
 - **Allowed origins:** only the sites listed in `ALLOWED_ORIGINS` can call it.
@@ -98,9 +156,10 @@ needs **no GitHub token and no secrets**. The `/v1/kalshi` route works on its ow
 ```bash
 cd relay
 npx wrangler@4 login
-npx wrangler@4 kv namespace create RATE   # paste the printed id into wrangler.toml, uncommenting the RATE block
 npx wrangler@4 deploy                     # prints https://forgeclaw-relay.<you>.workers.dev
 ```
+
+The current `wrangler.toml` already binds the account's `RATE` namespace. For a different Cloudflare account, create a namespace and replace the ID in that file before deploying.
 
 Then paste the workers.dev URL into ForgeClaw: **Settings → Kalshi trading → Kalshi relay
 URL**. From then on, Kalshi calls the browser cannot make directly — market reads and the
@@ -116,8 +175,7 @@ Two honest limits of the minimal deploy:
 - **Without the `RATE` namespace the relay has no per-IP limit, only the origin check.**
   Every route refuses callers whose `Origin` is not in `ALLOWED_ORIGINS` (wrangler.toml);
   that check always applies, token or no token. The per-IP quotas are the only other brake,
-  and they do nothing until `RATE` exists — skip the `kv namespace create RATE` step and
-  rate limiting is simply off. (With `RATE`, `/v1/kalshi` allows 120 calls an hour per IP.)
+  and they do nothing until `RATE` is bound. (With `RATE`, `/v1/kalshi` allows 120 calls an hour per IP.)
 - The model and research routes answer `503` until `GITHUB_TOKEN` is set, and visitor
   learning and error reports stay off until `LEARN` and `OWNER_KEY` exist. The full deploy
   below turns everything on.
@@ -128,18 +186,18 @@ Two honest limits of the minimal deploy:
    - Repository access: **Only select repositories → forgeclaw**
    - Permissions: **Actions: Read and write**. Nothing else (Metadata: read is automatic).
    - Expiration: your choice; put a reminder to rotate it.
-2. **Deploy the worker** (needs a free Cloudflare account):
+2. **Deploy the worker** (Workers AI billing/allowance depends on your Cloudflare account; no separate model API key is used):
    ```bash
    cd relay
    npx wrangler@4 login
-   npx wrangler@4 kv namespace create RATE      # paste the printed id into wrangler.toml, uncomment the block
-   npx wrangler@4 kv namespace create LEARN     # same: paste the id into the LEARN block
    npx wrangler@4 secret put GITHUB_TOKEN       # paste the token from step 1
    npx wrangler@4 secret put OWNER_KEY          # any long phrase only you know (for NEXUS import)
+   npx wrangler@4 secret put FAMILY_CODES       # optional JSON object for independently revocable coding codes
    npx wrangler@4 secret put RESEND_API_KEY     # free key from https://resend.com (sign up with your email)
    npx wrangler@4 secret put REPORT_EMAIL       # the email you signed up to Resend with
    npx wrangler@4 deploy                        # prints https://forgeclaw-relay.<you>.workers.dev
    ```
+   `wrangler.toml` already binds this account's `RATE` and `LEARN` namespaces and the `AI` Workers AI binding. For a different Cloudflare account, create replacement KV namespaces and update their IDs in the config before deploying. `FAMILY_CODES` is optional; the existing `FAMILY_CODE` remains accepted.
    If your site is served from a custom `.io` domain, add it to `ALLOWED_ORIGINS` (comma-separated)
    before `deploy`, e.g. `https://deviousdevv303.github.io,https://forgeclaw.io`.
 3. **Point the site at it.** GitHub → forgeclaw → Settings → Secrets and variables → Actions →
@@ -152,7 +210,7 @@ Two honest limits of the minimal deploy:
    configured). With the automatic browser send removed, this is empty unless reports are posted
    manually.
 
-Friends and family need **nothing**: no account, no key, no setup. They open the link and type.
+Visitors and family using the ForgeClaw browser app need no account or key. Family members who want the OpenCode coding agent use the one-paste Windows setup above.
 
 ## Check it
 

@@ -8,25 +8,27 @@ REPO = "DeviousDevv303/forgeclaw"
 ALLOWED_ORIGINS = "https://deviousdevv303.github.io"
 MAX_PER_HOUR = "10"
 MAX_CONCURRENT = "3"
+CODE_MODEL = "@cf/deepseek-ai/deepseek-v4-flash-0731"
 
-# Per-IP hourly quota. Create it with: npx wrangler kv namespace create RATE
-# then paste the id it prints here.
-# [[kv_namespaces]]
-# binding = "RATE"
-# id = "<paste id>"
+[ai]
+binding = "AI"
 
-# Visitor conversations (for NEXUS) and error reports from every user.
-# Create it with: npx wrangler kv namespace create LEARN
-# [[kv_namespaces]]
-# binding = "LEARN"
-# id = "<paste id>"
+# Existing RATE namespace for per-IP and optional family workflow quotas.
+[[kv_namespaces]]
+binding = "RATE"
+id = "1129e88db00c4fd7a2136180e1803a90"
+
+# Existing visitor conversations (for NEXUS) and error reports namespace.
+[[kv_namespaces]]
+binding = "LEARN"
+id = "881e1670e1994ad0a81678fbbbc7073f"
 
 # Secrets (never in this file): npx wrangler secret put <NAME>
 #   GITHUB_TOKEN    fine-grained, forgeclaw only, Actions: Read and write
 #   GITHUB_TOKEN_NEXUS  fine-grained, nexus-isles only, Contents: Read and write (seat orders, see README)
 #   FAMILY_CODE     optional; a simple shared code unlocking the family tier (see README)
+#   FAMILY_CODES    optional JSON object mapping independent family coding codes by name, e.g. {"layla":"..."}
 #   OWNER_CODE      optional; the owner's own code, never shared — seat orders only (see README)
 #   OWNER_KEY       a long random phrase; paste the same into ForgeClaw → NEXUS → relay owner key
 #   RESEND_API_KEY  from resend.com (free); error reports are emailed to REPORT_EMAIL
 #   REPORT_EMAIL    the address you signed up to Resend with
-
