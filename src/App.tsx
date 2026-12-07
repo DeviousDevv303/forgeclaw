@@ -224,6 +224,7 @@ import { heuristicsForPrompt } from './lib/nexusHeuristics'
 import { skillForPrompt } from './lib/skills'
 import { browserPlaybooksForPrompt } from './lib/browserLearning'
 import { ensureOwnerKey, publishOwnerProfile, pullFamilyProfile } from './lib/familyProfile'
+import { newerDeployAvailable } from './lib/autoUpdate'
 import { getFamilyCode, isFamilyCodeRejection, isVisitor, PUBLIC_RELAY_URL, setFamilyCode, validateFamilyCode } from './lib/publicRelay'
 import { toolFetch } from './lib/githubFetch'
 import { checkGithubReadArgs } from './lib/githubArgCheck'
@@ -1200,6 +1201,20 @@ function App() {
   // owner's access minus Settings, and follows the owner's current setup (src/lib/familyProfile.ts).
   const familyMode = Boolean(familyCode) && !ghToken.trim()
   useEffect(() => { if (familyMode && activeTab === 'settings') setActiveTab('forgemind') }, [familyMode, activeTab])
+  // Auto-update (owner rule 2026-12-07: no manual steps): on return to the app, reload into a newer deploy — never mid-run.
+  useEffect(() => {
+    let lastCheck = 0
+    const check = () => {
+      if (document.visibilityState === 'hidden' || Date.now() - lastCheck < 60_000) return
+      lastCheck = Date.now()
+      newerDeployAvailable(`${window.location.origin}${import.meta.env.BASE_URL}index.html`).then(newer => {
+        if (newer && !activeRunRef.current) { try { window.location.reload() } catch { /* not in a browser */ } }
+      }).catch(() => { /* offline: try again next time */ })
+    }
+    document.addEventListener('visibilitychange', check)
+    window.addEventListener('focus', check)
+    return () => { document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check) }
+  }, [])
   // Capture-all (owner directive 2026-12-07): every learning event on this device — owner or family —
   // is also sent to the relay (POST /v1/capture), privately and signed, for the training harvest.
   useEffect(() => {

@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { CorpusRepository } from '../corpus'
 import { authorizationPayload, RFC8032_TEST_KEY_ID } from '../corpusAdmissionAuth'
-import { ANSWER_FORM_INSTRUCTIONS, buildQwenTaskPayload, FORGECLAW_ARCHITECTURE_CONTEXT, splitAnswerFormInstructions } from './qwenContext'
+import { ANSWER_FORM_INSTRUCTIONS, buildQwenTaskPayload, formatQwenConversation, FORGECLAW_ARCHITECTURE_CONTEXT, splitAnswerFormInstructions } from './qwenContext'
 import { QWEN_FALLBACK_CHECKPOINT, QWEN_PRIMARY_CHECKPOINT } from '../qwenCheckpoints'
 import { DEFAULT_PROVIDER } from '../providerDefaults'
 import { readFileSync } from 'node:fs'
@@ -142,5 +142,34 @@ describe('Qwen task/context boundary', () => {
     expect(FORGECLAW_ARCHITECTURE_CONTEXT).toContain(`DEFAULT_PROVIDER is \`${DEFAULT_PROVIDER}\``)
     expect(FORGECLAW_ARCHITECTURE_CONTEXT).toContain(QWEN_PRIMARY_CHECKPOINT)
     expect(FORGECLAW_ARCHITECTURE_CONTEXT).not.toMatch(/moonshot`; Moonshot\/Kimi K2\.6 is the primary|deepseek-coder-6\.7b/)
+  })
+})
+
+// Owner report 2026-12-07: "Tell me something you think I'd find interesting" was answered with the earlier UFC
+// exchange, because the history ended on an unresolved correction and a garbled checkpoint-alone reply.
+describe('history cannot hijack a fresh question', () => {
+  const prior = [
+    { role: 'user', content: "What's the next UFC event" },
+    { role: 'assistant', content: 'The next UFC event is UFC 298, March 16, 2024.\nNote: Nexus Intelligence (Run 39) chose to answer in text, which it cannot do reliably yet, so Qwen3-8B wrote this answer. Nexus made the routing decision; Qwen\'s answers are Nexus\'s training data.\n\n— ForgeClaw' },
+    { role: 'user', content: "Thats wrong we're in 2026 sir" },
+    { role: 'assistant', content: 'Ver2026, so noDuck from the plainly.\nNote: this is the Nexus checkpoint answering alone. It is a small tool-call specialist and is not reliable on general questions yet; for those, switch to Qwen or Kimi in Settings.\n\n— ForgeClaw' },
+  ]
+
+  it('drops checkpoint-alone replies and attribution notes from the history', () => {
+    const history = formatQwenConversation(prior)
+    expect(history).not.toContain('noDuck')
+    expect(history).not.toContain('Note: ')
+    expect(history).toContain('Assistant: The next UFC event is UFC 298, March 16, 2024.')
+  })
+
+  it('restates the current message after the history when it is not a follow-up', () => {
+    const payload = buildQwenTaskPayload("Tell me something you think I'd find interesting", '', formatQwenConversation(prior))
+    const ctx = JSON.stringify(payload)
+    expect(ctx).toContain("CURRENT MESSAGE (answer this one): Tell me something you think I'd find interesting")
+  })
+
+  it('does not restate it for a genuine follow-up', () => {
+    const payload = buildQwenTaskPayload('why is that?', '', formatQwenConversation(prior))
+    expect(JSON.stringify(payload)).not.toContain('CURRENT MESSAGE (answer this one)')
   })
 })
