@@ -11,6 +11,7 @@
 // registry keyed by invocation_id, and the App.tsx direct-image fast path
 // attaches it to Message.imageUrl for the existing <img> renderer.
 
+import { hasQueuedUntitledRun, QUEUED_WAIT_MAX_MS, stillQueuedError } from './queuedRun'
 import JSZip from 'jszip'
 import type { ToolContext } from './forgeTools'
 import { isCorrelatedShellRun, type ShellWorkflowRun } from './shellCorrelation'
@@ -76,6 +77,9 @@ function ghHeaders(ctx: ToolContext): Record<string, string> {
   }
 }
 
+// Set by findCorrelatedImageRun: a queued run from this dispatch window has no run-name yet (see queuedRun.ts).
+let lastDiscoveryQueuedPending = false
+
 async function findCorrelatedImageRun(
   ctx: ToolContext,
   owner: string,
@@ -91,6 +95,7 @@ async function findCorrelatedImageRun(
   if (!runsRes.ok) throw new Error(describeGithubHttpFailure(DISCOVERY_STAGE, runsRes.status, runsRes.statusText))
   const runsData = await githubStage(`${DISCOVERY_STAGE} response JSON`, () => runsRes.json()) as { workflow_runs?: Array<Partial<ShellWorkflowRun>> }
   const runs = runsData.workflow_runs || []
+  lastDiscoveryQueuedPending = hasQueuedUntitledRun(runs, dispatchedAt)
   const match = runs.find(run => isCorrelatedShellRun(run, invocationId, dispatchedAt))
   return match as ImageWorkflowRun | undefined
 }
@@ -102,7 +107,9 @@ export async function waitForImageRun(
   invocationId: string,
   dispatchedAt: number,
 ): Promise<ImageWorkflowRun> {
-  const discoveryDeadline = Date.now() + IMAGE_DISCOVERY_TIMEOUT_MS
+  let discoveryDeadline = Date.now() + IMAGE_DISCOVERY_TIMEOUT_MS
+  const queuedPatienceUntil = Date.now() + QUEUED_WAIT_MAX_MS
+  lastDiscoveryQueuedPending = false
   let run: ImageWorkflowRun | undefined
   let attempt = 0
   let lastReadError: string | undefined
@@ -126,7 +133,11 @@ export async function waitForImageRun(
     if (run) break
 
     const remaining = discoveryDeadline - Date.now()
-    if (remaining <= 0) break
+    if (remaining <= 0) {
+      // Queued with no runner yet: keep waiting instead of reporting a lost run.
+      if (lastDiscoveryQueuedPending && Date.now() < queuedPatienceUntil) { discoveryDeadline = Math.min(Date.now() + 60_000, queuedPatienceUntil); continue }
+      break
+    }
 
     const delay = Math.min(
       discoveryDelays[Math.min(attempt, discoveryDelays.length - 1)],
@@ -135,6 +146,8 @@ export async function waitForImageRun(
     attempt += 1
     await new Promise<void>(resolve => setTimeout(resolve, delay))
   }
+
+  if (!run && lastDiscoveryQueuedPending) throw stillQueuedError('image-run-discovery', invocationId)
 
   if (!run && lastReadError) {
     throw new Error(`Image generation dispatched, but GitHub could not be read to find run "${invocationId}" within ${IMAGE_DISCOVERY_TIMEOUT_MS / 1000}s. Last read error: ${lastReadError}`)

@@ -17,6 +17,7 @@
 // (dispatch → discovery → poll → list → download → unzip → extract) instead of
 // collapsing into a meaningless browser "Failed to fetch".
 
+import { hasQueuedUntitledRun, QUEUED_WAIT_MAX_MS, stillQueuedError } from './queuedRun'
 import JSZip from 'jszip'
 import type { ToolContext } from './forgeTools'
 import { isCorrelatedShellRun, explainShellRunMismatch, type ShellWorkflowRun } from './shellCorrelation'
@@ -157,6 +158,9 @@ export function qwenMirrorUrl(owner: string, repo: string, invocationId: string)
   return `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${QWEN_MIRROR_BRANCH}/${QWEN_MIRROR_DIR}/${encodeURIComponent(invocationId)}.txt`
 }
 
+// Set by findRun: a queued run from this dispatch window has no run-name yet (see queuedRun.ts).
+let lastDiscoveryQueuedPending = false
+
 async function findRun(ctx: ToolContext, owner: string, repo: string, invocationId: string, dispatchedAt: number): Promise<QwenWorkflowRun | undefined> {
   const response = await githubStage('qwen-run-discovery GET /actions/workflows/qwen3-8b.yml/runs', () => toolFetch(
     { ...ctx, timeoutMs: QWEN_GITHUB_READ_TIMEOUT_MS },
@@ -169,6 +173,7 @@ async function findRun(ctx: ToolContext, owner: string, repo: string, invocation
   if (!response.ok) throw new Error(describeGithubHttpFailure('qwen-run-discovery GET /actions/workflows/qwen3-8b.yml/runs', response.status, response.statusText))
   const data = await githubStage('qwen-run-discovery response JSON', () => response.json()) as { workflow_runs?: Array<Partial<ShellWorkflowRun>> }
   const runs = data.workflow_runs ?? []
+  lastDiscoveryQueuedPending = hasQueuedUntitledRun(runs, dispatchedAt)
   const matched = runs.find(run => isCorrelatedShellRun(run, invocationId, dispatchedAt))
   if (matched) return matched as QwenWorkflowRun | undefined
 
@@ -185,7 +190,9 @@ async function findRun(ctx: ToolContext, owner: string, repo: string, invocation
 }
 
 export async function waitForQwenRun(ctx: ToolContext, owner: string, repo: string, invocationId: string, dispatchedAt: number): Promise<QwenWorkflowRun> {
-  const discoveryDeadline = Date.now() + DISCOVERY_TIMEOUT_MS
+  let discoveryDeadline = Date.now() + DISCOVERY_TIMEOUT_MS
+  const queuedPatienceUntil = Date.now() + QUEUED_WAIT_MAX_MS
+  lastDiscoveryQueuedPending = false
   let run: QwenWorkflowRun | undefined
   let attempt = 0
   let lastReadError: string | undefined
@@ -206,9 +213,14 @@ export async function waitForQwenRun(ctx: ToolContext, owner: string, repo: stri
     }
     if (run) break
     const remaining = discoveryDeadline - Date.now()
-    if (remaining <= 0) break
+    if (remaining <= 0) {
+      // Queued with no runner yet: keep waiting instead of reporting a lost run.
+      if (lastDiscoveryQueuedPending && Date.now() < queuedPatienceUntil) { discoveryDeadline = Math.min(Date.now() + 60_000, queuedPatienceUntil); continue }
+      break
+    }
     await new Promise(resolve => setTimeout(resolve, Math.min(discoveryDelays[Math.min(attempt++, discoveryDelays.length - 1)], remaining)))
   }
+  if (!run && lastDiscoveryQueuedPending) throw stillQueuedError('qwen-run-discovery', invocationId)
   if (!run && lastReadError) throw new Error(`qwen-run-discovery: Qwen dispatched, but GitHub could not be read to find run "${invocationId}" within ${DISCOVERY_TIMEOUT_MS / 1000}s. Last read error: ${lastReadError}`)
   if (!run) throw new Error(`qwen-run-discovery: Qwen dispatched but correlated run "${invocationId}" was not found within ${DISCOVERY_TIMEOUT_MS / 1000}s.`)
 
