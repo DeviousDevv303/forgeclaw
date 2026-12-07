@@ -27,15 +27,15 @@
 //                     Contents: Read and write. Powers ONLY the /seat-orders routes (Nexus
 //                     Isles owner orders); separate from GITHUB_TOKEN on purpose, so the
 //                     Actions-scoped token above can never write repository contents.
-//   FAMILY_MAX_PER_HOUR    family dispatches per IP per hour, default 300
-//   FAMILY_MAX_CONCURRENT  family-tier runs in progress per workflow, default 6
+//   FAMILY_MAX_PER_HOUR    optional; family dispatches per IP per hour (unset = no limit)
+//   FAMILY_MAX_CONCURRENT  optional; family-tier runs in progress per workflow (unset = no limit)
 //   RESEND_API_KEY   optional secret; with REPORT_EMAIL, error reports are emailed through Resend
 //   REPORT_EMAIL     the owner's email address for error reports
 //   FAMILY_CODES     optional secret; JSON {"member-name":"code"} of per-person codes for
 //                    the family coding routes — each name independently revocable
 //   CODE_MODEL       the Workers AI model the coding routes run (default below); set as a
 //                    worker var at deploy time, never chosen by the client
-//   FAMILY_CODE_MAX_REQ_PER_DAY  coding calls per code per day, default 1500 (RATE KV)
+//   FAMILY_CODE_MAX_REQ_PER_DAY  optional; coding calls per code per day (unset = no cap)
 //   AI               Workers AI binding; powers ONLY the family coding routes
 
 const WORKFLOW = 'qwen3-8b.yml'
@@ -524,10 +524,14 @@ async function familyProxy(request, env, cors, url) {
   if (request.method === 'POST' && dispatch) {
     const workflow = decodeURIComponent(dispatch[1])
     if (!familyWorkflowAllowed(env, workflow)) return denied(workflow)
-    if (await overQuota(request, env, 'family', Number(env.FAMILY_MAX_PER_HOUR || 300))) {
+    // Family dispatch limits are OFF by default (owner directive 2026-12-07: no limits
+    // on family use); each applies only when the owner sets its var to a positive number.
+    const familyHourly = Number(env.FAMILY_MAX_PER_HOUR || 0)
+    if (familyHourly > 0 && await overQuota(request, env, 'family', familyHourly)) {
       return json({ error: 'family hourly limit reached; try again later' }, 429, cors)
     }
-    if (await familyRunsInProgress(env, workflow) >= Number(env.FAMILY_MAX_CONCURRENT || 6)) {
+    const familyConcurrent = Number(env.FAMILY_MAX_CONCURRENT || 0)
+    if (familyConcurrent > 0 && await familyRunsInProgress(env, workflow) >= familyConcurrent) {
       return json({ error: 'family runs are busy; try again in a few minutes' }, 503, cors)
     }
     const body = await request.text()
@@ -619,15 +623,18 @@ export function familyMemberName(request, env) {
 }
 
 /**
- * Spend one daily coding call for a member, or report the cap. Counted per code name in
- * RATE KV (key codecap:<member>:<UTC day>), so the allowance resets at 00:00 UTC; no RATE
- * binding means no cap, matching the relay's other optional-KV behavior. A KV error
- * propagates: the cap is what bounds model spend, so it fails closed like the model
- * routes' quota.
+ * Spend one daily coding call for a member, or report the cap. There is NO cap by
+ * default (owner directive 2026-12-07: no limits on family coding — the only ceiling
+ * is Cloudflare's own model allowance); a cap applies only when the owner sets
+ * FAMILY_CODE_MAX_REQ_PER_DAY to a positive number, counted per code name in RATE KV
+ * (key codecap:<member>:<UTC day>), so it resets at 00:00 UTC. No RATE binding also
+ * means no cap. A KV error propagates: when a cap IS set, it is what bounds model
+ * spend, so it fails closed like the model routes' quota.
  */
 export async function spendCodeCall(env, member) {
   if (!env.RATE) return 'ok'
-  const cap = Number(env.FAMILY_CODE_MAX_REQ_PER_DAY || 1500)
+  const cap = Number(env.FAMILY_CODE_MAX_REQ_PER_DAY || 0)
+  if (!(cap > 0)) return 'ok'
   const key = `codecap:${member}:${new Date().toISOString().slice(0, 10)}`
   const used = Number(await env.RATE.get(key)) || 0
   if (used >= cap) return 'capped'

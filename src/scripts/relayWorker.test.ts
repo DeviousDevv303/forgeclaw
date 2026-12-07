@@ -422,6 +422,24 @@ describe('relay worker family tier', () => {
     expect((await worker.fetch(fam(`${FAM}/workflows/..%2Fsecrets/dispatches`, { method: 'POST', body: '{}' }), famEnv())).status).toBe(403)
   })
 
+  // Owner directive 2026-12-07: the two family dispatch limits are off by default.
+  it('family dispatch limits are off by default and apply only when the owner sets them', async () => {
+    stubGithub(url => url.includes('/runs?status=') ? Response.json({ workflow_runs: Array.from({ length: 10 }, (_, i) => ({ id: i })) }) : null)
+    const hour = new Date().toISOString().slice(0, 13)
+    const saturatedRate = new MemoryKV()
+    await saturatedRate.put(`family:1.2.3.4:${hour}`, '9999')
+    const open = famEnv({ RATE: saturatedRate })
+    // No FAMILY_MAX_PER_HOUR / FAMILY_MAX_CONCURRENT set: neither a saturated hourly
+    // counter nor 10 in-progress runs blocks a family dispatch.
+    expect((await worker.fetch(fam(`${FAM}/workflows/generate-image.yml/dispatches`, { method: 'POST', body: '{}' }), open)).status).toBe(204)
+    const cappedRate = new MemoryKV()
+    await cappedRate.put(`family:1.2.3.4:${hour}`, '1')
+    const capped = famEnv({ RATE: cappedRate, FAMILY_MAX_PER_HOUR: '1' })
+    expect((await worker.fetch(fam(`${FAM}/workflows/generate-image.yml/dispatches`, { method: 'POST', body: '{}' }), capped)).status).toBe(429)
+    const busy = famEnv({ FAMILY_MAX_CONCURRENT: '6' })
+    expect((await worker.fetch(fam(`${FAM}/workflows/generate-image.yml/dispatches`, { method: 'POST', body: '{}' }), busy)).status).toBe(503)
+  })
+
   it('FAMILY_DENY_WORKFLOWS replaces the default deny list; "none" opens everything', async () => {
     stubGithub(() => null)
     const open = famEnv({ FAMILY_DENY_WORKFLOWS: 'none' })
@@ -751,7 +769,7 @@ describe('relay worker — family coding routes', () => {
     },
   })
 
-  function codeEnv(extra: Record<string, unknown> = {}): Record<string, any> {
+  function codeEnv(extra: Record<string, unknown> = {}): Record<string, unknown> {
     return {
       GITHUB_TOKEN: 'test-token',
       FAMILY_CODE: FAMILY,
@@ -769,7 +787,7 @@ describe('relay worker — family coding routes', () => {
     }
   }
 
-  const chat = (e: Record<string, any>, code: string | null, body: Record<string, unknown> = {}) =>
+  const chat = (e: Record<string, unknown>, code: string | null, body: Record<string, unknown> = {}) =>
     worker.fetch(new Request('https://relay.example/v1/family/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(code ? { Authorization: `Bearer ${code}` } : {}) },

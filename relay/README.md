@@ -24,8 +24,9 @@ Cloudflare Worker (`worker.js`, free tier is enough). The model and research rou
   The owner's app publishes its non-secret setup (`PUT /v1/owner/family-profile`, relay owner
   key) and family devices apply it (`GET /v1/family/profile`), so they follow the owner's
   current setup; family devices have no Settings tab. Nothing
-  outside the Actions API and the profile read exists on these routes. Limits: 300 dispatches per IP per hour
-  (`FAMILY_MAX_PER_HOUR`) and 6 runs in progress per workflow (`FAMILY_MAX_CONCURRENT`).
+  outside the Actions API and the profile read exists on these routes. Family dispatch
+  limits are off by default (owner directive 2026-12-07): `FAMILY_MAX_PER_HOUR` and
+  `FAMILY_MAX_CONCURRENT` apply only when the owner sets them.
   Rotate the code with `npx wrangler secret put FAMILY_CODE`; family browsers then need the
   new code once.
 - **Family coding routes** (`GET /v1/family/models`, `POST /v1/family/chat/completions`,
@@ -35,8 +36,10 @@ Cloudflare Worker (`worker.js`, free tier is enough). The model and research rou
   the `CODE_MODEL` var (default `@cf/deepseek-ai/deepseek-v4-flash-0731`); a client-sent
   model is ignored. Auth accepts the shared `FAMILY_CODE` (member `family`) plus per-person
   codes in the `FAMILY_CODES` secret (JSON `{"member-name":"code"}`); removing a name
-  revokes only that code. Each code gets `FAMILY_CODE_MAX_REQ_PER_DAY` calls a day
-  (default 1500, counted in `RATE`, resetting 00:00 UTC); Workers AI allowance exhaustion
+  revokes only that code. There is no per-code call cap by default (owner directive
+  2026-12-07) — the only ceiling is Cloudflare's own model allowance; the owner can set
+  `FAMILY_CODE_MAX_REQ_PER_DAY` to impose one (counted in `RATE`, resetting 00:00 UTC).
+  Workers AI allowance exhaustion
   answers `429 {"error":"daily model allowance used; resets 00:00 UTC"}`. Every completed
   call is stored as a signed `kind: "code"` learning record in `LEARN` (the same
   `learn:<ts>:<id>` OWNER_KEY-signed path as visitor learning, with its own size cap), so
