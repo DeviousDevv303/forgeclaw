@@ -16,6 +16,7 @@
 // Every stage is labelled so a failure identifies WHERE the path broke
 // (dispatch → discovery → poll → list → download → unzip → extract).
 
+import { hasQueuedUntitledRun, QUEUED_WAIT_MAX_MS, stillQueuedError } from './queuedRun'
 import JSZip from 'jszip'
 import type { ToolContext } from './forgeTools'
 import { isCorrelatedShellRun, explainShellRunMismatch, type ShellWorkflowRun } from './shellCorrelation'
@@ -89,6 +90,9 @@ export function nexusMirrorUrl(owner: string, repo: string, invocationId: string
   return `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${NEXUS_MIRROR_BRANCH}/${NEXUS_MIRROR_DIR}/${encodeURIComponent(invocationId)}.txt`
 }
 
+// Set by findRun: a queued run from this dispatch window has no run-name yet (see queuedRun.ts).
+let lastDiscoveryQueuedPending = false
+
 async function findRun(ctx: ToolContext, owner: string, repo: string, invocationId: string, dispatchedAt: number): Promise<NexusWorkflowRun | undefined> {
   const response = await githubStage('nexus-run-discovery GET /actions/workflows/nexus-intelligence.yml/runs', () => toolFetch(
     { ...ctx, timeoutMs: NEXUS_GITHUB_READ_TIMEOUT_MS },
@@ -98,6 +102,7 @@ async function findRun(ctx: ToolContext, owner: string, repo: string, invocation
   if (!response.ok) throw new Error(describeGithubHttpFailure('nexus-run-discovery GET /actions/workflows/nexus-intelligence.yml/runs', response.status, response.statusText))
   const data = await githubStage('nexus-run-discovery response JSON', () => response.json()) as { workflow_runs?: Array<Partial<ShellWorkflowRun>> }
   const runs = data.workflow_runs ?? []
+  lastDiscoveryQueuedPending = hasQueuedUntitledRun(runs, dispatchedAt)
   const matched = runs.find(run => isCorrelatedShellRun(run, invocationId, dispatchedAt))
   if (matched) return matched as NexusWorkflowRun | undefined
 
@@ -113,7 +118,9 @@ async function findRun(ctx: ToolContext, owner: string, repo: string, invocation
 }
 
 export async function waitForNexusRun(ctx: ToolContext, owner: string, repo: string, invocationId: string, dispatchedAt: number): Promise<NexusWorkflowRun> {
-  const discoveryDeadline = Date.now() + DISCOVERY_TIMEOUT_MS
+  let discoveryDeadline = Date.now() + DISCOVERY_TIMEOUT_MS
+  const queuedPatienceUntil = Date.now() + QUEUED_WAIT_MAX_MS
+  lastDiscoveryQueuedPending = false
   let run: NexusWorkflowRun | undefined
   let attempt = 0
   let lastReadError: string | undefined
@@ -131,9 +138,14 @@ export async function waitForNexusRun(ctx: ToolContext, owner: string, repo: str
     }
     if (run) break
     const remaining = discoveryDeadline - Date.now()
-    if (remaining <= 0) break
+    if (remaining <= 0) {
+      // Queued with no runner yet: keep waiting instead of reporting a lost run.
+      if (lastDiscoveryQueuedPending && Date.now() < queuedPatienceUntil) { discoveryDeadline = Math.min(Date.now() + 60_000, queuedPatienceUntil); continue }
+      break
+    }
     await new Promise(resolve => setTimeout(resolve, Math.min(discoveryDelays[Math.min(attempt++, discoveryDelays.length - 1)], remaining)))
   }
+  if (!run && lastDiscoveryQueuedPending) throw stillQueuedError('nexus-run-discovery', invocationId)
   if (!run && lastReadError) throw new Error(`nexus-run-discovery: Nexus dispatched, but GitHub could not be read to find run "${invocationId}" within ${DISCOVERY_TIMEOUT_MS / 1000}s. Last read error: ${lastReadError}`)
   if (!run) throw new Error(`nexus-run-discovery: Nexus dispatched but correlated run "${invocationId}" was not found within ${DISCOVERY_TIMEOUT_MS / 1000}s.`)
 

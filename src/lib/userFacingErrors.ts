@@ -31,6 +31,9 @@ export function isTransientNetworkError(rawMessage: string): boolean {
 /** Convert technical runtime failures into concise, actionable chat responses. */
 export function formatUserFacingError(rawMessage: string): string {
   const message = rawMessage.trim()
+  if (/is still queued on GitHub with no runner/i.test(message)) {
+    return 'Queued on GitHub — no runner has picked it up yet. It is not lost: it runs as soon as GitHub frees a runner. Ask again once the queue moves.'
+  }
   const qwen = formatQwenStageError(message)
   if (qwen) return qwen
   if (/shell execution dispatched but correlated run|correlated run .* not found/i.test(message)) {
