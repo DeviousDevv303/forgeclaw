@@ -412,6 +412,40 @@ describe('relay worker family tier', () => {
     expect(calls.filter(c => c.url.endsWith('/dispatches'))).toHaveLength(0)
   })
 
+  // Owner directive 2026-12-07: family gets the owner's access — any workflow, including ones added later.
+  it('dispatches any repository workflow not on the deny list, including a newly added one', async () => {
+    const calls = stubGithub(() => null)
+    for (const wf of ['nexus-curriculum.yml', 'brand-new-owner-workflow.yml']) {
+      expect((await worker.fetch(fam(`${FAM}/workflows/${wf}/dispatches`, { method: 'POST', body: '{}' }), famEnv())).status).toBe(204)
+    }
+    expect(calls.filter(c => c.url.endsWith('/dispatches'))).toHaveLength(2)
+    expect((await worker.fetch(fam(`${FAM}/workflows/..%2Fsecrets/dispatches`, { method: 'POST', body: '{}' }), famEnv())).status).toBe(403)
+  })
+
+  it('FAMILY_DENY_WORKFLOWS replaces the default deny list; "none" opens everything', async () => {
+    stubGithub(() => null)
+    const open = famEnv({ FAMILY_DENY_WORKFLOWS: 'none' })
+    expect((await worker.fetch(fam(`${FAM}/workflows/trader-agent.yml/dispatches`, { method: 'POST', body: '{}' }), open)).status).toBe(204)
+    const custom = famEnv({ FAMILY_DENY_WORKFLOWS: 'generate-image.yml' })
+    expect((await worker.fetch(fam(`${FAM}/workflows/generate-image.yml/dispatches`, { method: 'POST', body: '{}' }), custom)).status).toBe(403)
+    expect((await worker.fetch(fam(`${FAM}/workflows/trader-agent.yml/dispatches`, { method: 'POST', body: '{}' }), custom)).status).toBe(204)
+  })
+
+  it('mirrors the owner setup: owner key publishes, family code reads, secrets refused', async () => {
+    stubGithub(() => null)
+    const store = new Map<string, string>()
+    const LEARN = { get: async (k: string) => store.get(k) ?? null, put: async (k: string, v: string) => { store.set(k, v) }, delete: async (k: string) => { store.delete(k) }, list: async () => ({ keys: [], list_complete: true }) }
+    const e = famEnv({ OWNER_KEY: 'owner-key-test', LEARN })
+    const put = (auth: string, body: unknown) => worker.fetch(req('/v1/owner/family-profile', { method: 'PUT', body: JSON.stringify(body), headers: { Authorization: `Bearer ${auth}` } }), e)
+    expect((await put(CODE, { settings: { fm_provider: 'qwen' } })).status).toBe(401) // family code is not the owner key
+    expect((await put('owner-key-test', { settings: { fm_provider: 'ghp_abcdefghijklmnopqrstuvwxyz123456' } })).status).toBe(400)
+    expect((await put('owner-key-test', { settings: { fm_provider: 'nexus-intelligence' } })).status).toBe(200)
+    const got = await worker.fetch(fam('/v1/family/profile'), e)
+    expect(got.status).toBe(200)
+    expect(((await got.json()) as { settings: Record<string, string> }).settings.fm_provider).toBe('nexus-intelligence')
+    expect((await worker.fetch(req('/v1/family/profile', { headers: { Authorization: 'Bearer wrong' } }), e)).status).toBe(401)
+  })
+
   it('scopes every route to the relay repository and the Actions API', async () => {
     stubGithub(() => null)
     expect((await worker.fetch(fam('/v1/family/repos/SomeoneElse/other/actions/workflows/generate-image.yml/dispatches', { method: 'POST', body: '{}' }), famEnv())).status).toBe(403)

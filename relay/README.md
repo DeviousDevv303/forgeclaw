@@ -18,10 +18,13 @@ Cloudflare Worker (`worker.js`, free tier is enough). The model and research rou
   secret): the owner's family enters one simple code in ForgeClaw (Settings → GitHub → Family
   code) and gets the owner's interactive surface without holding any token. The app rewrites
   its GitHub Actions API calls to these routes; the relay performs them with its own token and
-  returns GitHub's response verbatim. Only the interactive workflows in the worker's
-  `FAMILY_WORKFLOWS` list can be dispatched or read back (chat, Nexus, images, research,
-  search, browsing, shell, self-sculpt, voice transcription); trading workflows are never in the list, and nothing
-  outside the Actions API exists on these routes. Limits: 300 dispatches per IP per hour
+  returns GitHub's response verbatim. Every workflow in the repository can be dispatched or read
+  back — including ones added later — except those in `FAMILY_DENY_WORKFLOWS` (comma-separated;
+  default `trader-agent.yml,kalshi-snapshot.yml,owner-exit.yml,deploy.yml`; `none` opens all).
+  The owner's app publishes its non-secret setup (`PUT /v1/owner/family-profile`, relay owner
+  key) and family devices apply it (`GET /v1/family/profile`), so they follow the owner's
+  current setup; family devices have no Settings tab. Nothing
+  outside the Actions API and the profile read exists on these routes. Limits: 300 dispatches per IP per hour
   (`FAMILY_MAX_PER_HOUR`) and 6 runs in progress per workflow (`FAMILY_MAX_CONCURRENT`).
   Rotate the code with `npx wrangler secret put FAMILY_CODE`; family browsers then need the
   new code once.

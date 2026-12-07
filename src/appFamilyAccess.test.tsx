@@ -93,8 +93,8 @@ describe('family access (locked phone)', () => {
     await renderApp()
     expect(await screen.findByRole('button', { name: /^NEXUS$/ })).toBeTruthy()
     expect(screen.queryByTestId('family-code-entry')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /^SETTINGS$/i }))
-    expect(await screen.findByText('Kalshi Trading — API Key')).toBeTruthy()
+    // Owner directive 2026-12-07: a family device gets everything except Settings.
+    expect(screen.queryByRole('button', { name: /^SETTINGS$/i })).toBeNull()
   })
 
   it('does not auto-trust an invalid previously stored code', async () => {
@@ -133,6 +133,37 @@ describe('family access (locked phone)', () => {
     expect(localStorage.getItem('forgeclaw_family_code')).toBe('lighthouse-test')
     const { loadToolContext } = await import('./lib/forgeTools')
     expect(loadToolContext().familyCode).toBe('lighthouse-test')
+  })
+
+  // Owner directive 2026-12-07: family devices get the owner's access minus Settings, on the owner's setup.
+  it('a verified family device has no Settings tab and follows the owner setup', async () => {
+    localStorage.setItem('forgeclaw_family_code', 'lighthouse-test')
+    const fetchMock = vi.fn(async (url: string) => String(url).endsWith('/v1/family/profile')
+      ? Response.json({ settings: { fc_owner_scaffold_v1: 'owner scaffold text', fm_provider: 'anthropic', gh_token: 'ghp_never' } })
+      : new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await renderApp()
+    expect(await screen.findByRole('button', { name: /^NEXUS$/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^SETTINGS$/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Open settings' })).toBeNull()
+    await waitFor(() => expect(localStorage.getItem('fc_owner_scaffold_v1')).toBe('owner scaffold text'))
+    expect(localStorage.getItem('fm_provider')).not.toBe('anthropic') // needs a key the family device lacks
+    expect(localStorage.getItem('gh_token')).toBeNull() // never mirrored
+  })
+
+  it('the owner device publishes its non-secret setup with the relay owner key', async () => {
+    localStorage.setItem('gh_token', 'ghp_owner_token_for_test_only_000000000000')
+    localStorage.setItem('fc_relay_owner_key', 'owner-key-test')
+    localStorage.setItem('fc_owner_scaffold_v1', 'scaffold')
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await renderApp()
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/v1/owner/family-profile'))).toBe(true))
+    const [, init] = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/v1/owner/family-profile'))!
+    expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer owner-key-test')
+    const body = JSON.parse(String(init?.body)) as { settings: Record<string, string> }
+    expect(body.settings.fc_owner_scaffold_v1).toBe('scaffold')
+    expect(JSON.stringify(body)).not.toContain('ghp_')
   })
 
   it('owner-token browser never sees the family entry (it is already unlocked)', async () => {
