@@ -43,6 +43,23 @@ export interface FamilyCodeValidationOptions {
   fetchImpl?: typeof fetch
 }
 
+/**
+ * The relay answered and said no (401/403): the code itself is wrong. Only this error may clear
+ * a stored code. Every other failure (relay 503 while unconfigured, network, other status) is
+ * transient and says nothing about the code — clearing on those stranded Layla's device on
+ * 2026-12-06, when every verify ran while the relay still lacked its GITHUB_TOKEN.
+ */
+export class FamilyCodeRejectedError extends Error {
+  constructor(message = 'That family code was not accepted.') {
+    super(message)
+    this.name = 'FamilyCodeRejectedError'
+  }
+}
+
+export function isFamilyCodeRejection(error: unknown): error is FamilyCodeRejectedError {
+  return error instanceof FamilyCodeRejectedError
+}
+
 /** Validate family access through the existing, read-only allowlisted workflow-runs route. */
 export async function validateFamilyCode(code: string, options: FamilyCodeValidationOptions = {}): Promise<void> {
   const relay = (options.relayUrl ?? PUBLIC_RELAY_URL).trim().replace(/\/+$/, '')
@@ -58,7 +75,7 @@ export async function validateFamilyCode(code: string, options: FamilyCodeValida
     throw new Error('Could not reach family access validation. Check your connection and try again.')
   }
   if (response.ok) return
-  if (response.status === 401 || response.status === 403) throw new Error('That family code was not accepted.')
+  if (response.status === 401 || response.status === 403) throw new FamilyCodeRejectedError()
   if (response.status === 503) throw new Error('Family access is not configured on the relay.')
   throw new Error(`Family access could not be verified (relay ${response.status}).`)
 }

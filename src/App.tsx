@@ -223,7 +223,7 @@ import { lessonsForPrompt, PROMPT_CANDIDATE_WINDOW, summarizeLearning } from './
 import { heuristicsForPrompt } from './lib/nexusHeuristics'
 import { skillForPrompt } from './lib/skills'
 import { browserPlaybooksForPrompt } from './lib/browserLearning'
-import { getFamilyCode, isVisitor, PUBLIC_RELAY_URL, setFamilyCode, validateFamilyCode } from './lib/publicRelay'
+import { getFamilyCode, isFamilyCodeRejection, isVisitor, PUBLIC_RELAY_URL, setFamilyCode, validateFamilyCode } from './lib/publicRelay'
 import { toolFetch } from './lib/githubFetch'
 import { checkGithubReadArgs } from './lib/githubArgCheck'
 import { acknowledgeChannelCalls, CHANNEL_CALL_POLL_MS, fetchNewChannelCalls, mergeChannelCalls, readPendingChannelCalls, savePendingChannelCalls, type ChannelCall } from './lib/channelCalls'
@@ -1127,32 +1127,72 @@ function App() {
   // exactly one text box (the composer) until the family member asks for the field.
   const [familyCodeDraft, setFamilyCodeDraft] = useState('')
   const [familyEntryOpen, setFamilyEntryOpen] = useState(false)
+  // Stored-code verification. Only a relay rejection (401/403) clears the stored code; a
+  // transient failure (relay 503, network, other status) keeps it and retries on focus, on
+  // reconnect and every 30s until verified. Tool calls read the stored code directly
+  // (loadToolContext → getFamilyCode), so a kept code keeps working through the relay even
+  // before the UI unlock lands. Root cause of 2026-12-06: the old effect cleared on ANY failure.
   useEffect(() => {
-    const saved = getFamilyCode()
-    if (!saved) return
     let cancelled = false
-    setFamilyCodeChecking(true)
-    validateFamilyCode(saved).then(() => {
-      if (!cancelled) setFamilyCodeState(saved)
-    }).catch(() => {
-      if (!cancelled) { setFamilyCode(''); setFamilyCodeSettingsDraft(''); setFamilyCodeError('The saved family code could not be verified. Enter a valid code to unlock family access.') }
-    }).finally(() => { if (!cancelled) setFamilyCodeChecking(false) })
-    return () => { cancelled = true }
+    let inFlight = false
+    let timer: ReturnType<typeof setInterval> | undefined
+    const stop = () => {
+      if (timer) clearInterval(timer)
+      timer = undefined
+      window.removeEventListener('focus', verify)
+      window.removeEventListener('online', verify)
+    }
+    function verify() {
+      const saved = getFamilyCode()
+      if (!saved || cancelled || inFlight || familyCodeRef.current === saved) return
+      inFlight = true
+      setFamilyCodeChecking(true)
+      validateFamilyCode(saved).then(() => {
+        if (cancelled) return
+        setFamilyCodeState(saved)
+        setFamilyCodeError('')
+        stop()
+      }).catch(error => {
+        if (cancelled) return
+        if (isFamilyCodeRejection(error)) {
+          if (getFamilyCode() === saved) setFamilyCode('')
+          setFamilyCodeSettingsDraft('')
+          setFamilyCodeError('The saved family code could not be verified. Enter a valid code to unlock family access.')
+          stop()
+        } else {
+          setFamilyCodeError('Family code saved on this device. The relay could not confirm it right now; retrying automatically.')
+        }
+      }).finally(() => { inFlight = false; if (!cancelled) setFamilyCodeChecking(false) })
+    }
+    if (!getFamilyCode()) return
+    verify()
+    window.addEventListener('focus', verify)
+    window.addEventListener('online', verify)
+    timer = setInterval(verify, 30_000)
+    return () => { cancelled = true; stop() }
   }, [])
   const submitFamilyCode = async (rawCode: string) => {
     const code = rawCode.trim()
     if (!code) return
     setFamilyCodeError('')
     setFamilyCodeChecking(true)
+    // Persist before validating: a transient relay outage must not leave the device without
+    // its code. Only an explicit relay rejection removes it again.
+    setFamilyCode(code)
+    setFamilyCodeSettingsDraft(code)
     try {
       await validateFamilyCode(code)
-      setFamilyCode(code)
       setFamilyCodeState(code)
-      setFamilyCodeSettingsDraft(code)
       setFamilyCodeDraft('')
       setFamilyEntryOpen(false)
     } catch (error) {
-      setFamilyCodeError(error instanceof Error ? error.message : 'Family access could not be verified.')
+      if (isFamilyCodeRejection(error)) {
+        if (getFamilyCode() === code) setFamilyCode('')
+        setFamilyCodeError(error.message)
+      } else {
+        const reason = error instanceof Error ? error.message : 'Family access could not be verified.'
+        setFamilyCodeError(`Family code saved on this device. ${reason} It will be re-checked automatically.`)
+      }
     } finally { setFamilyCodeChecking(false) }
   }
   const [ghRepo, setGhRepo] = useState(() => safeGetItem('fc_gh_repo') || '')
@@ -4042,7 +4082,10 @@ function App() {
                     type="text"
                     placeholder="Enter the family code"
                     value={familyCodeSettingsDraft}
-                    onChange={e => setFamilyCodeSettingsDraft(e.target.value)}
+                    onChange={e => { setFamilyCodeSettingsDraft(e.target.value); if (e.target.value.trim()) setFamilyCode(e.target.value) }}
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    autoComplete="off"
                     style={{ width: '100%', background: '#0a0a0a', color: '#ccc', border: `1px solid ${familyCode ? '#22c55e44' : '#222'}`, borderRadius: '4px', padding: '8px', fontSize: '12px', fontFamily: 'monospace', outline: 'none', boxSizing: 'border-box' }}
                   />
                   <div style={{ color: '#444', fontSize: '10px', marginTop: '6px' }}>

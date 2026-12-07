@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { FAMILY_CODE_KEY, getFamilyCode, isVisitor, setFamilyCode, validateFamilyCode } from './publicRelay'
+import { FAMILY_CODE_KEY, getFamilyCode, isFamilyCodeRejection, isVisitor, setFamilyCode, validateFamilyCode } from './publicRelay'
 
 class MemoryStorage implements Storage {
   private values = new Map<string, string>()
@@ -52,5 +52,11 @@ describe('family code', () => {
       .rejects.toThrow('Could not reach family access validation')
     await expect(validateFamilyCode('secret-code', { relayUrl: 'https://relay.example', fetchImpl: vi.fn(async () => new Response('{}', { status: 503 })) }))
       .rejects.toThrow('Family access is not configured on the relay.')
+  })
+
+  it('classifies only 401/403 as a rejection of the code itself', async () => {
+    const run = (status: number) => validateFamilyCode('c', { relayUrl: 'https://relay.example', fetchImpl: vi.fn(async () => new Response('{}', { status })) }).catch(e => e)
+    for (const status of [401, 403]) expect(isFamilyCodeRejection(await run(status))).toBe(true)
+    for (const status of [404, 500, 503]) expect(isFamilyCodeRejection(await run(status))).toBe(false)
   })
 })

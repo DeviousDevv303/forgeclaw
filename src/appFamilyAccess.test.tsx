@@ -99,11 +99,40 @@ describe('family access (locked phone)', () => {
 
   it('does not auto-trust an invalid previously stored code', async () => {
     localStorage.setItem('forgeclaw_family_code', 'stale-code')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })))
     await renderApp()
     expect((await screen.findByRole('alert')).textContent).toContain('saved family code could not be verified')
     expect(screen.getByRole('note').textContent).toMatch(/^Free mode:/)
     expect(screen.queryByRole('button', { name: /^NEXUS$/ })).toBeNull()
     expect(localStorage.getItem('forgeclaw_family_code')).toBeNull()
+  })
+
+  // Layla's device, 2026-12-06: every verify ran while the relay 503'd (no GITHUB_TOKEN yet),
+  // the code was never stored, and her image turn ran with no family code in tool context.
+  it('keeps a stored code through a relay outage and unlocks once the relay answers', async () => {
+    localStorage.setItem('forgeclaw_family_code', 'lighthouse-test')
+    let status = 503
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status })))
+    await renderApp()
+    expect((await screen.findByRole('alert')).textContent).toContain('retrying automatically')
+    expect(localStorage.getItem('forgeclaw_family_code')).toBe('lighthouse-test')
+    status = 200
+    fireEvent.focus(window)
+    expect(await screen.findByRole('button', { name: /^NEXUS$/ })).toBeTruthy()
+    expect(localStorage.getItem('forgeclaw_family_code')).toBe('lighthouse-test')
+  })
+
+  it('a newly entered code is saved even when the relay is down at entry time', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })))
+    await renderApp()
+    fireEvent.click(screen.getByRole('button', { name: /^Enter the family code$/ }))
+    fireEvent.change(screen.getByPlaceholderText('Enter the family code'), { target: { value: 'lighthouse-test' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Unlock$/ }))
+    const alerts = await screen.findAllByRole('alert')
+    expect(alerts.some(a => (a.textContent || '').includes('Family code saved on this device'))).toBe(true)
+    expect(localStorage.getItem('forgeclaw_family_code')).toBe('lighthouse-test')
+    const { loadToolContext } = await import('./lib/forgeTools')
+    expect(loadToolContext().familyCode).toBe('lighthouse-test')
   })
 
   it('owner-token browser never sees the family entry (it is already unlocked)', async () => {
