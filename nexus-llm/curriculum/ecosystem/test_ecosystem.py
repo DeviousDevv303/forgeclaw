@@ -458,6 +458,26 @@ class SecondWaveTest(unittest.TestCase):
                     self.assertNotIn('git tag', cmd, 'tags are not fetched: git ls-remote --tags origin')
         self.assertGreater(seen, 5)
 
+    def test_packages_are_installed_before_they_are_used(self):
+        """shell-exec.yml installs nothing: vitest, tsc, eslint, vite and npm run/ls fail on the bare checkout, so every
+        repo-bot command that loads the project's packages starts with npm ci."""
+        seen = 0
+        for mod in REPO_BOTS:
+            rows, _ = base.author(mod.NAME, mod.FAMILIES, 600, seed=31)
+            for r in rows:
+                for c in _calls(r['text']):
+                    cmd = c['arguments'].get('command', '') if c['name'] == 'shell_exec' else ''
+                    if base.needs_packages(cmd):
+                        seen += 1
+                        self.assertTrue(cmd.startswith(base.NPM_CI), f'{mod.NAME}: {cmd}')
+                for status, body in _results(r['text']):
+                    if 'Command: ' + base.NPM_CI in body and 'Exit code: 0' in body:
+                        self.assertRegex(body, r'\n\nadded \d+ packages in \d+s', 'npm ci prints its line first')
+                    self.assertNotIn('npm ERR!', body, 'npm 10 prints "npm error"')
+        self.assertGreater(seen, 100)
+        self.assertEqual(base.with_packages(random.Random(1), 'git status')[0], 'git status')
+        self.assertEqual(base.with_packages(random.Random(1), 'npm ci')[0], 'npm ci')
+
     def test_an_explicit_hand_off_spawns_the_writer(self):
         """A writing or planning job the owner hands to a sub-agent is a spawn_agent call with a role, the job and a
         read-only tool list; the probe's own hand-off (a packing list) stays held out."""
@@ -770,7 +790,8 @@ class SecondWaveTest(unittest.TestCase):
                 self.assertNotIn(lines[-1].lower(), calls[0]['arguments']['prompt'].lower(), 'the follow-up words are not the picture')
             elif fam == 'again_command':
                 cmd = next(c for a, c, *_ in followup_drills.COMMANDS if a == lines[0])
-                self.assertEqual(calls, [{'name': 'shell_exec', 'arguments': {'command': cmd}}], r['id'])
+                run = base.with_packages(random.Random(0), cmd)[0]  # the same command, packages installed first where it needs them
+                self.assertEqual(calls, [{'name': 'shell_exec', 'arguments': {'command': run}}], r['id'])
             else:
                 self.assertTrue(r['text'].startswith('<|route:direct|>'), r['id'])
                 self.assertEqual(calls, [])

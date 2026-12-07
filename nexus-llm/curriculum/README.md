@@ -262,6 +262,21 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
   back and the answer says why instead of calling it the whole history. A test fails any repo bot whose `shell_exec`
   reads history without fetching it. Root-cause option for the owner (protected path, not changed):
   `fetch-depth: 0` with `filter: blob:none` in that checkout would make plain git history commands true.
+- **Packages are installed before they are used (2026-12-07).** The shell runner has Node and npm but no
+  `node_modules`: `shell-exec.yml` checks out the repo and runs the command, nothing else. 334 of 13,600 repo-bot
+  rows ran vitest, tsc, eslint, vite, playwright, `npm run` or `npm ls` on that bare checkout and showed them passing, in
+  shell_drills, verify_drills, memory_drills, followup_drills and command_surface. Checked on a fresh checkout:
+  `npx vitest run` fails with `ERR_MODULE_NOT_FOUND` (vitest.config.ts imports vitest), `npm run lint` and
+  `npm run build` fail the same way, and `npm ls react` prints `(empty)` and exits 1. After `npm ci` (3–6 s locally),
+  the same vitest run passes and `npm ls` shows the version. `base.with_packages` now puts
+  `npm ci --no-audit --no-fund && ` in front of any command that loads the project's packages (one output line), and
+  shows npm ci's `added N packages in Ss` before the command's own output. A test fails any repo bot that skips it.
+  Fixes made at the same time:
+  - npm 10's real messages (`npm error Missing script`, the full `npm ci` out-of-sync text) replace `npm ERR!`;
+  - `npm ls` output has the real shape (`` `-- react@… ``, forgeclaw@0.1.0);
+  - memory_drills runs only the saved commands this repo has (`npm run test:ci` did not exist; it is `npm run test:run`), with vite and vitest output;
+  - followup_drills' fresh runner shows a clean `git status` and `up 2 min`, not local edits and 3 days;
+  - command_surface's literal `npx tsc --version` is now `git --version`.
 - **A plain listing is not a runner dispatch.** shell_drills taught "What files are in {dir}?" as `shell_exec ls`, while
   lookup_drills taught "list the files in {dir}" as `github_list_files`. Those are the same ask with two tools; the runner
   path waits for a GitHub Actions job to start, and the other is one API call. The seated model answered "what files are

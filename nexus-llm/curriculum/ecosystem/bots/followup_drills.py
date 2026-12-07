@@ -8,7 +8,7 @@ one line each (user words, and assistant replies with the app's own notes remove
 then the new message last. The rows teach: carry the earlier subject into the call; apply a change to it; reuse the
 earlier command for "again"; take a photo's description when the owner points at a photo; do not re-run on thanks; and
 say so when there is nothing earlier to refer to."""
-from .base import Family, image_ok, pick, shell_ok, voiced
+from .base import Family, image_ok, pick, shell_ok, voiced, with_packages
 from .phrasing import voice
 
 NAME = 'followup_drills'
@@ -100,7 +100,7 @@ COMMANDS = [  # (how the owner asked, the command, its output, the answer the ap
     ('Build the app', 'npm run build', 'vite v6.0.3 building for production...\n✓ built in 21.4s', 'Ran npm run build: it built in 21.4s.'),
     ('Check the disk', 'df -h /', 'Filesystem  Size  Used Avail Use% Mounted on\n/dev/root    72G   41G   31G  57% /', 'Ran df -h /: 31G free of 72G.'),
     ('How many TypeScript files are there?', 'find src -name "*.ts" | wc -l', '418', 'Ran find src -name "*.ts" | wc -l: 418 files.'),
-    ('Check git status', 'git status --short', ' M src/App.tsx\n?? notes.txt', 'Ran git status --short: 1 modified file, 1 untracked.'),
+    ('Check git status', 'git status --short', '', 'Ran git status --short: clean, nothing changed.'),  # a fresh checkout
     ('What node version is installed?', 'node --version', 'v22.11.0', 'Ran node --version: v22.11.0.'),
     ('Check for type errors', 'npx tsc --noEmit', '', 'Ran npx tsc --noEmit: no type errors.'),
     ('How big is the repo?', 'du -sh .', '412M\t.', 'Ran du -sh .: 412M.'),
@@ -108,7 +108,7 @@ COMMANDS = [  # (how the owner asked, the command, its output, the answer the ap
     ('Check memory', 'free -h', '               total        used        free\nMem:            15Gi       6.1Gi       8.9Gi', 'Ran free -h: 8.9Gi free of 15Gi.'),
     ('Run the linter', 'npm run lint', '> forgeclaw@0.0.0 lint\n> eslint .', 'Ran npm run lint: no lint errors.'),
     ('Show the last commit', 'git log -1 --oneline', '33a60e5b curriculum: rebuild six drill bots on banks', 'Ran git log -1 --oneline: 33a60e5b.'),
-    ('How long has the box been up?', 'uptime', ' 14:02:11 up 3 days,  4:11,  0 users,  load average: 0.42, 0.38, 0.30', 'Ran uptime: up 3 days, load 0.42.'),
+    ('How long has the box been up?', 'uptime', ' 14:02:11 up 2 min,  0 users,  load average: 0.42, 0.38, 0.30', 'Ran uptime: up 2 min (a fresh runner), load 0.42.'),
     ('List the workflows', 'ls .github/workflows | wc -l', '61', 'Ran ls .github/workflows | wc -l: 61 workflow files.'),
 ]
 AGAINS = ['do it again', 'run it again', 'rerun that', 'run that again', 'do that one more time', 'run it one more time',
@@ -180,9 +180,10 @@ def thanks(rng):
 
 def again_command(rng):
     asked, cmd, out, shown = pick(rng, COMMANDS)
+    cmd, out = with_packages(rng, cmd, out)
     return f'{asked}\n{shown}\n{_say(rng, AGAINS, AGAIN_BITS)}', 'tool', \
         [('shell_exec', {'command': cmd}, 'ok', shell_ok(rng, cmd, out))], \
-        'verified', f'Ran {cmd} again. Same result: {shown.split(": ", 1)[-1]}'
+        'verified', f'Ran {shown.split(": ", 1)[0][4:]} again. Same result: {shown.split(": ", 1)[-1]}'
 
 
 def nothing_earlier(rng):

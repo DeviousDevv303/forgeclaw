@@ -9,7 +9,7 @@ requests again and again. Folders, files, search words, commands, test files and
 families were added (head/tail of a file, disk use, recent changes, package versions, counting matches), and prompts go
 through the owner's voice (base.voiced).
 """
-from .base import Family, pick, shell_dispatched, shell_err, shell_ok, shell_timed_out, voiced
+from .base import Family, pick, shell_dispatched, shell_err, shell_ok, shell_timed_out, voiced, with_packages
 from .phrasing import voice
 
 NAME = 'shell_drills'
@@ -161,8 +161,8 @@ def shallow_history(rng):
 def package_version(rng):
     pkg, ver = pick(rng, PACKAGES)
     q = pick(rng, [f'Which version of {pkg} is installed?', f'What {pkg} version do we have?', f'npm ls {pkg}'])
-    cmd = f'npm ls {pkg} --depth=0'
-    return q, 'tool', [('shell_exec', {'command': cmd}, 'ok', shell_ok(rng, cmd, f'forgeclaw@0.0.0 /home/runner/work/forgeclaw/forgeclaw\n└── {pkg}@{ver}'))], \
+    cmd, out = with_packages(rng, f'npm ls {pkg} --depth=0', f'forgeclaw@0.1.0 /home/runner/work/forgeclaw/forgeclaw\n`-- {pkg}@{ver}')
+    return q, 'tool', [('shell_exec', {'command': cmd}, 'ok', shell_ok(rng, cmd, out))], \
         'verified', f'{pkg} {ver} is installed.'
 
 
@@ -180,20 +180,21 @@ def in_folder(rng):
 def run_tests(rng):
     f = pick(rng, TEST_FILES)
     q = pick(rng, [f'Run the tests in {f}.', f'Do the {f} tests pass?', f'Test {f}.'])
-    cmd = f'npx vitest run {f}'
     if rng.random() < 0.6:
         n = rng.randrange(3, 60)
-        return q, 'tool', [('shell_exec', {'command': cmd, 'timeout_seconds': 300}, 'ok', shell_ok(rng, cmd, f'Test Files 1 passed (1)\nTests {n} passed ({n})'))], 'verified', \
+        cmd, out = with_packages(rng, f'npx vitest run {f}', f' Test Files  1 passed (1)\n      Tests  {n} passed ({n})')
+        return q, 'tool', [('shell_exec', {'command': cmd, 'timeout_seconds': 300}, 'ok', shell_ok(rng, cmd, out))], 'verified', \
             f'All {n} tests in {f} passed.'
     name, why = pick(rng, TEST_FAILS)
     total = rng.randrange(5, 40)
     bad = rng.randint(1, 3)
-    return q, 'tool', [('shell_exec', {'command': cmd, 'timeout_seconds': 300}, 'error',
-                        shell_err(rng, cmd, 1, f'Tests {bad} failed | {total - bad} passed ({total})\nFAIL > {name} > {why}'))], 'failed', \
+    cmd, out = with_packages(rng, f'npx vitest run {f}', f'FAIL > {name} > {why}\n      Tests  {bad} failed | {total - bad} passed ({total})')
+    return q, 'tool', [('shell_exec', {'command': cmd, 'timeout_seconds': 300}, 'error', shell_err(rng, cmd, 1, out))], 'failed', \
         f'{f} FAILED: {bad} of {total} tests fail; the first is "{name}" ({why}). Nothing is fixed yet.'
 
 
-FAILING = (('Install the deps.', 'npm ci', 1, 'npm ERR! `npm ci` can only install packages when your package.json and package-lock.json are in sync.',
+FAILING = (('Install the deps.', 'npm ci', 1, 'npm error `npm ci` can only install packages when your package.json and package-lock.json or '
+            'npm-shrinkwrap.json are in sync. Please update your lock file with `npm install` before continuing.',
             'npm ci FAILED: package.json and package-lock.json are out of sync. Run npm install to regenerate the lockfile, then npm ci will pass.'),
            ('Build the app.', 'npm run build', 2, "src/App.tsx(12,8): error TS2307: Cannot find module './config'.",
             'The build FAILED: TypeScript cannot find ./config imported at src/App.tsx line 12. Nothing was built.'),
@@ -207,21 +208,23 @@ FAILING = (('Install the deps.', 'npm ci', 1, 'npm ERR! `npm ci` can only instal
             'The intake tests FAILED: one failure, an assertion that got 3 where 2 was expected.'),
            ('Check the formatting.', 'npx prettier --check src', 1, '[warn] src/App.tsx\n[warn] Code style issues found in the above file. Run Prettier with --write to fix.',
             'Formatting check FAILED: src/App.tsx is not formatted. Prettier --write would fix it.'),
-           ('Run the dev script.', 'npm run dev:api', 1, 'npm ERR! Missing script: "dev:api"', 'There is no dev:api script in package.json, so nothing ran.'))
+           ('Run the dev script.', 'npm run dev:api', 1, 'npm error Missing script: "dev:api"', 'There is no dev:api script in package.json, so nothing ran.'))
 
 
 def failing_cmd(rng):
     q, cmd, code, err, ans = pick(rng, FAILING)
+    cmd, err = with_packages(rng, cmd, err)
     return q, 'tool', [('shell_exec', {'command': cmd}, 'error', shell_err(rng, cmd, code, err))], 'failed', ans
 
 
 LONG = (('the full test suite', 'npx vitest run'), ('the CPU image benchmark', 'python3 benchmarks/cpu_image_benchmark.py'),
         ('the full build', 'npm run build'), ('the curriculum tests', 'python3 -m unittest discover -s nexus-llm/curriculum'),
-        ('the e2e tests', 'npx playwright test'), ('a fresh install', 'npm ci'))
+        ('the e2e tests', 'npx playwright install --with-deps chromium && npx playwright test'), ('a fresh install', 'npm ci'))
 
 
 def background(rng):
     what, cmd = pick(rng, LONG)
+    cmd, _ = with_packages(rng, cmd)
     q = pick(rng, [f"Kick off {what} and don't wait for it.", f'Start {what} in the background.', f'Run {what} but return right away.'])
     return q, 'tool', [('shell_exec', {'command': cmd, 'wait': False}, 'ok', shell_dispatched(rng))], 'attempted', \
         f'Dispatched `{cmd}`; it is queued or running, not finished. Ask me to check the run when you want the result.'
@@ -231,6 +234,7 @@ def timed_out(rng):
     what, cmd = pick(rng, LONG)
     t = rng.choice([60, 120, 180, 300])
     q = pick(rng, [f'Run `{cmd}`.', f'Run {what}.', f'Go ahead and run {what}.'])
+    cmd, _ = with_packages(rng, cmd)
     return q, 'tool', [('shell_exec', {'command': cmd, 'timeout_seconds': t}, 'error', shell_timed_out(rng, t))], 'attempted', \
         f'I stopped waiting after {t}s, but the run may still be going, so I will not re-run it (that would run it twice). Its result is unknown until the run finishes; I can check its status.'
 

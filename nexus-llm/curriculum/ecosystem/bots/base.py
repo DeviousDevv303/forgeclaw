@@ -9,6 +9,7 @@ Every row is built with grammar.transcript and must pass grammar.check_transcrip
 """
 import hashlib
 import random
+import re
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -132,6 +133,27 @@ def pick(rng, seq):
 def _shell_ids(rng):
     run = rng.randrange(1000, 9999)
     return run, f'shell-{1796500000000 + rng.randrange(10**8)}-' + ''.join(rng.choice('abcdefghijklmnopqrstuvwxyz0123456789') for _ in range(6))
+
+
+# The shell runner has Node and npm but no node_modules: .github/workflows/shell-exec.yml checks out the repo and runs the
+# command, nothing else. A command that loads the project's packages (vitest, tsc, eslint, vite, playwright, npm run, npm
+# ls) installs them first. Without that, it fails with ERR_MODULE_NOT_FOUND, or `npm ls` prints "(empty)" (checked on a
+# fresh checkout, 2026-12-07). With --no-audit --no-fund, npm ci prints one line.
+NPM_CI = 'npm ci --no-audit --no-fund && '
+_NEEDS_PACKAGES = re.compile(r'^(npx |npm (run|ls|test|exec)\b)')
+
+
+def needs_packages(command):
+    """True when a part of the command (split on &&) loads the project's packages."""
+    return any(_NEEDS_PACKAGES.match(part.strip()) for part in command.split('&&'))
+
+
+def with_packages(rng, command, output=None):
+    """The command as the runner must run it, and its output with npm ci's line first (output None: none is shown)."""
+    if not needs_packages(command) or command.startswith('npm ci'):
+        return command, output
+    line = f'added {rng.randint(340, 380)} packages in {rng.randint(8, 40)}s'
+    return NPM_CI + command, (None if output is None else f'{line}\n\n{output}' if output else line)
 
 
 def shell_ok(rng, command, output):
