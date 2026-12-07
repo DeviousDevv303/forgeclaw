@@ -125,16 +125,50 @@ describe('Nexus Intelligence router loop', () => {
     if (result.success) expect(result.response.toolCalls?.[0]?.name).toBe('qwen_reason')
   })
 
-  it('surfaces a failed nexus_reason dispatch as a terminal error', async () => {
+  // 2026-12-07 (run 47923672817: trimmed prompt, completion_tokens=0 -> nexus-result-extract): an empty or failed FIRST
+  // segment is a defer under "Qwen answers, Nexus learns". Qwen gets the turn; no error is surfaced.
+  it('hands an empty first segment to Qwen instead of failing the turn', async () => {
     const request: AIRequest = {
-      model: 'nexus-run39', systemPrompt: '', tools: TOOLS,
+      model: 'nexus-run39', systemPrompt: '', tools: [...TOOLS, { name: 'qwen_reason', description: 'q', parameters: {} }],
       messages: [
         { role: 'user', content: 'hello' },
         { role: 'assistant', content: '', tool_calls: [{ id: 'b1', name: 'nexus_reason', input: { task: 'hello' } }] },
-        { role: 'tool', tool_call_id: 'b1', content: '[TOOL ERROR] nexus-dispatch failed: GitHub 404' },
+        { role: 'tool', tool_call_id: 'b1', content: '[TOOL ERROR] nexus-result-extract: run #4 completed without a non-empty result.' },
       ],
     }
     const result = await sendViaRouter(request, '', 'nexus-intelligence')
+    expect(result.success).toBe(true)
+    if (!result.success) return
+    expect(result.response.stopReason).toBe(NEXUS_QWEN_ANSWER_STOP_REASON)
+    expect(result.response.toolCalls?.[0]?.name).toBe('qwen_reason')
+    expect(String((result.response.toolCalls?.[0]?.input as { task?: string }).task)).toMatch(/^hello/)
+  })
+
+  it('a failed first dispatch also goes to Qwen, and Qwen\'s answer then ends the turn (no second handoff)', async () => {
+    const base: AIRequest['messages'] = [
+      { role: 'user', content: 'hello' },
+      { role: 'assistant', content: '', tool_calls: [{ id: 'b1', name: 'nexus_reason', input: { task: 'hello' } }] },
+      { role: 'tool', tool_call_id: 'b1', content: '[TOOL ERROR] nexus-dispatch failed: GitHub 404' },
+    ]
+    const handoff = await sendViaRouter({ model: 'nexus-run39', systemPrompt: '', tools: TOOLS, messages: base }, '', 'nexus-intelligence')
+    expect(handoff.success && handoff.response.toolCalls?.[0]?.name).toBe('qwen_reason')
+    const answered = await sendViaRouter({ model: 'nexus-run39', systemPrompt: '', tools: TOOLS, messages: [...base,
+      { role: 'assistant', content: '', tool_calls: [{ id: 'q1', name: 'qwen_reason', input: { task: 'hello' } }] },
+      { role: 'tool', tool_call_id: 'q1', content: '✓ Qwen/Qwen3-8B completed as qwen-1; checkpoint=qwen3-8b\n\nHi there.' },
+    ] }, '', 'nexus-intelligence')
+    expect(answered).toMatchObject({ success: true, response: { stopReason: 'nexus-qwen-answer-complete', text: 'Hi there.' } })
+  })
+
+  it('still surfaces a failed segment as an error after Nexus\'s own tool calls', async () => {
+    const result = await sendViaRouter({ model: 'nexus-run39', systemPrompt: '', tools: TOOLS, messages: [
+      { role: 'user', content: 'read package.json' },
+      { role: 'assistant', content: '', tool_calls: [{ id: 'b1', name: 'nexus_reason', input: { task: 'read package.json' } }] },
+      { role: 'tool', tool_call_id: 'b1', content: nexusResult(CALL_SEGMENT) },
+      { role: 'assistant', content: '', tool_calls: [{ id: 'c1', name: 'github_read_file', input: { path: 'package.json' } }] },
+      { role: 'tool', tool_call_id: 'c1', content: '{"name":"forgeclaw"}' },
+      { role: 'assistant', content: '', tool_calls: [{ id: 'b2', name: 'nexus_reason', input: {} }] },
+      { role: 'tool', tool_call_id: 'b2', content: '[TOOL ERROR] nexus-dispatch failed: GitHub 404' },
+    ] }, '', 'nexus-intelligence')
     expect(result.success).toBe(false)
     if (!result.success) expect(result.error.message).toContain('nexus-dispatch failed')
   })
