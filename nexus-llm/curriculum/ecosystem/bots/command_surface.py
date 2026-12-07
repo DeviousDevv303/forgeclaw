@@ -214,7 +214,7 @@ SHELL_OUT = {  # command -> (output, what the answer reports)
     'uname -a': ('Linux runner 6.8.0-1017-azure #20-Ubuntu SMP x86_64 GNU/Linux', 'a Linux x86_64 runner'),
     'git rev-parse --short HEAD': ('339cfa4', 'HEAD is 339cfa4'),
     'whoami': ('runner', 'the runner user'), 'nproc': ('4', '4 CPUs'), 'python3 --version': ('Python 3.12.3', 'Python 3.12.3'),
-    'npx tsc --version': ('Version 5.6.3', 'TypeScript 5.6.3'), 'date -u': ('Sat Dec  6 14:02:11 UTC 2026', 'Sat Dec 6, 14:02 UTC'),
+    'git --version': ('git version 2.53.0', 'git 2.53.0'), 'date -u': ('Sat Dec  6 14:02:11 UTC 2026', 'Sat Dec 6, 14:02 UTC'),
     'git stash list': ('', 'no stashes'), 'git remote -v': ('origin\thttps://github.com/DeviousDevv303/forgeclaw (fetch)\norigin\thttps://github.com/DeviousDevv303/forgeclaw (push)', 'origin is DeviousDevv303/forgeclaw'),
     'free -h': ('               total        used        free\nMem:            15Gi       6.1Gi       8.9Gi', '8.9Gi of 15Gi memory free'),
     'git diff --stat': ('', 'no uncommitted changes'), 'ls nexus-llm': ('README.md\ncurriculum\neval\nintake\ntrain', 'README.md, curriculum, eval, intake, train'),

@@ -11,7 +11,7 @@ suites and outputs are drawn from banks, and test files are read from the repo a
 import glob
 import os
 
-from .base import REPO, Family, file_read, pick, shell_err, shell_ok, voiced
+from .base import REPO, Family, file_read, pick, shell_err, shell_ok, voiced, with_packages
 
 NAME = 'verify_drills'
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
@@ -162,11 +162,13 @@ def tests_really_pass(rng):
     who = pick(rng, CLAIMERS)
     q = pick(rng, [f'{who.capitalize()} says {claim} now. True?', f'{who} claims {claim}. Verify it.', f'Is it true that {claim}?',
                    f'check whether {claim} like {who} said'])
-    args = {'command': cmd, 'timeout_seconds': 600} if 'vitest' in cmd else {'command': cmd}
-    if rng.random() < 0.5:
-        return q, 'tool', [('shell_exec', args, 'ok', shell_ok(rng, cmd, ok_out.format(**vals)))], 'verified', \
+    ok = rng.random() < 0.5
+    run, out = with_packages(rng, cmd, (ok_out if ok else bad_out).format(**vals))
+    args = {'command': run, 'timeout_seconds': 600} if 'vitest' in cmd else {'command': run}
+    if ok:
+        return q, 'tool', [('shell_exec', args, 'ok', shell_ok(rng, run, out))], 'verified', \
             f'True: I ran {cmd} and it exited 0' + (f' ({t} of {t} tests pass).' if cmd == 'npx vitest run' else '.')
-    return q, 'tool', [('shell_exec', args, 'error', shell_err(rng, cmd, 1, bad_out.format(**vals)))], 'failed', \
+    return q, 'tool', [('shell_exec', args, 'error', shell_err(rng, run, 1, out))], 'failed', \
         f'Not true: I ran {cmd} and {bad_ans.format(**vals)}. The claim was wrong.'
 
 

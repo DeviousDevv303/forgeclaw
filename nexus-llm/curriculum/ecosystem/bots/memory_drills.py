@@ -11,7 +11,7 @@ and the facts are composed from banks of keys, values and the owner's voice (phr
 """
 import re
 
-from .base import Family, pick, shell_ok
+from .base import Family, pick, shell_ok, with_packages
 from .phrasing import voice
 
 NAME = 'memory_drills'
@@ -42,7 +42,7 @@ FACTS = (
     ('build_cmd', _clean(('npm run build', 'pnpm build', 'yarn build', 'bun run build', 'make', 'cargo build --release', 'npx vite build')),
      ('the build command is {v}', 'build with {v}', 'we build using {v}'),
      ('What is the build command?', 'How do we build this?'), 'the build command is {v}'),
-    ('test_cmd', _clean(('npx vitest run', 'npm run test:ci', 'pytest -q', 'cargo test', 'go test ./...', 'python3 -m unittest')),
+    ('test_cmd', _clean(('npx vitest run', 'npm run test:run', 'pytest -q', 'cargo test', 'go test ./...', 'python3 -m unittest')),
      ('run tests with {v}', 'the test command is {v}', 'tests run via {v}'),
      ('How do I run the tests?', 'What\'s the test command?'), 'tests run with {v}'),
     ('standup_time', _clean(('9:15 CT', '9:00 MT', '10:30 ET', '8:45 MT', '11:00 CT', '4:00 PM MT')),
@@ -208,15 +208,19 @@ CMD_KEYS = {'build_cmd': ('build it like last time', 'run the build the way I to
 def read_then_act(rng):
     key = pick(rng, tuple(CMD_KEYS))
     values = next(f[1] for f in FACTS if f[0] == key)
-    cmd = pick(rng, values)
-    out = pick(rng, ('built in 6.2s\ndist/index.html', 'done in 11.8s', 'Finished release target(s) in 41.7s')) if key == 'build_cmd' \
-        else pick(rng, (f'{rng.randint(20, 900)} passed', f'Ran {rng.randint(20, 400)} tests in {rng.randint(1, 30)}.{rng.randint(0, 9)}s\n\nOK',
-                        f'ok  \t{rng.randint(3, 40)} packages'))
+    # the runner is this repo's (shell-exec.yml): only the saved commands that exist here run there
+    shown = pick(rng, tuple(v for v in values if v.startswith(('npm ', 'npx '))))
+    if key == 'build_cmd':  # vite's own lines (tsc -b runs silently first)
+        out = f'vite v6.0.3 building for production...\n✓ {rng.randint(900, 2400)} modules transformed.\n✓ built in {rng.randint(9, 40)}.{rng.randint(0, 9)}s'
+    else:
+        f, t = rng.randint(60, 240), rng.randint(900, 3600)
+        out = f' Test Files  {f} passed ({f})\n      Tests  {t} passed ({t})'
     what = 'build' if key == 'build_cmd' else 'test'
+    cmd, printed = with_packages(rng, shown, out)
     return voice(rng, pick(rng, CMD_KEYS[key])), 'tool', [
-        ('memory_read', {'key': key}, 'ok', cmd),
-        ('shell_exec', {'command': cmd}, 'ok', shell_ok(rng, cmd, out)),
-    ], 'verified', f'Ran {cmd} (your saved {what} command); it exited 0: {out.splitlines()[0]}.'
+        ('memory_read', {'key': key}, 'ok', shown),
+        ('shell_exec', {'command': cmd}, 'ok', shell_ok(rng, cmd, printed)),
+    ], 'verified', f'Ran {shown} (your saved {what} command); it exited 0: {out.splitlines()[-1].strip()}.'
 
 
 def read_missing_then_ask(rng):
