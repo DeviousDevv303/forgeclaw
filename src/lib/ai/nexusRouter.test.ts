@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getBestProvider, isNexusIntelligenceProvider, NEXUS_QWEN_ANSWER_STOP_REASON, NEXUS_TEXT_ANSWER_NOTE, sendViaRouter } from './providerRouter'
+import { getBestProvider, isNexusIntelligenceProvider, NEXUS_QWEN_ANSWER_STOP_REASON, sendViaRouter } from './providerRouter'
 import type { AIRequest } from './types'
 import { NEXUS_DIRECT_ANSWERS, NEXUS_MODEL_ID } from './nexusSeat'
 import { buildNexusPrompt, NEXUS_QWEN_ANSWER_NOTE } from './nexusIntelligenceContext'
@@ -120,9 +120,9 @@ describe('Nexus Intelligence router loop', () => {
       ],
     }
     const result = await sendViaRouter(request, '', 'nexus-intelligence')
-    expect(result).toMatchObject({ success: true, response: { provider: 'nexus-intelligence', stopReason: 'nexus-synthesis-complete' } })
-    // The answer is shown verbatim, followed by the standing capability note (owner report 2026-11-12).
-    if (result.success) expect(result.response.text).toBe(`The package is named forgeclaw.\n\n${NEXUS_TEXT_ANSWER_NOTE}`)
+    // 2026-12-07: a first text segment (no tool call yet this turn) is written by Qwen, never shown raw.
+    expect(result).toMatchObject({ success: true, response: { provider: 'nexus-intelligence' } })
+    if (result.success) expect(result.response.toolCalls?.[0]?.name).toBe('qwen_reason')
   })
 
   it('surfaces a failed nexus_reason dispatch as a terminal error', async () => {
@@ -335,7 +335,8 @@ describe('Nexus Intelligence router loop', () => {
         ],
       }
       const result = await sendViaRouter(request, '', 'nexus-intelligence')
-      expect(result).toMatchObject({ success: true, response: { stopReason: 'nexus-synthesis-complete' } })
+      // Not an image turn: no image guarantee; the first text segment goes to Qwen (2026-12-07).
+      expect(result.success && result.response.toolCalls?.[0]?.name).toBe('qwen_reason')
     })
   })
 
@@ -360,9 +361,14 @@ describe('Nexus Intelligence router loop', () => {
     const request: AIRequest = {
       model: 'nexus-run39', systemPrompt: '', tools: TOOLS,
       messages: [
+        // After a tool call, Nexus's own answer is shown (a first text segment goes to Qwen since 2026-12-07).
         { role: 'user', content: 'what is the package name?' },
         { role: 'assistant', content: '', tool_calls: [{ id: 'b1', name: 'nexus_reason', input: { task: 'what is the package name?' } }] },
-        { role: 'tool', tool_call_id: 'b1', content: nexusResult(looped) },
+        { role: 'tool', tool_call_id: 'b1', content: nexusResult(CALL_SEGMENT) },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'c1', name: 'github_read_file', input: { path: 'package.json' } }] },
+        { role: 'tool', tool_call_id: 'c1', content: '{"name":"forgeclaw"}' },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'b2', name: 'nexus_reason', input: {} }] },
+        { role: 'tool', tool_call_id: 'b2', content: nexusResult(looped, 'nexus-2') },
       ],
     }
     const result = await sendViaRouter(request, '', 'nexus-intelligence')
@@ -443,7 +449,7 @@ describe('Nexus text answers are written by Qwen while the seat says so', () => 
     ]), '', 'nexus-intelligence')
     expect(result).toMatchObject({ success: true, response: { provider: 'nexus-intelligence', stopReason: 'nexus-qwen-answer-complete' } })
     if (!result.success) return
-    expect(result.response.text).toBe(`Life is matter that learned to keep a record of itself.\n\n${NEXUS_QWEN_ANSWER_NOTE}`)
+    expect(result.response.text).toBe('Life is matter that learned to keep a record of itself.')
     expect(result.response.text).not.toContain('intelligentelligent')
     expect(result.response.model).toMatch(/^Qwen\/Qwen3-8B Actions/)
     expect(NEXUS_QWEN_ANSWER_NOTE).toContain('Qwen3-8B wrote this answer')
@@ -477,7 +483,7 @@ describe('Nexus text answers are written by Qwen while the seat says so', () => 
       ],
     }, '', 'nexus-intelligence')
     expect(afterTool).toMatchObject({ success: true, response: { stopReason: 'nexus-synthesis-complete' } })
-    if (afterTool.success) expect(afterTool.response.text).toBe(`The package is named forgeclaw.\n\n${NEXUS_TEXT_ANSWER_NOTE}`)
+    if (afterTool.success) expect(afterTool.response.text).toBe('The package is named forgeclaw.')
   })
 
   it("Qwen's answer reaches later Nexus prompts as conversation, without the note", () => {

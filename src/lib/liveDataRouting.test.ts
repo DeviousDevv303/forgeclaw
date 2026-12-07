@@ -6,6 +6,9 @@ const sat = new Date('2026-10-17T18:00:00Z')
 describe('isLiveDataQuestion', () => {
   it.each([
     'Is there any UFC fights tonight',
+    // Owner report 2026-12-07: answered from memory with a 2024 event.
+    'what is the next UFC event',
+    "when's the next Broncos game",
     'Is there any UFC fights tonight?',
     'what time is the Broncos game today',
     "what's the weather",

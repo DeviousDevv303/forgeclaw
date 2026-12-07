@@ -199,10 +199,11 @@ describe('provider router', () => {
       }
       const without = await sendViaRouter(base, '', 'nexus-intelligence')
       const withNote = await sendViaRouter({ ...base, messages: [...base.messages, note] }, '', 'nexus-intelligence')
-      expect(withNote).toEqual(without)
+      // Since 2026-12-07 the first text segment is handed to Qwen; the steering note does not change that decision
+      // (it may ride along in Qwen's input, as steering advice is meant to).
+      expect(withNote.success && withNote.response.stopReason).toBe(without.success && without.response.stopReason)
+      expect(withNote.success && withNote.response.toolCalls?.[0]?.name).toBe('qwen_reason')
       if (!withNote.success) throw new Error('router failed')
-      // The Nexus answer path appends its standing text-answer note; the segment's answer leads.
-      expect(withNote.response.text).toContain('The capital of France is Paris.')
     })
 
     it('Nexus: the dispatched task is the user task, identical with and without a steering note', async () => {

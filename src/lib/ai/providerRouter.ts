@@ -10,7 +10,7 @@ import { openrouterProvider } from './providers/openrouterProvider'
 import { localInferenceProvider, DEFAULT_LOCAL_MODEL } from './providers/localInferenceProvider'
 import { corpusProvider } from './providers/corpusProvider'
 import { nexusProvider } from './providers/nexusProvider'
-import { buildNexusPrompt, buildNexusTranscript, parseNexusSegment, NEXUS_IMAGE_GENERATOR_NOTE, NEXUS_MAX_CALLS, NEXUS_MAX_SEGMENT_RETRIES, NEXUS_MODEL_ID, NEXUS_QWEN_ANSWER_NOTE, NEXUS_SEGMENT_RETRY_STOP_REASON, NEXUS_TEXT_ANSWER_NOTE, NEXUS_TRIM_NOTE } from './nexusIntelligenceContext'
+import { buildNexusPrompt, buildNexusTranscript, parseNexusSegment, NEXUS_IMAGE_GENERATOR_NOTE, NEXUS_MAX_CALLS, NEXUS_MAX_SEGMENT_RETRIES, NEXUS_MODEL_ID, NEXUS_SEGMENT_RETRY_STOP_REASON, NEXUS_TEXT_ANSWER_NOTE } from './nexusIntelligenceContext'
 import { extractImagePrompt, inferImageDimensions, inferImageStyle, isImageGenerationRequest } from '../imageRequest'
 import { isCodingRequest } from '../codingRequest'
 import { callCodingModel } from './codingModel'
@@ -486,7 +486,8 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
     if (latest?.name === 'qwen_reason' && isSuccessfulQwenToolResult(latest.content)) {
       const answer = stripReasoningArtifacts(latest.content.split('\n\n').slice(1).join('\n\n').trim())
       if (!answer) return { success: false, error: classifyError(new Error('Qwen/Qwen3-8B generated an empty or garbled response. Please try rephrasing your question.'), selected) }
-      return success({ text: [answer, promptTrimNote(latest.content), NEXUS_QWEN_ANSWER_NOTE].filter(Boolean).join('\n\n'), provider: selected, model: qwenRunLabel(qwenCheckpointLabel(latest.content)), stopReason: 'nexus-qwen-answer-complete' })
+      // Answer only (owner 2026-12-07): attribution stays in provider/model, never appended to the text.
+      return success({ text: answer, provider: selected, model: qwenRunLabel(qwenCheckpointLabel(latest.content)), stopReason: 'nexus-qwen-answer-complete' })
     }
     if (latest?.name === 'nexus_reason' && isSuccessfulNexusToolResult(latest.content)) {
       const segment = latest.content.split('\n\n').slice(1).join('\n\n').trim()
@@ -529,17 +530,15 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
       // its own (graded: closed loop 13/18): a Qwen answer written from Nexus's tool results would train Nexus to answer
       // without the tool. The Qwen run is mirrored with its question, so it becomes Nexus training data
       // (nexus-llm/intake/qwen_harvest.py). It ends when a seat sets direct_answers to 'nexus' (seat_publish.py).
-      if (NEXUS_DIRECT_ANSWERS === 'qwen' && /<\|route:(?:direct|defer)\|>/.test(parsed.raw) && buildNexusTranscript(currentTurnMessages(request)).calls === 0) {
+      // 2026-12-07: any first-segment text goes to Qwen, marker or not — an unmarked segment showed raw checkpoint garbage.
+      if (NEXUS_DIRECT_ANSWERS === 'qwen' && buildNexusTranscript(currentTurnMessages(request)).calls === 0) {
         return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `nexus-qwen-answer-${Date.now()}`, name: 'qwen_reason', input: buildQwenToolInput(withoutNexusSegments(request)) }], stopReason: NEXUS_QWEN_ANSWER_STOP_REASON })
       }
-      const trimNote = /\bprompt-trimmed=true\b/.test(latest.content.split('\n\n')[0] ?? '')
-        ? NEXUS_TRIM_NOTE
-        : ''
       // Shown verbatim (the owner's order: Nexus alone), with a standing note so an incoherent answer to a
       // general question reads as the model's limit, not as a broken app (owner report 2026-11-12).
       // The one filter applied is the repetition-loop cut the Qwen path already gets: a verbatim
       // loop is a decoder failure, not the model's answer.
-      return success({ text: [truncateRepetitionLoop(parsed.text), trimNote, NEXUS_TEXT_ANSWER_NOTE].filter(Boolean).join('\n\n'), provider: selected, model: NEXUS_MODEL_ID, stopReason: 'nexus-synthesis-complete' })
+      return success({ text: truncateRepetitionLoop(parsed.text), provider: selected, model: NEXUS_MODEL_ID, stopReason: 'nexus-synthesis-complete' })
     }
     // A guaranteed image ends the turn here, truthfully attributed: re-dispatching the checkpoint
     // that just declined the call would only append its off-task text under the picture.
