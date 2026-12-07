@@ -33,6 +33,12 @@
 //                          account concurrency still applies)
 //   RESEND_API_KEY   optional secret; with REPORT_EMAIL, error reports are emailed through Resend
 //   REPORT_EMAIL     the owner's email address for error reports
+//   FAMILY_CODES     optional secret; JSON {"member-name":"code"} of per-person codes for
+//                    the family coding routes — each name independently revocable
+//   CODE_MODEL       the Workers AI model the coding routes run (default below); set as a
+//                    worker var at deploy time, never chosen by the client
+//   FAMILY_CODE_MAX_REQ_PER_DAY  optional; coding calls per code per day (unset = no cap)
+//   AI               Workers AI binding; powers ONLY the family coding routes
 
 const WORKFLOW = 'qwen3-8b.yml'
 const RESEARCH_WORKFLOW = 'deep-research.yml'
@@ -567,6 +573,296 @@ async function familyProxy(request, env, cors, url) {
 }
 
 /**
+ * Family coding routes (owner directive 2026-12-07): a coding agent (OpenCode) on a family
+ * member's own PC points at {relay}/v1/family with the member's code as its API key. The
+ * relay calls the model itself through the Workers AI binding — no API key exists anywhere
+ * on the family PC and no key is ever issued. The model is fixed server-side (CODE_MODEL);
+ * whatever model the client asks for is ignored. Every completed call is captured as a
+ * signed kind:"code" learning record through the same OWNER_KEY path as visitor learning,
+ * so NEXUS harvests family coding runs exactly like Qwen runs; a capture failure is
+ * logged to err: and never fails the call. These routes grant no GitHub access of any
+ * kind, and the /seat-orders owner boundary is untouched by them.
+ */
+const DEFAULT_CODE_MODEL = '@cf/qwen/qwen3.8-27b'
+const MAX_CODE_REQUEST_CHARS = 512000
+const MAX_CODE_RECORD_BYTES = 64000
+const MAX_CODE_RESULT_CHARS = 16000
+
+export function codeModel(env) { return env.CODE_MODEL || DEFAULT_CODE_MODEL }
+
+/**
+ * Every code the coding routes accept: the shared family code (member "family") plus the
+ * per-person codes in the FAMILY_CODES secret (JSON {"member-name":"code"}). Removing a
+ * name from FAMILY_CODES revokes that code at the next request; the shared code and the
+ * other names are untouched. A malformed FAMILY_CODES value configures nobody extra.
+ */
+export function familyCodeMap(env) {
+  const map = new Map()
+  if (env.FAMILY_CODE) map.set('family', env.FAMILY_CODE)
+  if (env.FAMILY_CODES) {
+    try {
+      const parsed = JSON.parse(env.FAMILY_CODES)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        for (const [name, code] of Object.entries(parsed)) {
+          if (typeof code === 'string' && code) map.set(name, code)
+        }
+      }
+    } catch { /* a malformed map configures nobody beyond the shared code */ }
+  }
+  return map
+}
+
+/** The member name a request's bearer code belongs to, or null. Each candidate is compared
+ * with the same constant-time comparison the relay's other credentials use. The owner's
+ * own device presents the relay owner key (the app already holds it for the NEXUS
+ * import), so OWNER_KEY is a member credential named "owner" on these routes only —
+ * it grants coding calls, never owner authority: /seat-orders checks OWNER_CODE
+ * separately and is untouched. */
+export function familyMemberName(request, env) {
+  const auth = request.headers.get('Authorization') || ''
+  if (env.OWNER_KEY && sameSecret(auth, `Bearer ${env.OWNER_KEY}`)) return 'owner'
+  for (const [name, code] of familyCodeMap(env)) {
+    if (sameSecret(auth, `Bearer ${code}`)) return name
+  }
+  return null
+}
+
+/**
+ * Spend one daily coding call for a member, or report the cap. There is NO cap by
+ * default (owner directive 2026-12-07: no limits on family coding — the only ceiling
+ * is Cloudflare's own model allowance); a cap applies only when the owner sets
+ * FAMILY_CODE_MAX_REQ_PER_DAY to a positive number, counted per code name in RATE KV
+ * (key codecap:<member>:<UTC day>), so it resets at 00:00 UTC. No RATE binding also
+ * means no cap. A KV error propagates: when a cap IS set, it is what bounds model
+ * spend, so it fails closed like the model routes' quota.
+ */
+export async function spendCodeCall(env, member) {
+  if (!env.RATE) return 'ok'
+  const cap = Number(env.FAMILY_CODE_MAX_REQ_PER_DAY || 0)
+  if (!(cap > 0)) return 'ok'
+  const key = `codecap:${member}:${new Date().toISOString().slice(0, 10)}`
+  const used = Number(await env.RATE.get(key)) || 0
+  if (used >= cap) return 'capped'
+  await env.RATE.put(key, String(used + 1), { expirationTtl: 2 * 86400 })
+  return 'ok'
+}
+
+/**
+ * Workers AI allowance exhaustion, recognized from the error the binding throws. The
+ * exact upstream wording is Cloudflare's, so the match is deliberately broad (neuron /
+ * quota / allowance phrasing); the route answers with the fixed allowance body either way.
+ */
+function isAllowanceError(error) {
+  return /neuron|quota|allowance|too many requests/i.test(String(error?.message || error || ''))
+}
+
+/** Workers AI legacy tool calls ({name, arguments}) in OpenAI shape ({id, type, function}). */
+function normalizeToolCalls(toolCalls) {
+  if (!Array.isArray(toolCalls)) return []
+  return toolCalls.map((tc, i) => {
+    if (tc && typeof tc === 'object' && tc.function && typeof tc.function === 'object') {
+      return { id: String(tc.id || `call_${i}`), type: 'function', function: { name: String(tc.function.name || ''), arguments: typeof tc.function.arguments === 'string' ? tc.function.arguments : JSON.stringify(tc.function.arguments ?? {}) } }
+    }
+    return { id: String(tc?.id || `call_${i}`), type: 'function', function: { name: String(tc?.name || ''), arguments: typeof tc?.arguments === 'string' ? tc.arguments : JSON.stringify(tc?.arguments ?? {}) } }
+  })
+}
+
+/**
+ * A Workers AI non-streamed result in OpenAI shape: an already-OpenAI-shaped result
+ * passes through (model corrected to the server-fixed one); the legacy
+ * {response, tool_calls} shape is wrapped.
+ */
+function normalizeChatCompletion(result, model) {
+  if (result && Array.isArray(result.choices)) return { ...result, model }
+  const toolCalls = normalizeToolCalls(result?.tool_calls)
+  const message = { role: 'assistant', content: typeof result?.response === 'string' ? result.response : '' }
+  if (toolCalls.length) message.tool_calls = toolCalls
+  return {
+    id: `chatcmpl-${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
+    object: 'chat.completion',
+    created: Math.floor(Date.now() / 1000),
+    model,
+    choices: [{ index: 0, message, finish_reason: toolCalls.length ? 'tool_calls' : 'stop' }],
+    ...(result?.usage ? { usage: result.usage } : {}),
+  }
+}
+
+/**
+ * Normalize a Workers AI SSE stream into OpenAI chat.completion.chunk SSE, accumulating
+ * the full text, tool calls and usage for the learning record. Upstream chunks arrive in
+ * either of Workers AI's two shapes — OpenAI chunks (choices[].delta) or the legacy
+ * {response} token shape — and leave in OpenAI shape only. onDone fires exactly once,
+ * with what was accumulated, when the stream ends or breaks.
+ */
+function normalizeAiStream(upstream, model, onDone) {
+  const encoder = new TextEncoder()
+  const decoder = new TextDecoder()
+  const acc = { text: '', toolCalls: [], usage: undefined, outcome: 'completed' }
+  const toolByIndex = new Map()
+  let sawFinish = false
+  let firstChunk = true
+  return new ReadableStream({
+    async start(controller) {
+      const emit = obj => controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`))
+      const chunkShell = () => ({ id: 'chatcmpl-stream', object: 'chat.completion.chunk', created: Math.floor(Date.now() / 1000), model })
+      let buffer = ''
+      try {
+        const reader = upstream.getReader()
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) break
+          buffer += decoder.decode(value, { stream: true })
+          let cut
+          while ((cut = buffer.indexOf('\n\n')) >= 0) {
+            const event = buffer.slice(0, cut)
+            buffer = buffer.slice(cut + 2)
+            const data = event.split('\n').find(l => l.startsWith('data:'))?.slice(5).trim()
+            if (!data || data === '[DONE]') continue
+            let obj
+            try { obj = JSON.parse(data) } catch { continue }
+            if (obj.usage) acc.usage = obj.usage
+            const choice = Array.isArray(obj.choices) ? obj.choices[0] : undefined
+            if (choice) {
+              const delta = choice.delta || {}
+              if (typeof delta.content === 'string') acc.text += delta.content
+              if (Array.isArray(delta.tool_calls)) {
+                for (const tc of delta.tool_calls) {
+                  const idx = Number(tc.index ?? toolByIndex.size)
+                  const cur = toolByIndex.get(idx) || { id: String(tc.id || `call_${idx}`), type: 'function', function: { name: '', arguments: '' } }
+                  if (tc.id) cur.id = String(tc.id)
+                  if (tc.function?.name) cur.function.name += tc.function.name
+                  if (typeof tc.function?.arguments === 'string') cur.function.arguments += tc.function.arguments
+                  toolByIndex.set(idx, cur)
+                }
+              }
+              if (choice.finish_reason) sawFinish = true
+              emit({ ...obj, model })
+            } else if (obj.usage) {
+              emit({ ...obj, model })
+            } else if (typeof obj.response === 'string' || Array.isArray(obj.tool_calls)) {
+              const delta = {}
+              if (firstChunk) delta.role = 'assistant'
+              if (typeof obj.response === 'string' && obj.response) { delta.content = obj.response; acc.text += obj.response }
+              if (Array.isArray(obj.tool_calls)) {
+                delta.tool_calls = normalizeToolCalls(obj.tool_calls).map((tc, i) => ({ index: i, ...tc }))
+                for (const tc of delta.tool_calls) toolByIndex.set(tc.index, { id: tc.id, type: 'function', function: tc.function })
+              }
+              emit({ ...chunkShell(), choices: [{ index: 0, delta, finish_reason: null }] })
+            }
+            firstChunk = false
+          }
+        }
+      } catch (error) {
+        acc.outcome = 'failed'
+        emit({ error: 'model stream failed' })
+      }
+      acc.toolCalls = [...toolByIndex.entries()].sort((a, b) => a[0] - b[0]).map(([, tc]) => tc)
+      if (!sawFinish) {
+        emit({ ...chunkShell(), choices: [{ index: 0, delta: {}, finish_reason: toolByIndex.size ? 'tool_calls' : 'stop' }] })
+      }
+      controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+      onDone(acc)
+      controller.close()
+    },
+  })
+}
+
+/**
+ * Capture one completed coding call as a signed kind:"code" record in LEARN, keyed
+ * learn:<ts>:<id> exactly like visitor learning and signed with OWNER_KEY over the same
+ * canonical form, so the owner's import verifies it the same way. Code records carry
+ * their own size cap (MAX_CODE_RECORD_BYTES): the oldest messages are dropped first,
+ * then the result is sliced. No visitor dedupe applies — every call is one record.
+ * Any failure (no LEARN, no OWNER_KEY, a KV error) is logged to err: when possible and
+ * never thrown: a lost record must not fail a coding call that already succeeded.
+ */
+async function recordCodeLearning(env, entry) {
+  try {
+    if (!env.LEARN || !env.OWNER_KEY) throw new Error('learning capture is not configured on the relay')
+    const record = {
+      v: 2,
+      id: `code-${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
+      kind: 'code',
+      member: entry.member,
+      model: entry.model,
+      messages: entry.messages,
+      result: String(entry.text || '').slice(0, MAX_CODE_RESULT_CHARS),
+      outcome: entry.outcome || 'completed',
+      seconds: Math.max(0, Math.round((Date.now() - entry.startedAt) / 1000)),
+      ...(entry.toolCalls?.length ? { tool_calls: entry.toolCalls } : {}),
+      ...(entry.usage ? { usage: entry.usage } : {}),
+      ts: new Date().toISOString(),
+    }
+    while (record.messages.length > 1 && JSON.stringify(record).length > MAX_CODE_RECORD_BYTES) record.messages = record.messages.slice(1)
+    if (JSON.stringify(record).length > MAX_CODE_RECORD_BYTES) record.result = record.result.slice(0, 4000)
+    record.sig = await hmacHex(env.OWNER_KEY, canonicalRecord(record))
+    await env.LEARN.put(`learn:${record.ts}:${record.id}`, JSON.stringify(record), { expirationTtl: LEARN_TTL_S })
+  } catch (error) {
+    try {
+      if (env.LEARN) {
+        const report = { mode: 'code', app: 'family-coding', ua: '', ts: new Date().toISOString(), entries: [{ timestamp: Date.now(), level: 'error', source: 'family-coding', message: `learning capture failed: ${error instanceof Error ? error.message : String(error)}`.slice(0, MAX_ERROR_CHARS) }] }
+        await env.LEARN.put(`err:${report.ts}:${crypto.randomUUID().slice(0, 8)}`, JSON.stringify(report), { expirationTtl: LEARN_TTL_S })
+      }
+    } catch { /* the caller already has their answer; nothing here may fail it */ }
+  }
+}
+
+async function familyCoding(request, env, ctx, url, cors) {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors || undefined })
+  if (familyCodeMap(env).size === 0 && !env.OWNER_KEY) return json({ error: 'family coding is not configured' }, 503, cors)
+  const member = familyMemberName(request, env)
+  if (!member) return json({ error: 'family code required' }, 401, cors)
+  if (url.pathname === '/v1/family/models') {
+    if (request.method !== 'GET') return json({ error: 'method not allowed' }, 405, cors)
+    return json({ object: 'list', data: [{ id: codeModel(env), object: 'model', owned_by: 'forgeclaw-relay' }] }, 200, cors)
+  }
+  if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405, cors)
+  if (!env.AI) return json({ error: 'model is not configured' }, 503, cors)
+  let body
+  try { body = await request.json() } catch { return json({ error: 'body must be JSON' }, 400, cors) }
+  const messages = Array.isArray(body?.messages) ? body.messages : null
+  if (!messages || !messages.length) return json({ error: 'messages is required' }, 400, cors)
+  if (JSON.stringify(messages).length > MAX_CODE_REQUEST_CHARS) return json({ error: 'messages are too large' }, 413, cors)
+  if ((await spendCodeCall(env, member)) === 'capped') {
+    return json({ error: `daily family coding limit reached for ${member}; resets 00:00 UTC` }, 429, cors)
+  }
+  const model = codeModel(env)
+  const input = {
+    messages,
+    ...(Array.isArray(body.tools) && body.tools.length ? { tools: body.tools } : {}),
+    ...(typeof body.tool_choice !== 'undefined' ? { tool_choice: body.tool_choice } : {}),
+  }
+  const startedAt = Date.now()
+  const capture = acc => {
+    const p = recordCodeLearning(env, { member, model, messages, startedAt, text: acc.text, toolCalls: acc.toolCalls, usage: acc.usage, outcome: acc.outcome })
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(p)
+    return p
+  }
+  let result
+  try {
+    result = await env.AI.run(model, { ...input, stream: body.stream === true })
+  } catch (error) {
+    if (isAllowanceError(error)) return json({ error: 'daily model allowance used; resets 00:00 UTC' }, 429, cors)
+    throw error
+  }
+  if (body.stream === true) {
+    const upstream = result && typeof result.getReader === 'function' ? result : result?.body
+    if (!upstream || typeof upstream.getReader !== 'function') {
+      // The binding answered whole despite the stream request; answer whole.
+      const completion = normalizeChatCompletion(result, model)
+      const message = completion.choices?.[0]?.message || {}
+      await capture({ text: message.content || '', toolCalls: message.tool_calls || [], usage: completion.usage, outcome: 'completed' })
+      return json(completion, 200, cors)
+    }
+    return new Response(normalizeAiStream(upstream, model, capture), { status: 200, headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', ...(cors || {}) } })
+  }
+  const completion = normalizeChatCompletion(result, model)
+  const message = completion.choices?.[0]?.message || {}
+  await capture({ text: message.content || '', toolCalls: message.tool_calls || [], usage: completion.usage, outcome: 'completed' })
+  return json(completion, 200, cors)
+}
+
+/**
  * Nexus Isles seat orders (owner directive 2026-11-22, "complete the playable game").
  *
  * The resident view's orders chat box composes owner order entries and POSTs them to
@@ -828,11 +1124,25 @@ async function readSeatOrders(request, env, cors, url) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url)
+    // The family coding routes are handled before the GitHub-token gate (they never
+    // touch GitHub) and outside the browser CORS *refusal*: a coding agent on a family
+    // PC sends a bearer code and no Origin, while the ForgeClaw app calls from the
+    // browser. Bearer auth is the boundary either way; a browser caller additionally
+    // gets CORS headers only when its Origin is on the same allowlist every other
+    // route uses — any other browser origin gets a response it cannot read.
+    if (url.pathname === '/v1/family/models' || url.pathname === '/v1/family/chat/completions') {
+      const codingCors = corsHeaders(request, env)
+      try {
+        return await familyCoding(request, env, ctx, url, codingCors)
+      } catch (error) {
+        return json({ error: `relay error: ${error instanceof Error ? error.message : String(error)}` }, 502, codingCors || undefined)
+      }
+    }
     const cors = corsHeaders(request, env)
     if (!cors) return json({ error: 'origin not allowed' }, 403)
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
-    const url = new URL(request.url)
     // Error reports and the owner exports work even before the model token is configured.
     if (!env.GITHUB_TOKEN && (url.pathname.startsWith('/v1/reason') || url.pathname.startsWith('/v1/research') || url.pathname.startsWith('/v1/family'))) return json({ error: 'relay is not configured' }, 503, cors)
     try {

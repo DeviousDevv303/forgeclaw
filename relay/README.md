@@ -28,6 +28,42 @@ Cloudflare Worker (`worker.js`, free tier is enough). The model and research rou
   `FAMILY_MAX_PER_HOUR` (dispatches per IP per hour) and `FAMILY_MAX_CONCURRENT` (runs in progress per workflow).
   Rotate the code with `npx wrangler secret put FAMILY_CODE`; family browsers then need the
   new code once.
+- **Family coding routes** (`GET /v1/family/models`, `POST /v1/family/chat/completions`,
+  OpenAI-compatible, SSE streaming): a coding agent on a family member's own PC uses the
+  member's code as its API key and the relay calls the model itself through the Workers AI
+  binding (`AI`) — no API key exists on the family PC. The model is fixed server-side by
+  the `CODE_MODEL` var (default `@cf/qwen/qwen3.8-27b`); a client-sent
+  model is ignored. Auth accepts the shared `FAMILY_CODE` (member `family`) plus per-person
+  codes in the `FAMILY_CODES` secret (JSON `{"member-name":"code"}`); removing a name
+  revokes only that code. There is no per-code call cap by default (owner directive
+  2026-12-07) — the only ceiling is Cloudflare's own model allowance; the owner can set
+  `FAMILY_CODE_MAX_REQ_PER_DAY` to impose one (counted in `RATE`, resetting 00:00 UTC).
+  Workers AI allowance exhaustion
+  answers `429 {"error":"daily model allowance used; resets 00:00 UTC"}`. Every completed
+  call is stored as a signed `kind: "code"` learning record in `LEARN` (the same
+  `learn:<ts>:<id>` OWNER_KEY-signed path as visitor learning, with its own size cap), so
+  the owner's NEXUS import harvests family coding runs; a capture failure is logged to
+  `err:` and never fails the call. These routes grant no GitHub access.
+  One-paste setup on a family PC (WSL/Linux shell; replace `<member code>` with that
+  member's own code):
+  ```bash
+  curl -fsSL https://opencode.ai/install | bash
+  mkdir -p ~/.config/opencode
+  cat > ~/.config/opencode/opencode.json <<'JSON'
+  {
+    "$schema": "https://opencode.ai/config.json",
+    "provider": {
+      "forgeclaw": {
+        "npm": "@ai-sdk/openai-compatible",
+        "name": "ForgeClaw Family",
+        "options": { "baseURL": "https://forgeclaw-relay.towerslutz.workers.dev/v1/family", "apiKey": "<member code>" },
+        "models": { "@cf/qwen/qwen3.8-27b": { "name": "Qwen3.8 27B (ForgeClaw)" } }
+      }
+    },
+    "model": "forgeclaw/@cf/qwen/qwen3.8-27b"
+  }
+  JSON
+  ```
 - **Nexus Isles seat orders** (`/seat-orders`, needs the `OWNER_CODE` secret and the
   separate `GITHUB_TOKEN_NEXUS` secret): the Nexus Isles resident view's orders box
   POSTs owner order entries here, and the relay appends them to the world's orders
