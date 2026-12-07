@@ -203,8 +203,19 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
   composed (13 halts × 21 reasons × tails) instead of 18 fixed lines; `defeat` without a named thing joins one or two of
   14 lows; `excitement` adds an optional second line. The defeat answer no longer says "after a day like this" when the
   owner never said how long. Floor 840 → 930.
-- **Still out of reach from the repo** (scout gaps in a repo-only cycle): the write tools (`gmail_send`, `send_whatsapp`,
-  `calendar_create`, `github_write_file`, `github_merge_pr`), the advisory tools whose results are not evidence
+- **cosign_drills: the tools that cannot be recalled.** Measured 2026-12-06 (`src/lib/toolExposure.ts`): the seated
+  checkpoint answered "What's your theory on life" with a `gmail_send` call to an invented address. The app now refuses a
+  model-chosen send the request did not offer; this bot teaches the model not to make the call at all. A question, or a
+  request to draft or word something, is answered directly and nothing is sent. A send with no address or number asks for
+  it ("I won't guess one"). A send or merge the owner asks for is called once with what the owner gave, and the outcome is
+  reported in the app's own words: `✓ Email sent to …`, `✓ WhatsApp message sent to …`, `✓ Merged pull request #…`, or
+  "Not sent / Not merged" after `[GUARDIAN REJECTED] … was not executed.`, the not-offered `[GUARDIAN BLOCKED]`, the
+  self-sculpt lock, a missing connector, or the merge tool's own refusals (`src/lib/mergePr.ts`: failed `build` check,
+  protected path, draft, conflicts). "Can #n be merged?" reads the pull request (`github_pr_info`) and merges nothing.
+  Addresses are example.com/.net/.org and numbers 555-01xx. 998 new distinct prompts over ten cycles. Mix 0.02, from
+  coding and tool_calls (0.04 → 0.03 each).
+- **Still out of reach from the repo** (scout gaps in a repo-only cycle): `calendar_create` (its start and end need the
+  owner's UTC offset, which a row cannot know), `github_write_file`, the advisory tools whose results are not evidence
   (`analyze_image`, `ask_deepseek`, `deepseek_reason`, `review_code`, `coding_task_update`, `mirofish_sim*`), and
   `run_js`, `error_report`, `espn_fight_stats`, `github_repo_state`, `sculpt_self`. Their VM owners may cover them; only
   `pool_audit` and the scout run over the VM pools can say.
