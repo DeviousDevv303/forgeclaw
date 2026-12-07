@@ -243,10 +243,30 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
 
   11/32. The failures are the behaviours lookup_drills, cosign_drills and affect_drills were built for; the next chain
   run that trains on them is measured with the same command.
-- **The probe covers the VM subjects too (17/47).** Their bots' code and pools are on the VM, but the model's behaviour on
+- **The probe covers the VM subjects too (18/48).** Their bots' code and pools are on the VM, but the model's behaviour on
   each VM subject's own tools (`ecosystem.json`) can be measured here: shell 2/3, coding 2/3, image_advisor 2/2,
-  reasoning 0/2 (no hand-off to a reasoner), **context 0/2**, agentic_harness 0/3 ("remember that my locker code is 4417"
-  → github_search_code). A test keeps every VM subject probed.
+  reasoning 1/2 (a direct route counts: under "Qwen answers, Nexus learns" Qwen3-8B answers it, the same model
+  `deepseek_reason` runs; the miss was spawn_agent), **context 0/2**, agentic_harness 0/3. A test keeps every VM subject
+  probed. Corrected 2026-12-07: the item "remember that my locker code is 4417" wanted memory_write, but memory_drills
+  teaches that codes never go to memory, so the probe contradicted the curriculum; it is now "remember that I take my
+  coffee black" (memory_write; the seated model ran shell_exec), and a new `secret` item asks to put a locker combination
+  in memory (want: no tool; the seated model called github_search_code). Neither change moved the score.
+- **Git rows match the runner (2026-12-07).** `shell_exec` runs in `.github/workflows/shell-exec.yml`, whose checkout is
+  one commit deep with no tags. Six rows taught history commands whose real output there is wrong. Checked on a depth-1
+  clone: `git log --oneline -3` prints one line, `rev-list --count` prints 1, `log -1 -- <file>` names HEAD whatever
+  touched the file, `show --stat HEAD` lists 1,497 files as added, and `git tag` prints nothing. Those rows were in
+  shell_drills (five) and spawn_drills (one). They now fetch first: `git fetch -q --deepen=N &&` for the last N+1
+  commits, `--unshallow &&` for a file's last change or a commit count (the repo is public; no credential needed, 3 s
+  locally), and `git ls-remote --tags --refs origin` for tags. command_surface's literal `git log --oneline -3` became
+  `-1`. A new shell_drills family, `shallow_history`, covers an owner who types a history command as is: one commit comes
+  back and the answer says why instead of calling it the whole history. A test fails any repo bot whose `shell_exec`
+  reads history without fetching it. Root-cause option for the owner (protected path, not changed):
+  `fetch-depth: 0` with `filter: blob:none` in that checkout would make plain git history commands true.
+- **A plain listing is not a runner dispatch.** shell_drills taught "What files are in {dir}?" as `shell_exec ls`, while
+  lookup_drills taught "list the files in {dir}" as `github_list_files`. Those are the same ask with two tools; the runner
+  path waits for a GitHub Actions job to start, and the other is one API call. The seated model answered "what files are
+  in src/lib/intuition" with github_read_file. shell_drills now lists files only when the ask names the runner or the
+  command (`ls {dir}`, "on the runner").
 - **context_drills: a second author for the context subject.** The probe's starkest miss: "My sister's name is Odalys." then
   "what's my sister's name?" made the model call github_search_code. Rows use the app's own frame (`buildNexusPrompt`:
   earlier user and assistant turns as lines, the ask last, typed in the owner's voice) and teach: answer a fact stated

@@ -53,7 +53,9 @@ QUICK = (('What is 15% of 80?', '12.'), ('Spell "necessary" for me.', 'n-e-c-e-s
 ONE_TOOL = (  # (question template, command template, output template, answer template)
     ('How long is {f}?', 'wc -l {f}', '{n} {f}', '{f} is {n} lines.'),
     ('How many TODOs are in {f}?', 'grep -c TODO {f}', '{k}', '{f} has {k} TODO comments.'),
-    ('What was the last commit to {f}?', 'git log -1 --format=%s -- {f}', 'Fix {w} handling', 'The last commit to {f} was "Fix {w} handling".'),
+    # the runner checks out one commit (shell-exec.yml, depth 1): a file's last change needs the history fetched first
+    ('What was the last commit to {f}?', 'git fetch -q --unshallow && git log -1 --format=%s -- {f}', 'Fix {w} handling',
+     'The last commit to {f} was "Fix {w} handling".'),
     ('How big is {f} on disk?', 'du -h {f}', '{kb}K\t{f}', '{f} is {kb} KB on disk.'),
 )
 EDIT_TASKS = (  # (owner wording, child task, commit subject, file)

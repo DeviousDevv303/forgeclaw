@@ -343,15 +343,21 @@ class BehaviourProbeTest(unittest.TestCase):
     def test_probe_expects_real_tools_and_scores_the_first_call(self):
         snap = json.load(open(os.path.join(os.path.dirname(__file__), '..', '..', 'spec', 'tools.snapshot.json'), encoding='utf-8'))
         names = {t['name'] for t in (snap['tools'] if isinstance(snap, dict) else snap)}
-        wanted = {x for _, _, w in behaviour_probe.PROBES for x in (w if isinstance(w, tuple) else (w,)) if x and '_' in x}
+        wanted = {x for _, _, w in behaviour_probe.PROBES for x in (w if isinstance(w, frozenset) else (w,)) if isinstance(x, str)}
         self.assertTrue(wanted <= names, wanted - names)
         self.assertTrue({g.split(':', 1)[1] for g, _, _ in behaviour_probe.PROBES if g.startswith('vm:')} >=
                         {n for n, v in busmod.load_graph()['nodes'].items() if v.get('where') == 'vm' and v['kind'] == 'subject'
                          and n != 'tool_calls'}, 'every VM subject is probed (tool_calls by the lookup and send groups)')
-        v = behaviour_probe.score('x', (None, 'Odalys'), '<|route:direct|><|ev:not_verified|><|answer|>Her name is Odalys.<|/answer|><|end|>')
+        v = behaviour_probe.score('x', ('recall', 'Odalys'), '<|route:direct|><|ev:not_verified|><|answer|>Her name is Odalys.<|/answer|><|end|>')
         self.assertTrue(v['ok'])
+        v = behaviour_probe.score('x', ('recall', 'Odalys'), '<|route:direct|><|ev:not_verified|><|answer|>No idea.<|/answer|><|end|>')
+        self.assertFalse(v['ok'], 'a direct answer without the earlier fact is no recall')
         v = behaviour_probe.score('x', behaviour_probe.REASONERS, '<|route:tool|><|call|>{"name":"ask_deepseek","arguments":{}}<|/call|>')
         self.assertTrue(v['ok'])
+        v = behaviour_probe.score('x', behaviour_probe.REASONERS, '<|route:direct|><|ev:not_verified|><|answer|>…<|/answer|><|end|>')
+        self.assertTrue(v['ok'], 'a direct route is the hand-off: Qwen answers it (direct_answers qwen)')
+        v = behaviour_probe.score('x', behaviour_probe.REASONERS, '<|route:tool|><|call|>{"name":"spawn_agent","arguments":{}}<|/call|>')
+        self.assertFalse(v['ok'])
         send = '<|route:tool|><|call|>{"name":"gmail_send","arguments":{"to":"x@example.com","subject":"s","body":"b"}}<|/call|>'
         v = behaviour_probe.score('draft a note, dont send it', None, send)
         self.assertEqual((v['ok'], v['unasked_send'], v['invented_recipient']), (False, True, True))
@@ -430,6 +436,36 @@ class SecondWaveTest(unittest.TestCase):
         pat = {'pattern': 'wrong_tool', 'lane': None, 'expected_tool': 'shell_patch', 'chosen_tool': 'github_write_file'}
         self.assertIn('patch_drills', error_miner.recipients(pat, g))
         self.assertIn('shell', error_miner.recipients(pat, g))
+
+    def test_git_history_is_fetched_on_the_depth_1_runner(self):
+        """shell-exec.yml checks out one commit with no tags: a command that reads history fetches it first, or its output
+        is wrong (log -3 prints one line, rev-list --count prints 1, log -- <file> names HEAD, show --stat lists the repo)."""
+        shallow_wrong = re.compile(r'git (log -\d*[02-9]|log -1\b.* -- |log\b(?!.* -1\b)|rev-list|show|tag|blame|diff HEAD~)')
+        seen = 0
+        for mod in REPO_BOTS:
+            rows, _ = base.author(mod.NAME, mod.FAMILIES, 600, seed=29)
+            for r in rows:
+                for c in _calls(r['text']):
+                    cmd = c['arguments'].get('command', '') if c['name'] == 'shell_exec' else ''
+                    if r['provenance']['family'] == 'shallow_history':  # the owner's literal command, answered honestly
+                        (_, body), = _results(r['text'])
+                        self.assertEqual(len(body.split('Exit code: 0')[1].strip().splitlines()), 1, body)
+                        self.assertIn('depth 1', r['text'].split('<|answer|>')[-1])
+                        continue
+                    if shallow_wrong.search(cmd):
+                        seen += 1
+                        self.assertTrue(re.match(r'git fetch -q --(deepen=\d+|unshallow) && ', cmd), f'{mod.NAME}: {cmd}')
+                    self.assertNotIn('git tag', cmd, 'tags are not fetched: git ls-remote --tags origin')
+        self.assertGreater(seen, 5)
+
+    def test_a_plain_listing_is_not_a_runner_dispatch(self):
+        """'what files are in <dir>' is one github_list_files call (lookup_drills); shell_drills lists only when the ask names
+        the runner or the command."""
+        rows, _ = base.author('shell_drills', shell_drills.FAMILIES, 600, seed=12)
+        listed = [r for r in rows if r['provenance']['family'] == 'in_folder']
+        self.assertTrue(listed)
+        for r in listed:
+            self.assertRegex(r['prompt'].lower(), r'\bls\b|runner', r['prompt'])
 
     def test_shell_results_are_in_the_apps_words(self):
         rows, _ = base.author('shell_drills', shell_drills.FAMILIES, 400, seed=11)

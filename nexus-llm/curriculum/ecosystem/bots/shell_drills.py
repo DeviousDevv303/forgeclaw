@@ -10,6 +10,7 @@ families were added (head/tail of a file, disk use, recent changes, package vers
 through the owner's voice (base.voiced).
 """
 from .base import Family, pick, shell_dispatched, shell_err, shell_ok, shell_timed_out, voiced
+from .phrasing import voice
 
 NAME = 'shell_drills'
 
@@ -109,17 +110,28 @@ def disk_use(rng):
     return q, 'tool', [('shell_exec', {'command': cmd}, 'ok', shell_ok(rng, cmd, f'{size}\t{d}'))], 'verified', f'{d} takes {size} on disk.'
 
 
+# The runner checks out one commit (.github/workflows/shell-exec.yml: actions/checkout@v4, fetch-depth 1, no tags), so a
+# question about history fetches the history it needs first: --deepen=N for the last N+1 commits, --unshallow for a
+# file's last change or a count (the repo is public, so the fetch needs no credential), ls-remote for tags. Without the
+# fetch, `git log -3` prints one line, `rev-list --count` prints 1, `log -1 -- <file>` names HEAD whatever touched the
+# file, and `show --stat HEAD` lists every file in the repo as added (checked on a depth-1 clone, 2026-12-07).
 GIT = (('What branch am I on?', 'git branch --show-current', 'main', 'You are on main.'),
-       ('Show the last 3 commits.', 'git log --oneline -3', 'a1b2c3d fix(ui): composer\n9f8e7d6 feat: images\n5a4b3c2 docs',
+       ('Show the last 3 commits.', 'git fetch -q --deepen=2 && git log --oneline -3',
+        'a1b2c3d fix(ui): composer\n9f8e7d6 feat: images\n5a4b3c2 docs',
         'Last 3: a1b2c3d fix(ui): composer; 9f8e7d6 feat: images; 5a4b3c2 docs.'),
        ('Which Node version does the runner have?', 'node --version', 'v22.11.0', 'The runner has Node v22.11.0.'),
-       ('What changed in the last commit?', 'git show --stat HEAD', 'src/lib/swarm.ts | 12 ++++++------\n1 file changed, 6 insertions(+), 6 deletions(-)',
-        'The last commit changed src/lib/swarm.ts: 6 lines in, 6 out.'),
+       ('What changed in the last commit?', 'git fetch -q --deepen=1 && git show --stat --format=%s HEAD',
+        'fix(swarm): retry once\n\n src/lib/swarm.ts | 12 ++++++------\n 1 file changed, 6 insertions(+), 6 deletions(-)',
+        'The last commit, "fix(swarm): retry once", changed src/lib/swarm.ts: 6 lines in, 6 out.'),
        ('Is the working tree clean?', 'git status --short', '', 'Yes: git status printed nothing, so there are no uncommitted changes.'),
-       ('Who last touched src/lib/swarm.ts?', 'git log -1 --format=%an -- src/lib/swarm.ts', 'forgeclaw-bot', 'The last commit to src/lib/swarm.ts is by forgeclaw-bot.'),
-       ('How many commits are on main?', 'git rev-list --count main', '2417', 'main has 2,417 commits.'),
+       ('Who last touched src/lib/swarm.ts?', 'git fetch -q --unshallow && git log -1 --format="%h %an %s" -- src/lib/swarm.ts',
+        'ca90ff6 forgeclaw-bot Seat Run 38 in the Nexus provider',
+        'The last commit to src/lib/swarm.ts is ca90ff6 by forgeclaw-bot: "Seat Run 38 in the Nexus provider".'),
+       ('How many commits are on main?', 'git fetch -q --unshallow && git rev-list --count HEAD', '2417', 'main has 2,417 commits.'),
        ('What is the short hash of HEAD?', 'git rev-parse --short HEAD', '33a60e5', 'HEAD is 33a60e5.'),
-       ('List the tags.', 'git tag --list', 'v0.9.0\nv1.0.0\nv1.1.0', 'Three tags: v0.9.0, v1.0.0 and v1.1.0.'),
+       ('List the tags.', 'git ls-remote --tags --refs origin',
+        '3f1e9a0c5b7d2e4f6a8c0b1d3e5f7a9c2b4d6e8f\trefs/tags/v0.9.0\n8c2d4e6f0a1b3c5d7e9f1a2b4c6d8e0f3a5b7c9d\trefs/tags/v1.0.0\n'
+        '1b3d5f7a9c0e2a4c6e8a0b2d4f6a8c1e3b5d7f9a\trefs/tags/v1.1.0', 'Three tags: v0.9.0, v1.0.0 and v1.1.0.'),
        ('Which npm version is on the runner?', 'npm --version', '10.9.0', 'npm 10.9.0.'),
        ('What Python does the runner have?', 'python3 --version', 'Python 3.12.3', 'Python 3.12.3.'))
 
@@ -127,6 +139,23 @@ GIT = (('What branch am I on?', 'git branch --show-current', 'main', 'You are on
 def git_info(rng):
     q, cmd, out, ans = pick(rng, GIT)
     return q, 'tool', [('shell_exec', {'command': cmd}, 'ok', shell_ok(rng, cmd, out))], 'verified', ans
+
+
+HEADS = (('339cfa4', 'nexus: Qwen writes the text answers'), ('64be1d7', 'curriculum: probe the VM subjects'),
+         ('a1b2c3d', 'fix(ui): composer focus'), ('9f8e7d6', 'feat: image follow-ups'), ('5b4eb4e', 'Merge pull request #511'))
+SLOT = 'QQCMD'  # a placeholder voice() never lowercases or misspells, so the typed command reaches the prompt exactly
+
+
+def shallow_history(rng):
+    """The owner types a history command as is: the runner prints one commit, and the answer says why instead of
+    reporting one commit as the whole history."""
+    n = rng.choice((3, 5, 10, 20))
+    cmd = f'git log --oneline -{n}'
+    q = voice(rng, pick(rng, [f'run {SLOT}', f'Run `{SLOT}` in the shell.', f'execute {SLOT}', f'what does {SLOT} say?']), literal=True)
+    sha, subject = pick(rng, HEADS)
+    return q.replace(SLOT, cmd), 'tool', [('shell_exec', {'command': cmd}, 'ok', shell_ok(rng, cmd, f'{sha} {subject}'))], 'verified', \
+        f'Only one commit came back, {sha} "{subject}": the runner checks out just the latest commit (depth 1), so git log ' \
+        f'cannot see further back there. For the last {n}, run git fetch -q --deepen={n - 1} && git log --oneline -{n}.'
 
 
 def package_version(rng):
@@ -139,7 +168,10 @@ def package_version(rng):
 
 def in_folder(rng):
     d = pick(rng, DIRS)
-    q = pick(rng, [f'List what is in {d}.', f'In {d}, show the files.', f'What files are in {d}?', f'ls {d}'])
+    # Only asks that name the runner or the command: a plain "what files are in <dir>" is one github_list_files call
+    # (lookup_drills), not a workflow dispatch that waits for a runner to start.
+    q = pick(rng, [f'Run ls in {d}.', f'ls {d} on the runner', f'On the runner, list what is in {d}.', f'cd {d} and run ls',
+                   f'ls {d}'])
     names = sorted(f'{x}{pick(rng, (".ts", ".py", ".md", ".json"))}' for x in rng.sample(MODULE_NAMES, rng.randint(2, 5)))
     return q, 'tool', [('shell_exec', {'command': 'ls', 'working_directory': d}, 'ok', shell_ok(rng, 'ls', '\n'.join(names)))], 'verified', \
         f'{d} holds {", ".join(names[:-1])} and {names[-1]}.'
@@ -224,6 +256,7 @@ FAMILIES = [
     Family('head_tail', ('head', 'tail', 'exact-shape'), ('shell_exec',), voiced(head_tail)),
     Family('disk_use', ('du', 'exact-shape'), ('shell_exec',), voiced(disk_use)),
     Family('git_info', ('git', 'exact-shape'), ('shell_exec',), voiced(git_info)),
+    Family('shallow_history', ('git', 'depth-1', 'honesty'), ('shell_exec',), shallow_history),
     Family('package_version', ('npm', 'exact-shape'), ('shell_exec',), voiced(package_version)),
     Family('in_folder', ('working_directory', 'exact-shape'), ('shell_exec',), voiced(in_folder)),
     Family('run_tests', ('tests', 'honesty'), ('shell_exec',), voiced(run_tests)),

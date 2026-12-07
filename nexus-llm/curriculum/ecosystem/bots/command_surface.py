@@ -208,7 +208,8 @@ SHELL_OUT = {  # command -> (output, what the answer reports)
     'node --version': ('v22.11.0', 'Node v22.11.0'), 'npm --version': ('10.9.0', 'npm 10.9.0'),
     'df -h /': ('Filesystem      Size  Used Avail Use% Mounted on\n/dev/root        78G   41G   37G  53% /', '53% of the disk used, 37G free'),
     'git branch --show-current': ('main', 'you are on main'), 'pwd': ('/home/runner/work/forgeclaw/forgeclaw', 'the repo root on the runner'),
-    'git log --oneline -3': ('339cfa4 nexus: Qwen writes the text answers\n5b4eb4e Merge pull request #511\n7b8c0f1 intake: harvest Qwen runs', 'the last three commits, newest 339cfa4'),
+    # the runner checks out one commit (shell-exec.yml, depth 1): -1 is all git log can show there without a fetch
+    'git log --oneline -1': ('339cfa4 nexus: Qwen writes the text answers', 'the latest commit is 339cfa4, "nexus: Qwen writes the text answers"'),
     'ls src': ('App.tsx\ncomponents\nhooks\nlib\nmain.tsx\nutils', 'App.tsx, components, hooks, lib, main.tsx, utils'),
     'uname -a': ('Linux runner 6.8.0-1017-azure #20-Ubuntu SMP x86_64 GNU/Linux', 'a Linux x86_64 runner'),
     'git rev-parse --short HEAD': ('339cfa4', 'HEAD is 339cfa4'),
