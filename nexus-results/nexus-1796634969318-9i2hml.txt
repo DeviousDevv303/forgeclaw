@@ -1,0 +1,1 @@
+<|route:tool|><|call|>{"name":"web_search","arguments":{"query":"rena next UFC event from a  market on a asks whether next result"}}<|/call|>
