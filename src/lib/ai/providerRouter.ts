@@ -12,6 +12,8 @@ import { corpusProvider } from './providers/corpusProvider'
 import { nexusProvider } from './providers/nexusProvider'
 import { buildNexusPrompt, buildNexusTranscript, parseNexusSegment, NEXUS_IMAGE_GENERATOR_NOTE, NEXUS_MAX_CALLS, NEXUS_MAX_SEGMENT_RETRIES, NEXUS_MODEL_ID, NEXUS_QWEN_ANSWER_NOTE, NEXUS_SEGMENT_RETRY_STOP_REASON, NEXUS_TEXT_ANSWER_NOTE, NEXUS_TRIM_NOTE } from './nexusIntelligenceContext'
 import { extractImagePrompt, inferImageDimensions, inferImageStyle, isImageGenerationRequest } from '../imageRequest'
+import { isCodingRequest } from '../codingRequest'
+import { callCodingModel } from './codingModel'
 import { autoImageResearchQuery, imagePromptFromResearch, imageResearchQuery } from '../imageResearch'
 import { redrawImageAsk, type ImageAsk } from '../imageRedraw'
 import { NEXUS_DIRECT_ANSWERS, NEXUS_RUN_LABEL } from './nexusSeat'
@@ -402,6 +404,16 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
       toolCalls: [{ id: `${nexus ? NEXUS_IMAGE_GUARANTEE_ID : 'direct-image-'}${Date.now()}`, name: 'generate_image', input: { prompt, style: inferImageStyle(prompt), ...inferImageDimensions(redraw ? redraw.subject : prompt) } }],
       stopReason: nexus ? 'deterministic-nexus-image-generator' : 'direct-image-intent',
     })
+  }
+  // Coding requests go to the coding model by themselves (owner directive 2026-12-07: "anytime
+  // there's a coding call, I want it to reach the coding model by itself"), under the default
+  // Qwen route and Nexus. Only a fresh user turn (no tool loop in progress) is routed. The relay
+  // records every coding call for NEXUS. Unreachable/refused → fall through to the selected
+  // provider, so a coding ask is always answered.
+  if (lastUser && request.messages[request.messages.length - 1] === lastUser
+    && (isQwenProvider(selected) || isNexusIntelligenceProvider(selected)) && isCodingRequest(lastUser.content)) {
+    const coded = await callCodingModel({ systemPrompt: request.systemPrompt, messages: request.messages, signal: request.signal })
+    if (coded) return success({ text: coded.text, provider: 'coding-model', model: coded.model, stopReason: 'coding-intent' })
   }
   const prior = latestCurrentToolResult(request)
   // A picture comes first: greetings, repository evidence and research would all answer without it.
