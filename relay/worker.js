@@ -583,7 +583,7 @@ async function familyProxy(request, env, cors, url) {
  * logged to err: and never fails the call. These routes grant no GitHub access of any
  * kind, and the /seat-orders owner boundary is untouched by them.
  */
-const DEFAULT_CODE_MODEL = '@cf/qwen/qwen2.5-coder-32b-instruct'
+const DEFAULT_CODE_MODEL = '@cf/deepseek-ai/deepseek-v4.1-flash-1017'
 const MAX_CODE_REQUEST_CHARS = 512000
 const MAX_CODE_RECORD_BYTES = 64000
 const MAX_CODE_RESULT_CHARS = 16000
