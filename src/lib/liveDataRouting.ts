@@ -22,7 +22,7 @@ const MAX_QUESTION_CHARS = 240
 
 const SELF_OR_CODE = /\b(forgeclaw|forge|repo|repository|branch|commit|pull request|workflow|github|codebase|source code|code review|typescript|function|bug|deploy|nexus|corpus|codex|guardian|shell|tool|prompt|model|api key)\b/i
 const ASKING = /^(?:\s*(?:hey|hi|yo|ok|okay|so|please)[,\s]+)*(?:is|are|was|were|will|does|do|did|can|could|what|whats|what's|when|who|whos|who's|where|which|how|any|tell me|show me|find|search|look up|check)\b|\?\s*$/i
-const TIME_WORD = /\b(tonight|today|tomorrow|this (?:week|weekend|morning|afternoon|evening)|right now|currently|latest|live|current|upcoming|next (?:fight|game|match|race|event)|who won|final score|yesterday|last night|this past (?:week|weekend)|last weekend|results?|recap|how did)\b/i
+const TIME_WORD = /\b(tonight|today|tomorrow|this (?:week|weekend|morning|afternoon|evening)|right now|currently|latest|live|current|upcoming|(?:when is |when'?s )?(?:the )?next (?:[\w'-]+\s+){0,3}(?:fight|game|match|race|event|card|show|concert|tournament)s?|who won|final score|yesterday|last night|this past (?:week|weekend)|last weekend|results?|recap|how did)\b/i
 // Just-past days (2026-11-01: "what happened at UFC last night" missed this path, and the answer
 // relabelled a six-week-old card as last night's). They get the real date in the query, like tonight.
 const YESTERDAY = /\b(yesterday|last night)\b/i

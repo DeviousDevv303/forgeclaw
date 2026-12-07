@@ -117,12 +117,12 @@ describe('Nexus self-sculpt routing in App', () => {
     expect(executeCalls[2].call.input).toMatchObject({ file_path: 'src/example.ts', content: UPDATED, before_content: ORIGINAL })
   }, 20000)
 
-  it('dispatches an ordinary Nexus request to nexus_reason only', async () => {
+  it('dispatches an ordinary Nexus request to nexus_reason, and its text answer to Qwen (2026-12-07)', async () => {
     await renderNexusAppAndSubmit('Give me a brief overview of your capabilities.')
 
-    await waitFor(() => expect(executeCalls.some(({ call }) => call.name === 'nexus_reason')).toBe(true), { timeout: 8000 })
-    expect(executeCalls.map(({ call }) => call.name)).toEqual(['nexus_reason'])
-    expect(executeCalls.some(({ call }) => ['github_read_file', 'qwen_reason', 'sculpt_self', 'shell_patch'].includes(call.name))).toBe(false)
+    await waitFor(() => expect(executeCalls.some(({ call }) => call.name === 'qwen_reason')).toBe(true), { timeout: 8000 })
+    expect(executeCalls.map(({ call }) => call.name)).toEqual(['nexus_reason', 'qwen_reason'])
+    expect(executeCalls.some(({ call }) => ['github_read_file', 'sculpt_self', 'shell_patch'].includes(call.name))).toBe(false)
     expect(executeCalls[0].ctx).toMatchObject({ providerId: 'nexus-intelligence', actingProvider: 'nexus-intelligence' })
   }, 20000)
 })

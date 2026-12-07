@@ -132,7 +132,7 @@ import type { ProviderId } from './lib/modelProviders'
 import { RESPONSE_LANGUAGE_INSTRUCTIONS, withResponseLanguage } from './lib/responseLanguage'
 import { fetchDeployedBuild, isNewerBuildAvailable, type DeployedBuild } from './lib/buildFreshness'
 import type { AIMessage } from './lib/ai/types'
-import { sendViaRouter, isQwenProvider, isResearchRequest, testProviderKey, corpusProvider, moonshotProvider, anthropicProvider, metaProvider, openrouterProvider, localInferenceProvider, providerSupportsTools } from './lib/ai/providerRouter'
+import { sendViaRouter, isQwenProvider, isNexusIntelligenceProvider, isResearchRequest, testProviderKey, corpusProvider, moonshotProvider, anthropicProvider, metaProvider, openrouterProvider, localInferenceProvider, providerSupportsTools } from './lib/ai/providerRouter'
 import { resolveAnthropicModel } from './lib/ai/providers/anthropicProvider'
 import { diagKeyFormat } from './lib/diagKeyFormat'
 import { isToolFailureOutput } from './lib/toolOutcome'
@@ -2331,7 +2331,7 @@ function App() {
       // Live-world questions ("any UFC fights tonight?") go straight to web_search on the Qwen
       // provider: its 16B CPU workflow takes 9-23 min per hop and has no live data. Other providers
       // can call tools themselves, so they are left alone.
-      const liveDataCall = !directShellCommand && !toolDetected && !imageUrl && isQwenProvider(activeProvider)
+      const liveDataCall = !directShellCommand && !toolDetected && !imageUrl && (isQwenProvider(activeProvider) || isNexusIntelligenceProvider(activeProvider))
         ? routeLiveDataQuestion(promptText)
         : null
       const explicitTool = toolDetected ? extractExplicitToolCall(promptText) : liveDataCall
