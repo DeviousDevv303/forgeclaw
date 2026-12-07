@@ -438,6 +438,8 @@ describe('relay worker family tier', () => {
     expect((await worker.fetch(fam(`${FAM}/workflows/generate-image.yml/dispatches`, { method: 'POST', body: '{}' }), capped)).status).toBe(429)
     const busy = famEnv({ FAMILY_MAX_CONCURRENT: '6' })
     expect((await worker.fetch(fam(`${FAM}/workflows/generate-image.yml/dispatches`, { method: 'POST', body: '{}' }), busy)).status).toBe(503)
+  })
+
   it('applies no hourly or concurrency cap unless the owner sets one', async () => {
     const calls = stubGithub(url => url.includes('/runs?status=') ? Response.json({ workflow_runs: Array.from({ length: 50 }, (_, i) => ({ id: i })) }) : null)
     for (let i = 0; i < 3; i++) {
@@ -764,7 +766,7 @@ describe('relay worker — /seat-orders (Nexus Isles owner orders)', () => {
 describe('relay worker — family coding routes', () => {
   const FAMILY = 'fam-code-1'
   const NAMED = { layla: 'layla-code-1', jozae: 'jozae-code-1' }
-  const MODEL = '@cf/deepseek-ai/deepseek-v4.1-flash-1017'
+  const MODEL = '@cf/qwen/qwen3.8-27b'
   const seenModels: string[] = []
 
   const aiStream = () => new ReadableStream({
