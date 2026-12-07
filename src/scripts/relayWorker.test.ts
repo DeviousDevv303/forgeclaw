@@ -846,7 +846,7 @@ describe('relay worker — family coding routes', () => {
     expect(wrong.status).toBe(401)
     expect(await wrong.json()).toEqual({ error: 'family code required' })
     expect((await chat(e, null)).status).toBe(401)
-    const bare = codeEnv({ FAMILY_CODE: undefined, FAMILY_CODES: undefined })
+    const bare = codeEnv({ FAMILY_CODE: undefined, FAMILY_CODES: undefined, OWNER_KEY: undefined })
     expect((await chat(bare, FAMILY)).status).toBe(503)
   })
 
@@ -894,6 +894,38 @@ describe('relay worker — family coding routes', () => {
     const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('owner-key-for-tests'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
     const sig = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(canonicalRecord(record))))].map(b => b.toString(16).padStart(2, '0')).join('')
     expect(record.sig).toBe(sig)
+  })
+
+  it('serves browser callers from the allowlisted origin with CORS, and only them', async () => {
+    const e = codeEnv()
+    const browserChat = (origin: string) => worker.fetch(new Request('https://relay.example/v1/family/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${FAMILY}`, Origin: origin },
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'say hi' }] }),
+    }), e)
+    const app = await browserChat('https://deviousdevv303.github.io')
+    expect(app.status).toBe(200)
+    expect(app.headers.get('Access-Control-Allow-Origin')).toBe('https://deviousdevv303.github.io')
+    const pre = await worker.fetch(new Request('https://relay.example/v1/family/chat/completions', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://deviousdevv303.github.io', Authorization: `Bearer ${FAMILY}` },
+    }), e)
+    expect(pre.status).toBe(204)
+    expect(pre.headers.get('Access-Control-Allow-Origin')).toBe('https://deviousdevv303.github.io')
+    // A foreign browser origin gets an answer it cannot read: no CORS headers.
+    const foreign = await browserChat('https://evil.example')
+    expect(foreign.status).toBe(200)
+    expect(foreign.headers.get('Access-Control-Allow-Origin')).toBeNull()
+  })
+
+  it('accepts the relay owner key as the owner member on the coding routes', async () => {
+    const e = codeEnv()
+    const res = await chat(e, 'owner-key-for-tests')
+    expect(res.status).toBe(200)
+    const learn = e.LEARN as MemoryKV
+    const keys = [...learn.store.keys()].filter(k => k.startsWith('learn:'))
+    expect(keys).toHaveLength(1)
+    expect((JSON.parse(learn.store.get(keys[0])!) as { member: string }).member).toBe('owner')
   })
 
   it('still answers when the learning store fails', async () => {

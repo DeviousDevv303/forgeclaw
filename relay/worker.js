@@ -613,9 +613,14 @@ export function familyCodeMap(env) {
 }
 
 /** The member name a request's bearer code belongs to, or null. Each candidate is compared
- * with the same constant-time comparison the relay's other credentials use. */
+ * with the same constant-time comparison the relay's other credentials use. The owner's
+ * own device presents the relay owner key (the app already holds it for the NEXUS
+ * import), so OWNER_KEY is a member credential named "owner" on these routes only —
+ * it grants coding calls, never owner authority: /seat-orders checks OWNER_CODE
+ * separately and is untouched. */
 export function familyMemberName(request, env) {
   const auth = request.headers.get('Authorization') || ''
+  if (env.OWNER_KEY && sameSecret(auth, `Bearer ${env.OWNER_KEY}`)) return 'owner'
   for (const [name, code] of familyCodeMap(env)) {
     if (sameSecret(auth, `Bearer ${code}`)) return name
   }
@@ -802,24 +807,24 @@ async function recordCodeLearning(env, entry) {
   }
 }
 
-async function familyCoding(request, env, ctx, url) {
-  if (request.method === 'OPTIONS') return new Response(null, { status: 204 })
-  if (familyCodeMap(env).size === 0) return json({ error: 'family coding is not configured' }, 503)
+async function familyCoding(request, env, ctx, url, cors) {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors || undefined })
+  if (familyCodeMap(env).size === 0 && !env.OWNER_KEY) return json({ error: 'family coding is not configured' }, 503, cors)
   const member = familyMemberName(request, env)
-  if (!member) return json({ error: 'family code required' }, 401)
+  if (!member) return json({ error: 'family code required' }, 401, cors)
   if (url.pathname === '/v1/family/models') {
-    if (request.method !== 'GET') return json({ error: 'method not allowed' }, 405)
-    return json({ object: 'list', data: [{ id: codeModel(env), object: 'model', owned_by: 'forgeclaw-relay' }] }, 200)
+    if (request.method !== 'GET') return json({ error: 'method not allowed' }, 405, cors)
+    return json({ object: 'list', data: [{ id: codeModel(env), object: 'model', owned_by: 'forgeclaw-relay' }] }, 200, cors)
   }
-  if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405)
-  if (!env.AI) return json({ error: 'model is not configured' }, 503)
+  if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405, cors)
+  if (!env.AI) return json({ error: 'model is not configured' }, 503, cors)
   let body
-  try { body = await request.json() } catch { return json({ error: 'body must be JSON' }, 400) }
+  try { body = await request.json() } catch { return json({ error: 'body must be JSON' }, 400, cors) }
   const messages = Array.isArray(body?.messages) ? body.messages : null
-  if (!messages || !messages.length) return json({ error: 'messages is required' }, 400)
-  if (JSON.stringify(messages).length > MAX_CODE_REQUEST_CHARS) return json({ error: 'messages are too large' }, 413)
+  if (!messages || !messages.length) return json({ error: 'messages is required' }, 400, cors)
+  if (JSON.stringify(messages).length > MAX_CODE_REQUEST_CHARS) return json({ error: 'messages are too large' }, 413, cors)
   if ((await spendCodeCall(env, member)) === 'capped') {
-    return json({ error: `daily family coding limit reached for ${member}; resets 00:00 UTC` }, 429)
+    return json({ error: `daily family coding limit reached for ${member}; resets 00:00 UTC` }, 429, cors)
   }
   const model = codeModel(env)
   const input = {
@@ -837,7 +842,7 @@ async function familyCoding(request, env, ctx, url) {
   try {
     result = await env.AI.run(model, { ...input, stream: body.stream === true })
   } catch (error) {
-    if (isAllowanceError(error)) return json({ error: 'daily model allowance used; resets 00:00 UTC' }, 429)
+    if (isAllowanceError(error)) return json({ error: 'daily model allowance used; resets 00:00 UTC' }, 429, cors)
     throw error
   }
   if (body.stream === true) {
@@ -847,14 +852,14 @@ async function familyCoding(request, env, ctx, url) {
       const completion = normalizeChatCompletion(result, model)
       const message = completion.choices?.[0]?.message || {}
       await capture({ text: message.content || '', toolCalls: message.tool_calls || [], usage: completion.usage, outcome: 'completed' })
-      return json(completion, 200)
+      return json(completion, 200, cors)
     }
-    return new Response(normalizeAiStream(upstream, model, capture), { status: 200, headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' } })
+    return new Response(normalizeAiStream(upstream, model, capture), { status: 200, headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', ...(cors || {}) } })
   }
   const completion = normalizeChatCompletion(result, model)
   const message = completion.choices?.[0]?.message || {}
   await capture({ text: message.content || '', toolCalls: message.tool_calls || [], usage: completion.usage, outcome: 'completed' })
-  return json(completion, 200)
+  return json(completion, 200, cors)
 }
 
 /**
@@ -1121,15 +1126,18 @@ async function readSeatOrders(request, env, cors, url) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url)
-    // The family coding routes are machine-to-machine: a coding agent on a family PC
-    // sends a bearer code and no browser Origin, so they are handled before the browser
-    // CORS gate and before the GitHub-token gate (they never touch GitHub). Their own
-    // bearer auth is the boundary. Every other route is unchanged.
+    // The family coding routes are handled before the GitHub-token gate (they never
+    // touch GitHub) and outside the browser CORS *refusal*: a coding agent on a family
+    // PC sends a bearer code and no Origin, while the ForgeClaw app calls from the
+    // browser. Bearer auth is the boundary either way; a browser caller additionally
+    // gets CORS headers only when its Origin is on the same allowlist every other
+    // route uses — any other browser origin gets a response it cannot read.
     if (url.pathname === '/v1/family/models' || url.pathname === '/v1/family/chat/completions') {
+      const codingCors = corsHeaders(request, env)
       try {
-        return await familyCoding(request, env, ctx, url)
+        return await familyCoding(request, env, ctx, url, codingCors)
       } catch (error) {
-        return json({ error: `relay error: ${error instanceof Error ? error.message : String(error)}` }, 502)
+        return json({ error: `relay error: ${error instanceof Error ? error.message : String(error)}` }, 502, codingCors || undefined)
       }
     }
     const cors = corsHeaders(request, env)
