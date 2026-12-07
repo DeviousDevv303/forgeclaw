@@ -24,8 +24,8 @@ Cloudflare Worker (`worker.js`, free tier is enough). The model and research rou
   The owner's app publishes its non-secret setup (`PUT /v1/owner/family-profile`, relay owner
   key) and family devices apply it (`GET /v1/family/profile`), so they follow the owner's
   current setup; family devices have no Settings tab. Nothing
-  outside the Actions API and the profile read exists on these routes. Limits: 300 dispatches per IP per hour
-  (`FAMILY_MAX_PER_HOUR`) and 6 runs in progress per workflow (`FAMILY_MAX_CONCURRENT`).
+  outside the Actions API and the profile read exists on these routes. No relay limits by default (owner directive 2026-12-07); optional caps:
+  `FAMILY_MAX_PER_HOUR` (dispatches per IP per hour) and `FAMILY_MAX_CONCURRENT` (runs in progress per workflow).
   Rotate the code with `npx wrangler secret put FAMILY_CODE`; family browsers then need the
   new code once.
 - **Nexus Isles seat orders** (`/seat-orders`, needs the `OWNER_CODE` secret and the

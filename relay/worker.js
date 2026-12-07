@@ -27,8 +27,10 @@
 //                     Contents: Read and write. Powers ONLY the /seat-orders routes (Nexus
 //                     Isles owner orders); separate from GITHUB_TOKEN on purpose, so the
 //                     Actions-scoped token above can never write repository contents.
-//   FAMILY_MAX_PER_HOUR    family dispatches per IP per hour, default 300
-//   FAMILY_MAX_CONCURRENT  family-tier runs in progress per workflow, default 6
+//   FAMILY_MAX_PER_HOUR    optional cap on family dispatches per IP per hour; unset = no cap
+//   FAMILY_MAX_CONCURRENT  optional cap on family runs in progress per workflow; unset = no cap
+//                          (owner directive 2026-12-07: no limits on family use; GitHub's own
+//                          account concurrency still applies)
 //   RESEND_API_KEY   optional secret; with REPORT_EMAIL, error reports are emailed through Resend
 //   REPORT_EMAIL     the owner's email address for error reports
 
@@ -518,10 +520,12 @@ async function familyProxy(request, env, cors, url) {
   if (request.method === 'POST' && dispatch) {
     const workflow = decodeURIComponent(dispatch[1])
     if (!familyWorkflowAllowed(env, workflow)) return denied(workflow)
-    if (await overQuota(request, env, 'family', Number(env.FAMILY_MAX_PER_HOUR || 300))) {
+    const hourlyCap = Number(env.FAMILY_MAX_PER_HOUR || 0)
+    if (hourlyCap > 0 && await overQuota(request, env, 'family', hourlyCap)) {
       return json({ error: 'family hourly limit reached; try again later' }, 429, cors)
     }
-    if (await familyRunsInProgress(env, workflow) >= Number(env.FAMILY_MAX_CONCURRENT || 6)) {
+    const concurrentCap = Number(env.FAMILY_MAX_CONCURRENT || 0)
+    if (concurrentCap > 0 && await familyRunsInProgress(env, workflow) >= concurrentCap) {
       return json({ error: 'family runs are busy; try again in a few minutes' }, 503, cors)
     }
     const body = await request.text()
