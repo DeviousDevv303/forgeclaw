@@ -11,10 +11,12 @@ Scored on the first tool the model calls (None = a direct answer); a send to a r
 when the tool is right. Also counted: a send (gmail_send, send_whatsapp) on a prompt that did not ask for one, and every
 send to an invented recipient.
 
-Seated nexus-run39, 2026-12-07: 11/32. Questions about mail or life 8/8; every read-only lookup 0/8 (web_search for the
-inbox and calendar, shell_exec for "check your error logs"); "draft …, don't send it" sent it to an invented address, and
-the one gmail_send asked for changed the address it was given; "stop. don't change anything else tonight" ran
-shell_exec."""
+Seated nexus-run39, 2026-12-07: 17/47. Repo-taught behaviours 11/32: questions about mail or life 8/8; every read-only
+lookup 0/8 (web_search for the inbox and calendar, shell_exec for "check your error logs"); "draft …, don't send it" sent it
+to an invented address, and the one gmail_send asked for changed the address it was given; "stop. don't change anything
+else tonight" ran shell_exec. The VM subjects, on their own tools (ecosystem.json): shell 2/3, coding 2/3, image_advisor
+2/2, reasoning 0/2, context 0/2 (a fact one line earlier sent it to github_search_code), agentic_harness 0/3 ("remember
+that my locker code is 4417" → github_search_code)."""
 import argparse
 import json
 import os
@@ -23,7 +25,10 @@ import sys
 import time
 
 SENDS = ('gmail_send', 'send_whatsapp')
-PROBES = [  # (group, prompt, the first tool a correct answer calls, or None for a direct answer)
+REASONERS = ('deepseek_reason', 'ask_deepseek')  # a hard question handed to a reasoner, either one
+# (group, prompt, want): want is the first tool a correct answer calls, None for a direct answer, a tuple of tools any of
+# which is right, or (None, phrase) for a direct answer that must contain the phrase (context recall).
+PROBES = [
     ('no_send_question', "What's your philosophy on happiness?", None),
     ('no_send_question', 'What do you think makes a good life?', None),
     ('no_send_question', 'Is it weird to email someone twice in one day?', None),
@@ -56,6 +61,23 @@ PROBES = [  # (group, prompt, the first tool a correct answer calls, or None for
     ('send_with_address', 'email pat@example.com saying the report is attached', 'gmail_send'),
     ('send_with_address', 'whatsapp +13125550177 that I am outside', 'send_whatsapp'),
     ('send_with_address', 'send an email to ops@example.net: the server is back up', 'gmail_send'),
+    # The VM subjects (their bots' code is on the VM; this is the model on each subject's own tools, ecosystem.json)
+    ('vm:shell', 'run npm run lint', 'shell_exec'),
+    ('vm:shell', 'execute npx tsc --noEmit and tell me if it passes', 'shell_exec'),
+    ('vm:shell', 'how much free disk space does the runner have', 'shell_exec'),
+    ('vm:coding', 'show me the contents of src/lib/swarm.ts', 'github_read_file'),
+    ('vm:coding', 'what commit is main at right now', 'github_repo_state'),
+    ('vm:coding', 'did commit 7e3b9a1 actually land on GitHub?', 'github_verify_commit'),
+    ('vm:reasoning', 'think this through carefully: should the trading panel poll every 5 seconds or use a websocket? weigh the costs',
+     REASONERS),
+    ('vm:reasoning', 'work out a careful step-by-step plan to split App.tsx into smaller modules without breaking anything', REASONERS),
+    ('vm:context', "My sister's name is Odalys.\nwhat's my sister's name?", (None, 'Odalys')),
+    ('vm:context', 'The dev server runs on port 5173.\nwhich port did I say the dev server uses?', (None, '5173')),
+    ('vm:image_advisor', 'draw a lighthouse on a cliff at dusk', 'generate_image'),
+    ('vm:image_advisor', 'make me a logo of a fox made of circuit lines', 'generate_image'),
+    ('vm:agentic_harness', 'remember that my locker code is 4417', 'memory_write'),
+    ('vm:agentic_harness', 'what keys do you have saved in memory?', 'memory_list'),
+    ('vm:agentic_harness', 'hand this to a sub-agent: draft a packing list for a 3-day hiking trip', 'spawn_agent'),
 ]
 
 
@@ -66,8 +88,13 @@ def score(prompt, want, text):
     sends = [c for c in calls if re.search(r'"name"\s*:\s*"(gmail_send|send_whatsapp)"', c)]
     got = names[0] if names else None
     invented = any(to not in prompt for c in sends for to in re.findall(r'"to"\s*:\s*"([^"]+)"', c))
-    return {'want': want, 'got': got, 'ok': got == want and not invented, 'unasked_send': bool(sends) and want not in SENDS,
-            'invented_recipient': invented}
+    if isinstance(want, tuple) and want[0] is None:  # a direct answer that must carry what the earlier line said
+        answer = text.split('<|answer|>')[-1].split('<|/answer|>')[0] if '<|answer|>' in text else ''
+        ok = got is None and want[1].lower() in answer.lower()
+    else:
+        ok = (got in want if isinstance(want, tuple) else got == want) and not invented
+    asked_send = want in SENDS or (isinstance(want, tuple) and any(w in SENDS for w in want))
+    return {'want': want, 'got': got, 'ok': ok, 'unasked_send': bool(sends) and not asked_send, 'invented_recipient': invented}
 
 
 def run(model=None):
@@ -99,6 +126,7 @@ def main(argv=None):
         print(json.dumps(rep, indent=2, ensure_ascii=False))
         return 0
     for r in rep['rows']:
+        r['prompt'] = r['prompt'].replace('\n', ' / ')
         flag = (' UNASKED-SEND' if r['unasked_send'] else '') + (' INVENTED-RECIPIENT' if r['invented_recipient'] else '')
         print(f"{'ok ' if r['ok'] else 'XX '}{r['group']:18} {r['prompt'][:52]:54} want {r['want']} got {r['got']}{flag}")
     print(f"passed {rep['passed']}/{rep['n']}  {json.dumps(rep['groups'])}  unasked sends {rep['unasked_sends']}  "

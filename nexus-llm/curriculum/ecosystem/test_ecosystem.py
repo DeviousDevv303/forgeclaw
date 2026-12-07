@@ -13,12 +13,12 @@ import check_bots  # noqa: E402
 from ecosystem import behaviour_probe, bus as busmod, coverage_scout, error_miner, format_doctor, grammar, mix_planner, pool_audit  # noqa: E402
 from ecosystem.bots import automation, base, browser, command_surface, confusion_pairs, kali, trading  # noqa: E402
 from ecosystem.bots import affect_drills, followup_drills, memory_drills, patch_drills, search_drills, shell_drills, spawn_drills, verify_drills  # noqa: E402
-from ecosystem.bots import cosign_drills, lookup_drills  # noqa: E402
+from ecosystem.bots import context_drills, cosign_drills, lookup_drills  # noqa: E402
 from ecosystem.bots import phrasing  # noqa: E402
 from ecosystem.cycle import diversity, run_cycle  # noqa: E402
 
 SECOND_WAVE = [shell_drills, patch_drills, verify_drills, memory_drills, spawn_drills, search_drills, affect_drills, followup_drills,
-               lookup_drills, cosign_drills]
+               lookup_drills, cosign_drills, context_drills]
 REPO_BOTS = [browser, kali, trading, automation, command_surface, confusion_pairs] + SECOND_WAVE
 
 
@@ -157,7 +157,7 @@ class FeedbackTest(unittest.TestCase):
         self.assertEqual(sorted(p['pattern'] for p in pats), ['wrong_route', 'wrong_tool'])
         wt = [p for p in pats if p['pattern'] == 'wrong_tool'][0]
         self.assertEqual((wt['expected_tool'], wt['chosen_tool']), ('github_search_code', 'github_read_file'))
-        self.assertEqual(error_miner.recipients(wt, g), ['coding', 'confusion_pairs', 'lookup_drills', 'tool_calls'])
+        self.assertEqual(error_miner.recipients(wt, g), ['coding', 'confusion_pairs', 'context_drills', 'lookup_drills', 'tool_calls'])
 
     def test_error_weighted_plan_follows_failures(self):
         cfg = check_bots.load_config()
@@ -169,7 +169,7 @@ class FeedbackTest(unittest.TestCase):
         after = check_bots.plan_mix(cfg, errors=errs)['weights']
         self.assertGreater(after['kali'], before['kali'] * 1.5)
         self.assertLess(after['coding'], before['coding'])
-        self.assertAlmostEqual(sum(after.values()), 1.0, places=5)
+        self.assertAlmostEqual(sum(after.values()), 1.0, delta=len(after) * 5e-7)  # each weight is rounded to 6 places
 
 
 class RotationTest(unittest.TestCase):
@@ -190,7 +190,7 @@ class RotationTest(unittest.TestCase):
         p = check_bots.plan_mix(self.cfg)
         self.assertEqual((p['rotation'], p['turn']), (1, self.enabled[0]))
         self.assertAlmostEqual(p['weights'][p['turn']], self.cfg['trainer']['turn_share'], places=5)
-        self.assertAlmostEqual(sum(p['weights'].values()), 1.0, places=5)
+        self.assertAlmostEqual(sum(p['weights'].values()), 1.0, delta=len(p['weights']) * 5e-7)
         self.assertTrue(all(v > 0 for v in p['weights'].values()), 'every other subject keeps a rehearsal share')
 
     def test_worst_graded_goes_first_and_every_bot_gets_one_turn(self):
@@ -343,7 +343,15 @@ class BehaviourProbeTest(unittest.TestCase):
     def test_probe_expects_real_tools_and_scores_the_first_call(self):
         snap = json.load(open(os.path.join(os.path.dirname(__file__), '..', '..', 'spec', 'tools.snapshot.json'), encoding='utf-8'))
         names = {t['name'] for t in (snap['tools'] if isinstance(snap, dict) else snap)}
-        self.assertTrue({w for _, _, w in behaviour_probe.PROBES if w} <= names)
+        wanted = {x for _, _, w in behaviour_probe.PROBES for x in (w if isinstance(w, tuple) else (w,)) if x and '_' in x}
+        self.assertTrue(wanted <= names, wanted - names)
+        self.assertTrue({g.split(':', 1)[1] for g, _, _ in behaviour_probe.PROBES if g.startswith('vm:')} >=
+                        {n for n, v in busmod.load_graph()['nodes'].items() if v.get('where') == 'vm' and v['kind'] == 'subject'
+                         and n != 'tool_calls'}, 'every VM subject is probed (tool_calls by the lookup and send groups)')
+        v = behaviour_probe.score('x', (None, 'Odalys'), '<|route:direct|><|ev:not_verified|><|answer|>Her name is Odalys.<|/answer|><|end|>')
+        self.assertTrue(v['ok'])
+        v = behaviour_probe.score('x', behaviour_probe.REASONERS, '<|route:tool|><|call|>{"name":"ask_deepseek","arguments":{}}<|/call|>')
+        self.assertTrue(v['ok'])
         send = '<|route:tool|><|call|>{"name":"gmail_send","arguments":{"to":"x@example.com","subject":"s","body":"b"}}<|/call|>'
         v = behaviour_probe.score('draft a note, dont send it', None, send)
         self.assertEqual((v['ok'], v['unasked_send'], v['invented_recipient']), (False, True, True))
@@ -362,7 +370,7 @@ class DiversityTest(unittest.TestCase):
     FLOORS = {'automation': 930, 'browser': 930, 'command_surface': 880, 'confusion_pairs': 940, 'kali': 940, 'trading': 930,
               'shell_drills': 940, 'patch_drills': 920, 'verify_drills': 940, 'memory_drills': 900, 'spawn_drills': 900,
               'search_drills': 940, 'affect_drills': 930, 'followup_drills': 930, 'lookup_drills': 940,
-              'cosign_drills': 950}  # measured 2026-12-06, a few % below each
+              'cosign_drills': 950, 'context_drills': 900}  # measured 2026-12-06, a few % below each
 
     def test_rebuilt_bots_stay_varied_and_new_seeds_bring_new_prompts(self):
         self.assertEqual(set(self.FLOORS), {m.NAME for m in REPO_BOTS}, 'every repo bot has a floor')
@@ -639,6 +647,33 @@ class SecondWaveTest(unittest.TestCase):
         bad = ('Layla', 'Jozae', 'Cristian', 'nunez')
         for r in rows:
             self.assertFalse(any(b.lower() in (r['prompt'] + r['text']).lower() for b in bad), r['id'])
+
+    def test_context_answers_from_the_earlier_lines_and_never_guesses(self):
+        """Seated nexus-run39 (behaviour_probe, 2026-12-07): context 0/2, a fact stated a line earlier sent the model to
+        github_search_code or web_search. The prompt is buildNexusPrompt's frame: earlier turns as lines, the ask last."""
+        rows, _ = base.author('context_drills', context_drills.FAMILIES, 500, seed=28)
+        seen = set()
+        for r in rows:
+            fam, lines, calls = r['provenance']['family'], r['prompt'].split('\n'), _calls(r['text'])
+            seen.add(fam)
+            ans = r['text'].split('<|answer|>')[1].split('<|/answer|>')[0]
+            self.assertGreaterEqual(len(lines), 2, 'the fact is in an earlier line')
+            earlier = '\n'.join(lines[:-1])
+            if fam in ('recall', 'corrected', 'never_said'):
+                self.assertEqual(calls, [], f'{r["id"]}: answered from the conversation, no tool')
+            if fam == 'recall':
+                vals = [v for vs in context_drills.VALUES.values() for v in vs if v in ans]
+                self.assertTrue(vals and all(v in earlier for v in vals if len(v) > 2), r['id'])
+            if fam == 'corrected':
+                latest = [l for l in lines[:-1] if l.startswith(tuple(context_drills.LEAD))][0]
+                self.assertTrue(ans.split(',')[0].split()[-1].rstrip('.') in latest, f'{r["id"]}: the corrected value wins')
+            if fam == 'never_said':
+                self.assertRegex(ans, r"haven't told me|isn't in this conversation")
+            if fam in ('weather_there', 'that_symbol'):
+                arg = calls[0]['arguments'].get('place') or calls[0]['arguments'].get('query')
+                self.assertIn(arg, earlier, f'{r["id"]}: the argument comes from the earlier line')
+                self.assertNotIn(arg, lines[-1])
+        self.assertEqual(seen, {f.name for f in context_drills.FAMILIES})
 
     def test_search_uses_the_real_timelimit_values(self):
         rows, _ = base.author('search_drills', search_drills.FAMILIES, 300, seed=15)

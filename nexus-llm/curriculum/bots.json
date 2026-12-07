@@ -74,7 +74,7 @@
     "context": {
       "enabled": true,
       "rows_per_cycle": 100,
-      "mix_weight": 0.04,
+      "mix_weight": 0.03,
       "max_tokens": 630,
       "focus": []
     },
@@ -96,6 +96,13 @@
       "focus": []
     },
     "cosign_drills": {
+      "enabled": true,
+      "rows_per_cycle": 100,
+      "mix_weight": 0.02,
+      "max_tokens": 630,
+      "focus": []
+    },
+    "context_drills": {
       "enabled": true,
       "rows_per_cycle": 100,
       "mix_weight": 0.02,
@@ -156,7 +163,7 @@
     "confusion_pairs": {
       "enabled": true,
       "rows_per_cycle": 100,
-      "mix_weight": 0.06,
+      "mix_weight": 0.05,
       "max_tokens": 630,
       "focus": []
     },

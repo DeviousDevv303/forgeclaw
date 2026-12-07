@@ -235,6 +235,16 @@
         "github_pr_info"
       ]
     },
+    "context_drills": {
+      "kind": "subject",
+      "where": "repo",
+      "module": "bots.context_drills",
+      "tools": [],
+      "helps": [
+        "weather_forecast",
+        "github_search_code"
+      ]
+    },
     "format_doctor": {
       "kind": "support",
       "where": "repo",
@@ -464,7 +474,8 @@
     ],
     "context-v1": [
       "context",
-      "followup_drills"
+      "followup_drills",
+      "context_drills"
     ],
     "agentops-v1": [
       "agentic_harness"
