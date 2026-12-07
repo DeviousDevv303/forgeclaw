@@ -477,7 +477,20 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
       return { success: false, error: classifyError(new Error(`Nexus Intelligence ${NEXUS_RUN_LABEL} is a small tool-call specialist, not a reliable research or web-search model. It was not asked to answer this research request, so no findings are verified. Switch to Qwen or Kimi in Settings for sourced research.`), selected) }
     }
     const failed = failedNexusToolResult(request)
-    if (failed) return { success: false, error: classifyError(new Error(failed.content.replace(/^\s*\[TOOL ERROR\]\s*/i, '').trim().slice(0, 500)), selected) }
+    if (failed) {
+      // 2026-12-07 (run 47923672817: trimmed prompt, completion_tokens=0, nexus-result-extract threw): an empty or
+      // failed FIRST segment is a defer under "Qwen answers, Nexus learns" — Qwen gets the turn with the same input a
+      // text segment would have used. Once Qwen has the turn, its result below decides it (no second handoff). A failure
+      // after Nexus's own tool calls still ends the turn as an error.
+      const turnMessages = currentTurnMessages(request)
+      const qwenHasTurn = turnMessages.some(m => m.role === 'assistant' && m.tool_calls?.some(call => call.name === 'qwen_reason'))
+      if (!qwenHasTurn) {
+        if (NEXUS_DIRECT_ANSWERS === 'qwen' && buildNexusTranscript(turnMessages).calls === 0) {
+          return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `nexus-qwen-answer-${Date.now()}`, name: 'qwen_reason', input: buildQwenToolInput(withoutNexusSegments(request)) }], stopReason: NEXUS_QWEN_ANSWER_STOP_REASON })
+        }
+        return { success: false, error: classifyError(new Error(failed.content.replace(/^\s*\[TOOL ERROR\]\s*/i, '').trim().slice(0, 500)), selected) }
+      }
+    }
     const latest = latestCurrentToolResult(request)
     // The other half of the text-answer handoff below: Qwen's answer ends the turn, labelled as Qwen's. A failed Qwen run
     // ends it as an error; the checkpoint's own unreliable text is not shown in its place.
