@@ -775,11 +775,11 @@ jobs:
           mkdir -p /tmp/qwen-results-worktree/qwen-results
           cp result.txt "/tmp/qwen-results-worktree/qwen-results/${INVOCATION_ID}.txt"
           cp result_meta.txt "/tmp/qwen-results-worktree/qwen-results/${INVOCATION_ID}.meta.txt"
-          # Owner ruling 2026-12-06 (named authorization, amends W1): every owner Qwen run trains Nexus (qwen_harvest.py), which
-          # needs the question beside the answer. The task text only (the owner's message; it is already in the public run
-          # log), never the conversation context. Public-visitor runs never reach this step (mirror=false).
-          printf '%s' "$TASK" > "/tmp/qwen-results-worktree/qwen-results/${INVOCATION_ID}.task.txt"
-          git -C /tmp/qwen-results-worktree add "qwen-results/${INVOCATION_ID}.txt" "qwen-results/${INVOCATION_ID}.meta.txt" "qwen-results/${INVOCATION_ID}.task.txt"
+          # Owner ruling 2026-12-07 (named authorization, protected path): the question text is no longer published on this
+          # public branch — family members' questions were readable here verbatim. Every turn's question and answer now reach
+          # the training harvest privately through the relay capture (POST /v1/capture -> GET /v1/capture/export). This
+          # supersedes the 2026-12-06 task-text mirror; the answer and metadata stay (the app reads results from them).
+          git -C /tmp/qwen-results-worktree add "qwen-results/${INVOCATION_ID}.txt" "qwen-results/${INVOCATION_ID}.meta.txt"
           # W1: the fitted prompt is mirrored only for swarm-exam dispatches (prompt_final.txt exists only then), so ordinary
           # chat context never lands on the public results branch.
           if [ -f prompt_final.txt ]; then

@@ -184,10 +184,11 @@ class WorkflowContractTests(unittest.TestCase):
     """The harvest reads what qwen3-8b.yml mirrors; these pin the two sides together."""
     WF = open(os.path.join(REPO, '.github', 'workflows', 'qwen3-8b.yml'), encoding='utf-8').read()
 
-    def test_the_mirror_publishes_the_task_text_beside_the_answer(self):
+    def test_the_mirror_never_publishes_the_question_text(self):
         self.assertIn('TASK: ${{ inputs.task }}', self.WF)
-        self.assertIn('printf \'%s\' "$TASK" > "/tmp/qwen-results-worktree/qwen-results/${INVOCATION_ID}.task.txt"', self.WF)
-        self.assertIn('"qwen-results/${INVOCATION_ID}.task.txt"', self.WF)
+        # Owner ruling 2026-12-07: question text is no longer published on the public branch (relay capture replaces it).
+        self.assertNotIn('.task.txt', self.WF)
+        self.assertIn('"qwen-results/${INVOCATION_ID}.meta.txt"', self.WF)
         self.assertNotIn('inputs.context }}" >', self.WF)  # the conversation context is never written to the branch
 
     def test_the_meta_says_which_runs_are_chat_and_which_are_exams(self):
