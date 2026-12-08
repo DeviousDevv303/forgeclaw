@@ -1,0 +1,3 @@
+```tool_call
+{"name": "web_search", "arguments": {"query": "quick ways to make money online selling skills on agencies", "count": 5}}
+```
