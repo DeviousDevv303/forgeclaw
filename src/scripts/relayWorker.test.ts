@@ -379,6 +379,34 @@ describe('relay capture-all (every event reaches one private place)', () => {
   })
 })
 
+describe('relay corpus status (the panel reflects the real pipeline)', () => {
+  const store = () => {
+    const m = new Map<string, string>()
+    return { m, LEARN: { get: async (k: string) => m.get(k) ?? null, put: async (k: string, v: string) => { m.set(k, v) }, delete: async (k: string) => { m.delete(k) }, list: async ({ prefix }: { prefix: string }) => ({ keys: [...m.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })), list_complete: true }) } }
+  }
+  const get = (auth: string, e: Record<string, unknown>) => worker.fetch(req('/v1/corpus/status', { headers: { Authorization: `Bearer ${auth}` } }), env(e))
+
+  it('serves the published status to the owner key and family codes, refuses strangers', async () => {
+    const { m, LEARN } = store()
+    m.set('corpus:status', JSON.stringify({ v: 1, published_at: '2026-12-08T00:00:00Z', inbox_total_rows: 1289, newest_admission_at: '2026-12-07T19:48:15Z', capture_waiting: 25, current_run: { n: 44, mix_rows: 1255902 }, sources: [] }))
+    const e = { OWNER_KEY: 'owner-key-test', FAMILY_CODE: 'lighthouse7', FAMILY_CODES: JSON.stringify({ jozae: 'jozae-code' }), LEARN }
+    const body = (await (await get('lighthouse7', e)).json()) as { inbox_total_rows: number; current_run: { n: number } }
+    expect(body.inbox_total_rows).toBe(1289)
+    expect(body.current_run.n).toBe(44)
+    expect((await get('jozae-code', e)).status).toBe(200)
+    expect((await get('owner-key-test', e)).status).toBe(200)
+    expect((await get('wrong', e)).status).toBe(401)
+  })
+
+  it('answers ok:false when the training machine has not published yet', async () => {
+    const { LEARN } = store()
+    const e = { OWNER_KEY: 'owner-key-test', FAMILY_CODE: 'lighthouse7', LEARN }
+    const res = await get('lighthouse7', e)
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { ok: boolean }).ok).toBe(false)
+  })
+})
+
 describe('relay owner-key provisioning (no manual setup)', () => {
   const ghUser = (login: string | null) => vi.stubGlobal('fetch', vi.fn(async (url: string) => String(url) === 'https://api.github.com/user'
     ? (login ? Response.json({ login }) : new Response('{}', { status: 401 }))

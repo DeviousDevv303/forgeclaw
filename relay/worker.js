@@ -522,6 +522,23 @@ async function exportCapture(request, env, cors, url) {
 }
 
 /**
+ * Corpus status (owner directive 2026-12-07: "make sure it reflects there as well"). The
+ * training machine publishes the real pipeline state (admission inbox rows, newest admission,
+ * captures waiting, the current run and its mix size) into LEARN under corpus:status; the app's
+ * NEXUS panel reads it here with the same credential it captures with, so what the owner sees
+ * is the corpus the runs actually train on — not only the browser-local records, whose
+ * auto-add feed ended with the Nexus Bank observer on 2026-11-11.
+ */
+async function corpusStatus(request, env, cors) {
+  const member = familyMemberName(request, env)
+  if (!member) return json({ error: 'family code or owner key required' }, 401, cors)
+  if (!env.LEARN) return json({ error: 'corpus status is not configured' }, 503, cors)
+  const value = await env.LEARN.get('corpus:status')
+  if (!value) return json({ ok: false, reason: 'no corpus status published yet' }, 200, cors)
+  return new Response(value, { status: 200, headers: { 'Content-Type': 'application/json', ...(cors || {}) } })
+}
+
+/**
  * Owner-key provisioning (owner directive 2026-12-07: no manual setup steps). The owner's app
  * proves it is the owner with the GitHub token it already holds: the relay asks GitHub who the
  * token belongs to and answers with OWNER_KEY only when that login owns this relay's REPO. The
@@ -1226,6 +1243,7 @@ export default {
       if (request.method === 'GET' && url.pathname === '/v1/owner/key') return await provisionOwnerKey(request, env, cors)
       if (request.method === 'POST' && url.pathname === '/v1/capture') return await captureEvent(request, env, cors)
       if (request.method === 'GET' && url.pathname === '/v1/capture/export') return await exportCapture(request, env, cors, url)
+      if (request.method === 'GET' && url.pathname === '/v1/corpus/status') return await corpusStatus(request, env, cors)
       if (request.method === 'PUT' && url.pathname === '/v1/owner/family-profile') return await putFamilyProfile(request, env, cors)
       if (request.method === 'POST' && url.pathname === '/v1/errors') return await receiveErrors(request, env, cors)
       if (request.method === 'GET' && url.pathname === '/v1/learning') return await exportRecords(request, env, cors, 'learn:')

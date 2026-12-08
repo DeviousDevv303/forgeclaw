@@ -6,7 +6,8 @@
 // signed authorization (corpusAdmissionAuth.ts), which this page deliberately does not hold.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { corpusRepository, type LearningCandidate } from '../lib/corpus'
-import { corpusStorageReady, getCorpusStorageStatus, type CorpusStorageStatus } from '../lib/storage'
+import { corpusStorageReady, getCorpusStorageStatus, safeGetItem, type CorpusStorageStatus } from '../lib/storage'
+import { getFamilyCode, PUBLIC_RELAY_URL } from '../lib/publicRelay'
 import { syncNexusIntake } from '../lib/nexusIntake'
 import { corpusCoverage, MAX_PROMPT_LESSONS, NEXUS_MOTTO, NEXUS_PRINCIPLES, OUTCOMES, outcomeOfCandidate as outcomeOf, PROMPT_CANDIDATE_WINDOW, promptEligibleLessons, summarizeLearning, type Outcome } from '../lib/nexusLearning'
 import { NEXUS_MODEL_STATE, pct } from '../lib/nexusModelState'
@@ -28,8 +29,17 @@ const heading: React.CSSProperties = { fontSize: '10px', color: '#f97316', lette
  * so past 1,000 stored records every number here (recorded, the outcome cards, failure rate, tools, lessons, the graph) was
  * silently computed from a slice while labelled as the total. The index itself holds up to 10,000.
  */
-function readCandidates(): { candidates: LearningCandidate[]; promptWindow: LearningCandidate[]; stored: number } {
-  const stored = corpusRepository.getCandidateCount()
+/** The training machine's published pipeline state (GET /v1/corpus/status on the relay). */
+type PipelineStatus = {
+  published_at: string
+  inbox_total_rows: number
+  newest_admission_at: string | null
+  capture_waiting: number
+  current_run: { n: number; mix_rows: number | null } | null
+  sources: Array<{ name: string; rows: number; updated_at: string }>
+}
+
+function readCandidates(): { candidates: LearningCandidate[]; promptWindow: LearningCandidate[]; stored: number } {  const stored = corpusRepository.getCandidateCount()
   // promptWindow is read the way the prompt builders read it, so "given to every model" is computed from the same records.
   return { candidates: corpusRepository.listCandidates(Math.max(stored, 1)), promptWindow: corpusRepository.listCandidates(PROMPT_CANDIDATE_WINDOW), stored }
 }
@@ -63,6 +73,29 @@ export function NexusLearningPanel() {
     void syncNexusIntake().then(result => { if (live && result.added + result.admitted > 0) refresh() })
     return () => { live = false }
   }, [refresh])
+  const [pipeline, setPipeline] = useState<PipelineStatus | null>(null)
+  const [pipelineState, setPipelineState] = useState<'loading' | 'live' | 'unavailable'>('loading')
+  useEffect(() => {
+    // Live corpus (owner directive 2026-12-07): the training machine publishes the real
+    // pipeline state to the relay; read it with the same credential this device captures
+    // with, so this page reflects the corpus the runs train on, not only local records.
+    let live = true
+    const load = async () => {
+      try {
+        const relay = (PUBLIC_RELAY_URL || '').trim().replace(/\/+$/, '')
+        const credential = getFamilyCode() || (safeGetItem('fc_relay_owner_key') || '').trim()
+        if (!relay || !credential) throw new Error('no relay credential on this device')
+        const res = await fetch(`${relay}/v1/corpus/status`, { headers: { Authorization: `Bearer ${credential}` } })
+        if (!res.ok) throw new Error(`corpus status ${res.status}`)
+        const body = (await res.json()) as PipelineStatus
+        if (!live) return
+        if (body && typeof body.inbox_total_rows === 'number') { setPipeline(body); setPipelineState('live') } else setPipelineState('unavailable')
+      } catch { if (live) setPipelineState('unavailable') }
+    }
+    void load()
+    const timer = globalThis.setInterval(() => { void load() }, 60_000)
+    return () => { live = false; globalThis.clearInterval(timer) }
+  }, [])
 
   const summary = useMemo(() => summarizeLearning(candidates), [candidates])
   const shown = useMemo(() => candidates.filter(c => filter === 'all' || outcomeOf(c) === filter).slice(0, 60), [candidates, filter])
@@ -122,7 +155,27 @@ export function NexusLearningPanel() {
           <div data-testid="nexus-model-graded">graded {NEXUS_MODEL_STATE.graded.on}: {NEXUS_MODEL_STATE.graded.verdict} · gate {NEXUS_MODEL_STATE.graded.gate}</div>
           <div>v1 {NEXUS_MODEL_STATE.graded.v1.hits}/{NEXUS_MODEL_STATE.graded.v1.n} ({pct(NEXUS_MODEL_STATE.graded.v1)}) · domains {NEXUS_MODEL_STATE.graded.domains.hits}/{NEXUS_MODEL_STATE.graded.domains.n} ({pct(NEXUS_MODEL_STATE.graded.domains)}) · closed loop {NEXUS_MODEL_STATE.graded.closedLoop.hits}/{NEXUS_MODEL_STATE.graded.closedLoop.n} · fabrication {NEXUS_MODEL_STATE.graded.fabrication}</div>
         </div>
-        <div style={{ color: '#555', fontSize: '10px', marginTop: '8px', lineHeight: 1.6 }}>From {NEXUS_MODEL_STATE.graded.source}. This is the checkpoint the app serves; later training runs are not shown until one replaces it. The numbers below count the records in this browser. They are not the checkpoint's training set.</div>
+        <div style={{ color: '#555', fontSize: '10px', marginTop: '8px', lineHeight: 1.6 }}>From {NEXUS_MODEL_STATE.graded.source}. This is the checkpoint the app serves; later training runs are not shown until one replaces it. Apart from the live pipeline section directly below, the numbers on this page count the records in this browser. They are not the checkpoint's training set.</div>
+      </section>
+
+      <section style={{ ...card, borderColor: '#2a1a05' }} aria-label="Training corpus — live pipeline" data-testid="nexus-corpus-live">
+        <div style={heading}>TRAINING CORPUS · live from the training pipeline</div>
+        {pipelineState === 'live' && pipeline ? (
+          <>
+            <div style={{ color: '#eee', fontFamily: mono, fontSize: '13px', marginBottom: '6px' }}>
+              {pipeline.inbox_total_rows.toLocaleString()} admitted training row{pipeline.inbox_total_rows === 1 ? '' : 's'} · newest {pipeline.newest_admission_at ? new Date(pipeline.newest_admission_at).toLocaleString() : '—'}
+            </div>
+            <div style={{ color: '#888', fontSize: '11px', lineHeight: 1.7 }}>
+              {pipeline.current_run ? <div>Run {pipeline.current_run.n} is training on {pipeline.current_run.mix_rows != null ? pipeline.current_run.mix_rows.toLocaleString() : '—'} rows · {pipeline.capture_waiting.toLocaleString()} captured event{pipeline.capture_waiting === 1 ? '' : 's'} waiting for the next harvest</div> : null}
+              {pipeline.sources.slice(0, 5).map(s => (
+                <div key={s.name}>{s.name} — {s.rows.toLocaleString()} rows · updated {new Date(s.updated_at).toLocaleString()}</div>
+              ))}
+              <div style={{ color: '#555', marginTop: '4px' }}>Published by the training machine {new Date(pipeline.published_at).toLocaleString()}. This is the corpus the runs actually train on; the sections below count this browser's local records only.</div>
+            </div>
+          </>
+        ) : (
+          <div style={{ color: '#888', fontSize: '11px', lineHeight: 1.6 }}>{pipelineState === 'loading' ? 'Reading the training pipeline…' : 'Pipeline status is not reachable from this device right now — the training corpus itself is unaffected.'}</div>
+        )}
       </section>
 
       <section style={{ ...card, borderColor: '#2a1a05' }} aria-label="Evidence-backed knowledge" data-testid="nexus-llm-road">
