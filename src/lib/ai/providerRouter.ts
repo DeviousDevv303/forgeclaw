@@ -571,11 +571,13 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
     }
     // 2026-12-07 23:52 CST (owner's live turn, "Make one how they're described in the Bible"): the send loop
     // withholds every tool for a synthesis step (App.tsx noMoreTools), so a Nexus turn can arrive here with
-    // nexus_reason never offered — that is not a dead end. Mid-turn (Nexus has already dispatched and its tool
-    // calls ran), the next segment IS the synthesis: nexus_reason is this provider's voice, not a budgeted
-    // tool, so dispatch it anyway. At turn start Nexus was never engaged, and under "Qwen answers, Nexus
-    // learns" the turn is Qwen's, with the same input the empty-segment handoff above uses. The hard error
-    // remains only for the configuration where Nexus itself is the designated answerer (direct_answers 'nexus').
+    // nexus_reason never offered — that is not a dead end. Mid-turn (the turn already has completed tool
+    // calls, buildNexusTranscript's count — including app-choreographed steps like the search-then-render
+    // look-up), the next segment IS the synthesis: nexus_reason is this provider's voice, not a budgeted
+    // tool, so dispatch it anyway. At turn start (no completed calls) Nexus was never engaged, and under
+    // "Qwen answers, Nexus learns" the turn is Qwen's, with the same input the empty-segment handoff above
+    // uses. The hard error remains only for the configuration where Nexus itself is the designated
+    // answerer (direct_answers 'nexus').
     const nexusCalls = buildNexusTranscript(currentTurnMessages(request)).calls
     if (nexusCalls > 0) {
       return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `bootstrap-nexus-${Date.now()}`, name: 'nexus_reason', input: buildNexusToolInput(request) }], stopReason: 'deterministic-nexus-reasoning' })

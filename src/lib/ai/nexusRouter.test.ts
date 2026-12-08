@@ -390,10 +390,13 @@ describe('Nexus Intelligence router loop', () => {
     if (result.success) expect(result.response.toolCalls?.[0]?.name).toBe('qwen_reason')
   })
 
-  it('hands a tools-withheld step to Qwen when Nexus has not dispatched yet (the Bible-image turn)', async () => {
+  it('resumes Nexus when a tools-withheld step follows completed tool work (the Bible-image turn)', async () => {
     // Owner's live turn 2026-12-07 23:52 CST: "Make one how they're described in the Bible" died with
     // nexus-not-dispatched after a web_search step, because the send loop's synthesis step withholds
-    // every tool (App.tsx noMoreTools) and Nexus was never dispatched. Qwen takes the turn instead.
+    // every tool (App.tsx noMoreTools). The search completed under the app's search-then-render
+    // choreography before Nexus was ever dispatched — but a completed call in the turn makes it a
+    // mid-turn continuation under buildNexusTranscript's count, so Nexus resumes with the research
+    // in its transcript and makes the image call itself, instead of the turn dying.
     const request: AIRequest = {
       model: 'nexus-run39', systemPrompt: '', tools: undefined,
       messages: [
@@ -403,8 +406,8 @@ describe('Nexus Intelligence router loop', () => {
       ],
     }
     const result = await sendViaRouter(request, '', 'nexus-intelligence')
-    expect(result).toMatchObject({ success: true, response: { stopReason: NEXUS_QWEN_ANSWER_STOP_REASON } })
-    if (result.success) expect(result.response.toolCalls?.[0]?.name).toBe('qwen_reason')
+    expect(result).toMatchObject({ success: true, response: { stopReason: 'deterministic-nexus-reasoning' } })
+    if (result.success) expect(result.response.toolCalls?.[0]?.name).toBe('nexus_reason')
   })
 
   it('still dispatches Nexus mid-turn when the app withholds tools for a synthesis step', async () => {
