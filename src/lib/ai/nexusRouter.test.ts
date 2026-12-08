@@ -381,11 +381,52 @@ describe('Nexus Intelligence router loop', () => {
     if (result.success) expect(result.response.toolCalls?.[0]?.name).toBe('generate_image')
   })
 
-  it('refuses to pretend when the nexus_reason tool is unavailable', async () => {
+  it('hands the turn to Qwen when the nexus_reason tool is unavailable at turn start', async () => {
+    // 2026-12-07: this used to end the turn with nexus-not-dispatched. Under "Qwen answers,
+    // Nexus learns" a turn Nexus cannot even start is Qwen's, like an empty first segment.
     const request: AIRequest = { model: 'nexus-run39', systemPrompt: '', messages: [{ role: 'user', content: 'hello' }], tools: [] }
     const result = await sendViaRouter(request, '', 'nexus-intelligence')
-    expect(result.success).toBe(false)
-    if (!result.success) expect(result.error.message).toContain('nexus-not-dispatched')
+    expect(result).toMatchObject({ success: true, response: { stopReason: NEXUS_QWEN_ANSWER_STOP_REASON } })
+    if (result.success) expect(result.response.toolCalls?.[0]?.name).toBe('qwen_reason')
+  })
+
+  it('resumes Nexus when a tools-withheld step follows completed tool work (the Bible-image turn)', async () => {
+    // Owner's live turn 2026-12-07 23:52 CST: "Make one how they're described in the Bible" died with
+    // nexus-not-dispatched after a web_search step, because the send loop's synthesis step withholds
+    // every tool (App.tsx noMoreTools). The search completed under the app's search-then-render
+    // choreography before Nexus was ever dispatched — but a completed call in the turn makes it a
+    // mid-turn continuation under buildNexusTranscript's count, so Nexus resumes with the research
+    // in its transcript and makes the image call itself, instead of the turn dying.
+    const request: AIRequest = {
+      model: 'nexus-run39', systemPrompt: '', tools: undefined,
+      messages: [
+        { role: 'user', content: "Make one how they're described in the Bible" },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'w1', name: 'web_search', input: { query: 'biblical seraphim description' } }] },
+        { role: 'tool', tool_call_id: 'w1', content: 'Seraphim are described with six wings.' },
+      ],
+    }
+    const result = await sendViaRouter(request, '', 'nexus-intelligence')
+    expect(result).toMatchObject({ success: true, response: { stopReason: 'deterministic-nexus-reasoning' } })
+    if (result.success) expect(result.response.toolCalls?.[0]?.name).toBe('nexus_reason')
+  })
+
+  it('still dispatches Nexus mid-turn when the app withholds tools for a synthesis step', async () => {
+    // Nexus already worked this turn (a call segment ran github_read_file); the synthesis step
+    // withholds tools, but nexus_reason is the provider's voice, not a budgeted tool — the turn
+    // continues as a Nexus dispatch instead of dying with nexus-not-dispatched.
+    const request: AIRequest = {
+      model: 'nexus-run39', systemPrompt: '', tools: undefined,
+      messages: [
+        { role: 'user', content: 'what is the package name?' },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'b1', name: 'nexus_reason', input: { task: 'what is the package name?' } }] },
+        { role: 'tool', tool_call_id: 'b1', content: nexusResult(CALL_SEGMENT) },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'f1', name: 'github_read_file', input: { path: 'package.json' } }] },
+        { role: 'tool', tool_call_id: 'f1', content: '{ "name": "forgeclaw" }' },
+      ],
+    }
+    const result = await sendViaRouter(request, '', 'nexus-intelligence')
+    expect(result).toMatchObject({ success: true, response: { stopReason: 'deterministic-nexus-reasoning' } })
+    if (result.success) expect(result.response.toolCalls?.[0]?.name).toBe('nexus_reason')
   })
 
   it('cuts a repetition loop out of a Nexus answer, with the loop-cut marker visible', async () => {
