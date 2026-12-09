@@ -477,6 +477,12 @@ describe('relay payload key for the sealing workflows (GitHub Actions OIDC)', ()
     expect(await verifyActionsOidc('', e, now, f)).toBeNull()
   })
 
+  it('answers a workflow (no Origin header) instead of the browser-origin 403', async () => {
+    const res = await worker.fetch(new Request('https://relay.example/v1/payload-key/actions', { headers: { Authorization: 'Bearer a.b.c' } }), env({ PAYLOAD_KEY: 'k'.repeat(44) }))
+    expect(res.status).toBe(401)
+    expect(await res.text()).not.toContain('kkkk')
+  })
+
   it('the route refuses a family code or owner key: only a workflow token opens it', async () => {
     const res = await worker.fetch(req('/v1/payload-key/actions', { headers: { Authorization: 'Bearer owner-key-test' } }), env({ OWNER_KEY: 'owner-key-test', PAYLOAD_KEY: 'k'.repeat(44) }))
     expect(res.status).toBe(401)

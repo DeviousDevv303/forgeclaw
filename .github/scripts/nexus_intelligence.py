@@ -96,7 +96,7 @@ def main() -> int:
     try:
         SEALED, (task, prefix) = payload_seal.open_inputs(task, prefix)
     except Exception as error:  # a sealed input that cannot be opened is a failed run, never a silent empty one
-        raise fail(f"sealed input could not be opened: {type(error).__name__}")
+        raise fail(f"sealed input could not be opened: {type(error).__name__}: {error}")
     mode = os.environ.get("MODE", "create") or "create"
     if mode not in ("create", "copy"):
         raise fail(f"MODE must be 'create' or 'copy', got {mode!r}")

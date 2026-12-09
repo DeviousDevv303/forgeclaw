@@ -234,10 +234,10 @@ jobs:
               SEALED, (task, context) = payload_seal.open_inputs(task, context)
           except Exception as seal_error:
               with open('result.txt', 'w', encoding='utf-8') as handle:
-                  handle.write(f'[QWEN RUN FAILED] sealed input could not be opened ({type(seal_error).__name__})')
+                  handle.write(f'[QWEN RUN FAILED] sealed input could not be opened ({type(seal_error).__name__}: {seal_error})')
               with open('result_meta.txt', 'w', encoding='utf-8') as handle:
                   handle.write('run_failed=true\n')
-              print(f'::error::sealed input could not be opened ({type(seal_error).__name__})')
+              print(f'::error::sealed input could not be opened ({type(seal_error).__name__}: {seal_error})')
               raise SystemExit(1)
           invocation_id = os.environ['INVOCATION_ID']
           # Sampling seed from a SHA-256 of the invocation id: the same dispatch reproduces, different dispatches sample
@@ -675,7 +675,7 @@ jobs:
               )
 
           with open('result.txt', 'w', encoding='utf-8') as handle:
-              handle.write(payload_seal.seal(result, os.environ['FC_PAYLOAD_KEY']) if SEALED else result)
+              handle.write(payload_seal.seal(result, payload_seal.get_key()) if SEALED else result)
           # --- Swarm exam wiring: meta lines (W1 hash, W2 scan) ---------------------------------------------------
           if prompt_log:
               ctx_basis, ctx_hash, prompt_calls = 'fitted_prompt', prompt_log[0]['sha'], len(prompt_log)

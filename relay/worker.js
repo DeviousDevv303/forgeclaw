@@ -1293,6 +1293,11 @@ export default {
         return json({ error: `relay error: ${error instanceof Error ? error.message : String(error)}` }, 502, codingCors || undefined)
       }
     }
+    // Server-to-server (a workflow sends no Origin): the signed GitHub OIDC token is the boundary, so this route is
+    // answered before the browser-origin refusal, like the family coding routes above.
+    if (request.method === 'GET' && url.pathname === '/v1/payload-key/actions') {
+      try { return await actionsPayloadKey(request, env, undefined) } catch { return json({ error: 'payload key check failed' }, 502) }
+    }
     const cors = corsHeaders(request, env)
     if (!cors) return json({ error: 'origin not allowed' }, 403)
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
@@ -1318,7 +1323,6 @@ export default {
       if (request.method === 'GET' && url.pathname === '/v1/capture/export') return await exportCapture(request, env, cors, url)
       if (request.method === 'GET' && url.pathname === '/v1/corpus/status') return await corpusStatus(request, env, cors)
       if (request.method === 'GET' && url.pathname === '/v1/payload-key') return await payloadKey(request, env, cors)
-      if (request.method === 'GET' && url.pathname === '/v1/payload-key/actions') return await actionsPayloadKey(request, env, cors)
       if (request.method === 'PUT' && url.pathname === '/v1/owner/family-profile') return await putFamilyProfile(request, env, cors)
       if (request.method === 'POST' && url.pathname === '/v1/errors') return await receiveErrors(request, env, cors)
       if (request.method === 'GET' && url.pathname === '/v1/learning') return await exportRecords(request, env, cors, 'learn:')
