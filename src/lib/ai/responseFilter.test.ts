@@ -3,7 +3,7 @@
 // Built with love for Cristian Jr., Layla, and Jozae.
 
 import { describe, it, expect } from 'vitest';
-import { stripReasoningArtifacts } from './responseFilter';
+import { stripReasoningArtifacts, unwrapNarratedAnswer } from './responseFilter';
 
 describe('stripReasoningArtifacts', () => {
   it('removes <think> blocks', () => {
@@ -102,3 +102,35 @@ describe('repetition loop truncation', () => {
     expect(stripReasoningArtifacts(input)).toBe(input)
   })
 });
+
+describe('unwrapNarratedAnswer — the answer, not a description of it (owner, 2026-12-09)', () => {
+  // Verbatim from the live run qwen-1796847811062-rekqla.
+  const live = 'The user\'s query is a casual greeting, and the response should reflect an engaging and friendly tone. Given that there are no specific updates or news to share about ForgeClaw, the appropriate response would be:\n\n"Hey! Just checking in—nothing too exciting happening here, but I\'m here and ready to help with whatever you need!"'
+
+  it('drops the narration and the wrapping quotes from the live answer', () => {
+    expect(stripReasoningArtifacts(live)).toBe('Hey! Just checking in—nothing too exciting happening here, but I\'m here and ready to help with whatever you need!')
+  })
+
+  it('keeps an unquoted multi-paragraph answer after the narration whole', () => {
+    expect(unwrapNarratedAnswer('The user wants a plan. The best answer is:\n\nStep one.\n\nStep two.')).toBe('Step one.\n\nStep two.')
+  })
+
+  it('leaves a normal answer that ends its first paragraph with a colon alone', () => {
+    const normal = 'Here are three ways to price it:\n\n1. Cost plus.\n2. Value.\n3. Market.'
+    expect(stripReasoningArtifacts(normal)).toBe(normal)
+  })
+
+  it('leaves an answer that talks about "the user" but does not narrate a reply alone', () => {
+    const normal = 'The user table needs an index on email. The fix is:\n\nCREATE INDEX ON users(email);'
+    expect(unwrapNarratedAnswer(normal)).toBe(normal)
+  })
+
+  it('returns the text unchanged when nothing would be left', () => {
+    const only = 'The user said hi, so the response would be:'
+    expect(unwrapNarratedAnswer(only)).toBe(only)
+  })
+
+  it('keeps the quotes when the answer itself contains more quotes', () => {
+    expect(unwrapNarratedAnswer('The user asked for a quote. The reply would be:\n\n"He said "go" and left."')).toBe('"He said "go" and left."')
+  })
+})
