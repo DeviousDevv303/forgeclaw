@@ -32,6 +32,11 @@ jobs:
       # Stdlib only; without sentencepiece the token counts fall back to a high-side estimate.
       - name: Run nexus-llm curriculum + ecosystem tests
         run: python3 -B -m unittest discover -s nexus-llm/curriculum -p "test_*.py"
+      # Payload sealing (owner directive 2026-12-09): the workflow side must open what the app seals, and vice versa.
+      - name: Run payload seal tests
+        run: |
+          python3 -m pip install --quiet cryptography
+          python3 -B .github/scripts/test_payload_seal.py
       - name: Run test suite
         run: npm run test:run
       - run: npm run build

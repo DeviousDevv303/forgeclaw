@@ -26,6 +26,7 @@ import {
   githubStage,
   toolFetch,
 } from './githubFetch'
+import { openPayload } from './payloadSeal'
 
 export const QWEN_WORKFLOW_ID = 'qwen3-8b.yml'
 export const QWEN_ARTIFACT_PREFIX = 'qwen-'
@@ -284,7 +285,7 @@ export async function readQwenMirror(ctx: ToolContext, owner: string, repo: stri
       cache: 'no-store',
     })
     if (!response.ok) return undefined
-    const text = normalizeQwenOutput(await response.text())
+    const text = normalizeQwenOutput(await openPayload(await response.text()))
     if (!text) return undefined
     let metadata: ResultMetadata = {}
     try {
@@ -330,7 +331,7 @@ export async function downloadQwenArtifact(ctx: ToolContext, owner: string, repo
   const zip = await githubStage('qwen-artifact-unzip', () => JSZip.loadAsync(zipBytes))
   const result = Object.values(zip.files).find(entry => !entry.dir && entry.name.split('/').pop() === 'result.txt')
   if (!result) throw new Error(`qwen-artifact-unzip: artifact "${artifact.name}" did not contain result.txt.`)
-  const text = normalizeQwenOutput(await githubStage('qwen-result-extract', () => result.async('text')))
+  const text = normalizeQwenOutput(await githubStage('qwen-result-extract', async () => openPayload(await result.async('text'))))
   if (!text) throw new Error(`qwen-result-extract: run #${runId} completed without a non-empty result.`)
   const metadataFile = Object.values(zip.files).find(entry => !entry.dir && entry.name.split('/').pop() === 'result_meta.txt')
   const metadataText = metadataFile ? await githubStage('qwen-result-metadata-extract', () => metadataFile.async('text')) : ''

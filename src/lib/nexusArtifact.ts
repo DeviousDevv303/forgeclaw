@@ -25,6 +25,7 @@ import {
   githubStage,
   toolFetch,
 } from './githubFetch'
+import { openPayload } from './payloadSeal'
 
 export const NEXUS_WORKFLOW_ID = 'nexus-intelligence.yml'
 export const NEXUS_ARTIFACT_PREFIX = 'nexus-'
@@ -191,7 +192,7 @@ export async function readNexusMirror(ctx: ToolContext, owner: string, repo: str
       cache: 'no-store',
     })
     if (!response.ok) return undefined
-    const text = (await response.text()).trim()
+    const text = (await openPayload(await response.text())).trim()
     if (!text) return undefined
     let metadata: ResultMetadata = {}
     try {
@@ -236,7 +237,7 @@ export async function downloadNexusArtifact(ctx: ToolContext, owner: string, rep
   const zip = await githubStage('nexus-artifact-unzip', () => JSZip.loadAsync(zipBytes))
   const result = Object.values(zip.files).find(entry => !entry.dir && entry.name.split('/').pop() === 'result.txt')
   if (!result) throw new Error(`nexus-artifact-unzip: artifact "${artifact.name}" did not contain result.txt.`)
-  const text = (await githubStage('nexus-result-extract', () => result.async('text'))).trim()
+  const text = (await githubStage('nexus-result-extract', async () => openPayload(await result.async('text')))).trim()
   if (!text) throw new Error(`nexus-result-extract: run #${runId} completed without a non-empty result.`)
   const metadataFile = Object.values(zip.files).find(entry => !entry.dir && entry.name.split('/').pop() === 'result_meta.txt')
   const metadataText = metadataFile ? await githubStage('nexus-result-metadata-extract', () => metadataFile.async('text')) : ''
