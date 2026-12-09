@@ -10,6 +10,7 @@
  * 1. <think>...</think> blocks (DeepSeek-R1 style reasoning wrappers)
  * 2. Leading "Reasoning:"/"Analysis:" labeled blocks
  * 3. The qwen_reason tool result header (✓ Qwen/Qwen3-8B completed...)
+ * 4. A narrated preamble ("The user's query is…, the appropriate response would be:") in front of the real answer
  *
  * It does NOT strip English phrases like "I need to" or "Let me check" —
  * those appear in legitimate responses and must be preserved.
@@ -43,6 +44,9 @@ export function stripReasoningArtifacts(response: string): string {
   cleaned = cleaned.replace(APP_IDENTITY_RE, '');
   cleaned = cleaned.replace(APP_IDENTITY_FRAGMENT_RE, '');
   cleaned = cleaned.replace(ENVELOPE_TAG_RE, '');
+
+  // 4b. Unwrap an answer the model narrated instead of giving (owner, 2026-12-09: "I just want my answer").
+  cleaned = unwrapNarratedAnswer(cleaned);
 
   // 5. Cut a verbatim repetition loop (below) — the answer up to the loop is real; the loop is not.
   cleaned = truncateRepetitionLoop(cleaned);
@@ -95,4 +99,32 @@ function cutLoopInProse(prose: string): string | null {
     }
   }
   return null;
+}
+
+/**
+ * Qwen sometimes describes the reply instead of giving it (live 2026-12-09, run qwen-1796847811062-rekqla):
+ *   The user's query is a casual greeting, … the appropriate response would be:
+ *
+ *   "Hey! Just checking in…"
+ * Structural, not a word list: the FIRST paragraph must talk about the user, end in a colon, and its last
+ * sentence must say what the response/reply/answer "would be / is / should be". Only then is that paragraph
+ * dropped, and the rest unwrapped if it is one quoted block. Nothing else is touched; if nothing would be left,
+ * the text is returned unchanged.
+ */
+const NARRATION_ABOUT_USER_RE = /\bthe user(?:'s|’s)?\b/i;
+const NARRATION_LEAD_IN_RE = /\b(?:response|reply|answer)\b[^.!?\n]*\b(?:would be|is|could be|should be|might be)\b[^.!?\n]*:$/i;
+
+export function unwrapNarratedAnswer(text: string): string {
+  const trimmed = text.trim();
+  const split = trimmed.indexOf('\n\n');
+  if (split < 0) return text;
+  const preamble = trimmed.slice(0, split).trim();
+  if (preamble.length > 600 || !preamble.endsWith(':')) return text;
+  if (!NARRATION_ABOUT_USER_RE.test(preamble)) return text;
+  const lastSentence = preamble.split(/(?<=[.!?])\s+/).pop() || '';
+  if (!NARRATION_LEAD_IN_RE.test(lastSentence)) return text;
+  let answer = trimmed.slice(split + 2).trim();
+  const quoted = /^["“]([\s\S]+?)["”]$/.exec(answer);
+  if (quoted && !/["“”]/.test(quoted[1])) answer = quoted[1].trim();
+  return answer ? answer : text;
 }
