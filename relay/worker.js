@@ -536,6 +536,65 @@ async function payloadKey(request, env, cors) {
 }
 
 /**
+ * The same key for the two workflows that open sealed inputs, with no stored secret (the session that built this
+ * could not write GitHub secrets, and the owner rules out manual setup steps). The workflow proves what it is with
+ * GitHub's own signed OIDC token; the relay verifies the RS256 signature against GitHub's published keys and
+ * accepts only this repository's qwen3-8b.yml or nexus-intelligence.yml running from refs/heads/main, audience
+ * "forgeclaw-relay", inside the token's lifetime. A fork's token names the fork, so it is refused.
+ */
+const OIDC_ISSUER = 'https://token.actions.githubusercontent.com'
+const OIDC_AUDIENCE = 'forgeclaw-relay'
+const SEALING_WORKFLOWS = ['qwen3-8b.yml', 'nexus-intelligence.yml']
+let oidcJwks = null
+let oidcJwksAt = 0
+
+function b64urlBytes(part) {
+  const b64 = part.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (part.length % 4)) % 4)
+  const bin = atob(b64)
+  const out = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i)
+  return out
+}
+
+export async function verifyActionsOidc(token, env, now = Date.now(), fetchImpl = fetch) {
+  const parts = String(token || '').split('.')
+  if (parts.length !== 3) return null
+  let header, claims
+  try {
+    header = JSON.parse(new TextDecoder().decode(b64urlBytes(parts[0])))
+    claims = JSON.parse(new TextDecoder().decode(b64urlBytes(parts[1])))
+  } catch { return null }
+  if (header.alg !== 'RS256' || !header.kid) return null
+  if (!oidcJwks || now - oidcJwksAt > 3600_000 || !oidcJwks.some(k => k.kid === header.kid)) {
+    const res = await fetchImpl(`${OIDC_ISSUER}/.well-known/jwks`)
+    if (!res.ok) return null
+    oidcJwks = ((await res.json()).keys || [])
+    oidcJwksAt = now
+  }
+  const jwk = oidcJwks.find(k => k.kid === header.kid)
+  if (!jwk) return null
+  const key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, n: jwk.n, e: jwk.e, alg: 'RS256', ext: true }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'])
+  const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64urlBytes(parts[2]), new TextEncoder().encode(`${parts[0]}.${parts[1]}`))
+  if (!ok) return null
+  const sec = Math.floor(now / 1000)
+  const repo = env.REPO || 'DeviousDevv303/forgeclaw'
+  if (claims.iss !== OIDC_ISSUER || claims.aud !== OIDC_AUDIENCE) return null
+  if (typeof claims.exp !== 'number' || claims.exp < sec - 60 || (typeof claims.nbf === 'number' && claims.nbf > sec + 60)) return null
+  if (claims.repository !== repo || claims.ref !== 'refs/heads/main') return null
+  const allowed = SEALING_WORKFLOWS.map(w => `${repo}/.github/workflows/${w}@refs/heads/main`)
+  if (!allowed.includes(claims.job_workflow_ref)) return null
+  return claims
+}
+
+async function actionsPayloadKey(request, env, cors) {
+  const auth = request.headers.get('Authorization') || ''
+  const claims = await verifyActionsOidc(auth.replace(/^Bearer\s+/i, ''), env)
+  if (!claims) return json({ error: 'a GitHub Actions OIDC token from a sealing workflow on main is required' }, 401, cors)
+  if (!env.PAYLOAD_KEY) return json({ error: 'payload encryption is not configured' }, 503, cors)
+  return new Response(JSON.stringify({ v: 1, key: env.PAYLOAD_KEY }), { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(cors || {}) } })
+}
+
+/**
  * Corpus status (owner directive 2026-12-07: "make sure it reflects there as well"). The
  * training machine publishes the real pipeline state (admission inbox rows, newest admission,
  * captures waiting, the current run and its mix size) into LEARN under corpus:status; the app's
@@ -1259,6 +1318,7 @@ export default {
       if (request.method === 'GET' && url.pathname === '/v1/capture/export') return await exportCapture(request, env, cors, url)
       if (request.method === 'GET' && url.pathname === '/v1/corpus/status') return await corpusStatus(request, env, cors)
       if (request.method === 'GET' && url.pathname === '/v1/payload-key') return await payloadKey(request, env, cors)
+      if (request.method === 'GET' && url.pathname === '/v1/payload-key/actions') return await actionsPayloadKey(request, env, cors)
       if (request.method === 'PUT' && url.pathname === '/v1/owner/family-profile') return await putFamilyProfile(request, env, cors)
       if (request.method === 'POST' && url.pathname === '/v1/errors') return await receiveErrors(request, env, cors)
       if (request.method === 'GET' && url.pathname === '/v1/learning') return await exportRecords(request, env, cors, 'learn:')

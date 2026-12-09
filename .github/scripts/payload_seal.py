@@ -14,11 +14,44 @@ CLI (used by the workflows):
 from __future__ import annotations
 
 import base64
+import json
 import os
 import sys
+import urllib.parse
+import urllib.request
 import zlib
 
 SEALED_PREFIX = "fcenc:v1:"
+OIDC_AUDIENCE = "forgeclaw-relay"
+_KEY_CACHE: list[str] = []
+
+
+def get_key() -> str:
+    """FC_PAYLOAD_KEY if the workflow has it; otherwise fetched from the relay with this job's GitHub OIDC token.
+
+    The relay hands the key only to qwen3-8b.yml or nexus-intelligence.yml of this repository running on main
+    (relay/worker.js verifyActionsOidc). Needs `permissions: id-token: write` and RELAY_URL. The key is masked
+    in the log the moment it is known.
+    """
+    if _KEY_CACHE:
+        return _KEY_CACHE[0]
+    key = os.environ.get("FC_PAYLOAD_KEY", "").strip()
+    if not key:
+        req_url = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL", "")
+        req_token = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "")
+        relay = os.environ.get("RELAY_URL", "").strip().rstrip("/")
+        if not (req_url and req_token and relay):
+            raise RuntimeError("no FC_PAYLOAD_KEY, and no OIDC token or RELAY_URL to fetch it with")
+        sep = "&" if "?" in req_url else "?"
+        oidc_req = urllib.request.Request(f"{req_url}{sep}audience={urllib.parse.quote(OIDC_AUDIENCE)}", headers={"Authorization": f"Bearer {req_token}"})
+        with urllib.request.urlopen(oidc_req, timeout=20) as res:
+            oidc = json.load(res)["value"]
+        key_req = urllib.request.Request(f"{relay}/v1/payload-key/actions", headers={"Authorization": f"Bearer {oidc}", "User-Agent": "forgeclaw-workflow"})
+        with urllib.request.urlopen(key_req, timeout=20) as res:
+            key = json.load(res)["key"]
+    print(f"::add-mask::{key}")
+    _KEY_CACHE.append(key)
+    return key
 
 
 def _aesgcm(key_b64: str):
@@ -50,20 +83,16 @@ def open_sealed(text: str, key_b64: str) -> str:
 
 
 def open_inputs(*values: str) -> tuple[bool, list[str]]:
-    """Open every sealed value with FC_PAYLOAD_KEY. Returns (any_sealed, values). Raises if a sealed value can't be opened."""
+    """Open every sealed value with the payload key (get_key). Returns (any_sealed, values). Raises if a sealed value can't be opened."""
     sealed = any(is_sealed(v) for v in values if v)
     if not sealed:
         return False, list(values)
-    key = os.environ.get("FC_PAYLOAD_KEY", "")
-    if not key:
-        raise RuntimeError("input is sealed but FC_PAYLOAD_KEY is not set on this workflow")
+    key = get_key()
     return True, [open_sealed(v, key) if v and is_sealed(v) else v for v in values]
 
 
 def seal_file(path: str) -> None:
-    key = os.environ.get("FC_PAYLOAD_KEY", "")
-    if not key:
-        raise RuntimeError("FC_PAYLOAD_KEY is not set")
+    key = get_key()
     with open(path, encoding="utf-8") as handle:
         text = handle.read()
     if is_sealed(text):

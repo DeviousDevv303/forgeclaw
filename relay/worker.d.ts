@@ -16,3 +16,4 @@ export function parseSeatOrderEntry(raw: unknown, index?: number): SeatOrderEntr
 export function parseSeatOrdersFile(raw: unknown): { seat: string; entries: SeatOrderEntry[] }
 export function canonicalSeatOrderJson(value: unknown): string
 export function findSeatOrderDuplicate(file: { seat: string; entries: SeatOrderEntry[] }, entry: SeatOrderEntry): number
+export function verifyActionsOidc(token: string, env: Record<string, unknown>, now?: number, fetchImpl?: typeof fetch): Promise<Record<string, unknown> | null>

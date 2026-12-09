@@ -19,6 +19,9 @@ APP_SEALED = "fcenc:v1:AAAAAAAAAAAAAAAA/fF5kOBkT+7AZOR5V3nZUv0Rnv58cSviy8rLV/W6v
 class PayloadSealTest(unittest.TestCase):
     def setUp(self):
         os.environ["FC_PAYLOAD_KEY"] = KEY
+        ps._KEY_CACHE.clear()
+        for name in ("ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "RELAY_URL"):
+            os.environ.pop(name, None)
 
     def test_opens_what_the_app_sealed(self):
         self.assertEqual(ps.open_sealed(APP_SEALED, KEY), TEXT)

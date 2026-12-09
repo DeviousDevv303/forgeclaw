@@ -72,6 +72,8 @@ on:
 
 permissions:
   contents: write
+  # OIDC: proves to the relay that this is this repo's workflow on main, which gets the payload key (2026-12-09).
+  id-token: write
 
 jobs:
   process:
@@ -158,6 +160,7 @@ jobs:
           PROFILE: ${{ inputs.profile }}
           # Sealed inputs are opened inside the script, never in this env block (which the public log prints).
           FC_PAYLOAD_KEY: ${{ secrets.FC_PAYLOAD_KEY }}
+          RELAY_URL: ${{ vars.FORGECLAW_PUBLIC_RELAY_URL || 'https://forgeclaw-relay.towerslutz.workers.dev' }}
           EXAM_FORBIDDEN: ${{ inputs.exam_forbidden }}
           EXAM_LEAK_CANARY: ${{ inputs.exam_leak_canary }}
           QWEN_ENGINE: ${{ inputs.engine }}

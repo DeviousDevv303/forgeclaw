@@ -4,7 +4,7 @@
 // input, per-IP and concurrency limits, and results read from the run's own artifact.
 import JSZip from 'jszip'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import worker, { canonicalRecord, canonicalSeatOrderJson, findSeatOrderDuplicate, manipulationFlags, parseSeatOrderEntry, parseSeatOrdersFile, readZipEntries, sanitizeErrorEntries } from '../../relay/worker.js'
+import worker, { canonicalRecord, verifyActionsOidc, canonicalSeatOrderJson, findSeatOrderDuplicate, manipulationFlags, parseSeatOrderEntry, parseSeatOrdersFile, readZipEntries, sanitizeErrorEntries } from '../../relay/worker.js'
 import { verifyVisitorRecords } from '../lib/visitorLearning'
 
 const ORIGIN = 'https://deviousdevv303.github.io'
@@ -426,6 +426,61 @@ describe('relay payload key (owner directive 2026-12-09)', () => {
 
   it('answers 503 when no key is configured, so the app falls back instead of hanging', async () => {
     expect((await get('owner-key-test', base)).status).toBe(503)
+  })
+})
+
+describe('relay payload key for the sealing workflows (GitHub Actions OIDC)', () => {
+  const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  const enc = (value: unknown) => b64url(new TextEncoder().encode(JSON.stringify(value)))
+  const now = Date.UTC(2026, 11, 9, 21, 0, 0)
+  const good = {
+    iss: 'https://token.actions.githubusercontent.com', aud: 'forgeclaw-relay', repository: 'DeviousDevv303/forgeclaw', ref: 'refs/heads/main',
+    job_workflow_ref: 'DeviousDevv303/forgeclaw/.github/workflows/qwen3-8b.yml@refs/heads/main', exp: now / 1000 + 300, nbf: now / 1000 - 10,
+  }
+  async function setup() {
+    const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']) as CryptoKeyPair
+    const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey)
+    const kid = `kid-${Math.random().toString(36).slice(2)}`
+    const jwks = vi.fn(async () => Response.json({ keys: [{ ...jwk, kid }] }))
+    const sign = async (claims: Record<string, unknown>, key: CryptoKey = pair.privateKey) => {
+      const head = enc({ alg: 'RS256', kid, typ: 'JWT' })
+      const body = enc(claims)
+      const sig = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(`${head}.${body}`)))
+      return `${head}.${body}.${b64url(sig)}`
+    }
+    return { sign, jwks }
+  }
+  const e = { REPO: 'DeviousDevv303/forgeclaw' }
+
+  it('accepts the Qwen and Nexus workflows on main from this repository', async () => {
+    const { sign, jwks } = await setup()
+    expect(await verifyActionsOidc(await sign(good), e, now, jwks as unknown as typeof fetch)).not.toBeNull()
+    const nexus = { ...good, job_workflow_ref: 'DeviousDevv303/forgeclaw/.github/workflows/nexus-intelligence.yml@refs/heads/main' }
+    expect(await verifyActionsOidc(await sign(nexus), e, now, jwks as unknown as typeof fetch)).not.toBeNull()
+  })
+
+  it('refuses a fork, another branch, another workflow, the wrong audience, an expired token and a forged signature', async () => {
+    const { sign, jwks } = await setup()
+    const f = jwks as unknown as typeof fetch
+    const bad: Array<Record<string, unknown>> = [
+      { ...good, repository: 'someone/forgeclaw', job_workflow_ref: 'someone/forgeclaw/.github/workflows/qwen3-8b.yml@refs/heads/main' },
+      { ...good, ref: 'refs/heads/evil', job_workflow_ref: 'DeviousDevv303/forgeclaw/.github/workflows/qwen3-8b.yml@refs/heads/evil' },
+      { ...good, job_workflow_ref: 'DeviousDevv303/forgeclaw/.github/workflows/shell-exec.yml@refs/heads/main' },
+      { ...good, aud: 'https://github.com/DeviousDevv303' },
+      { ...good, exp: now / 1000 - 600 },
+      { ...good, iss: 'https://evil.example' },
+    ]
+    for (const claims of bad) expect(await verifyActionsOidc(await sign(claims), e, now, f)).toBeNull()
+    const other = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']) as CryptoKeyPair
+    expect(await verifyActionsOidc(await sign(good, other.privateKey), e, now, f)).toBeNull()
+    expect(await verifyActionsOidc('not.a.jwt', e, now, f)).toBeNull()
+    expect(await verifyActionsOidc('', e, now, f)).toBeNull()
+  })
+
+  it('the route refuses a family code or owner key: only a workflow token opens it', async () => {
+    const res = await worker.fetch(req('/v1/payload-key/actions', { headers: { Authorization: 'Bearer owner-key-test' } }), env({ OWNER_KEY: 'owner-key-test', PAYLOAD_KEY: 'k'.repeat(44) }))
+    expect(res.status).toBe(401)
+    expect(await res.text()).not.toContain('kkkk')
   })
 })
 
