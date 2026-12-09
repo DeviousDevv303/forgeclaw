@@ -66,8 +66,12 @@ describe('NexusLearningPanel external intake candidates', () => {
     __setLangForTests('en')
     render(<NexusLearningPanel />)
 
-    // The candidate itself is listed with its evidence.
-    expect(screen.getByText('suspect-new: scheduler-silence')).toBeTruthy()
+    // The candidate is listed twice: in the CORPUS (every run) list near the top and in the full candidates list.
+    expect(screen.getAllByText('suspect-new: scheduler-silence')).toHaveLength(2)
+    const corpus = screen.getByTestId('nexus-corpus-runs')
+    expect(corpus.textContent).toContain('CORPUS · every run')
+    expect(corpus.textContent).toContain('suspect-new: scheduler-silence')
+    expect(corpus.textContent).toContain('(1 record on this device)')
     expect(screen.getAllByText(/kalshi-snapshot\.yml last successful run/).length).toBeGreaterThan(0)
 
     // Labeled as external intake with source, kind, run_id and provenance.

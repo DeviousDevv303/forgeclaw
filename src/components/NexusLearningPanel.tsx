@@ -39,7 +39,8 @@ type PipelineStatus = {
   sources: Array<{ name: string; rows: number; updated_at: string }>
 }
 
-function readCandidates(): { candidates: LearningCandidate[]; promptWindow: LearningCandidate[]; stored: number } {  const stored = corpusRepository.getCandidateCount()
+function readCandidates(): { candidates: LearningCandidate[]; promptWindow: LearningCandidate[]; stored: number } {
+  const stored = corpusRepository.getCandidateCount()
   // promptWindow is read the way the prompt builders read it, so "given to every model" is computed from the same records.
   return { candidates: corpusRepository.listCandidates(Math.max(stored, 1)), promptWindow: corpusRepository.listCandidates(PROMPT_CANDIDATE_WINDOW), stored }
 }
@@ -73,6 +74,7 @@ export function NexusLearningPanel() {
     void syncNexusIntake().then(result => { if (live && result.added + result.admitted > 0) refresh() })
     return () => { live = false }
   }, [refresh])
+  const captureCredential = Boolean(getFamilyCode() || (safeGetItem('fc_relay_owner_key') || '').trim())
   const [pipeline, setPipeline] = useState<PipelineStatus | null>(null)
   const [pipelineState, setPipelineState] = useState<'loading' | 'live' | 'unavailable'>('loading')
   useEffect(() => {
@@ -178,6 +180,26 @@ export function NexusLearningPanel() {
         )}
       </section>
 
+      <section style={{ ...card, borderColor: '#2a1a05' }} aria-label="Corpus — every run" data-testid="nexus-corpus-runs">
+        {/* Owner directive 2026-12-09: "every run on ForgeClaw goes to Corpus, period" — and it must be visible here. Every run
+            is recorded (this list) and sent to the training pipeline's capture inbox (section above). The KNOWLEDGE list further
+            down is a different, narrower thing (what is put in every prompt as known), so it is not where runs show up. */}
+        <div style={heading}>CORPUS · every run, newest first ({candidates.length.toLocaleString()} record{candidates.length === 1 ? '' : 's'} on this device)</div>
+        <div style={{ color: '#666', fontSize: '11px', marginBottom: '6px', lineHeight: 1.6 }}>Every run lands here, whatever its outcome, and is sent to the training pipeline above{captureCredential ? '' : ' (not from this device: it has no family code or owner key, so its runs stay local)'}. Failed and blocked runs are kept too; they train what not to do.</div>
+        {candidates.length === 0
+          ? <div style={{ color: '#555', fontSize: '12px' }}>{t('nexus.nothingRecorded')}</div>
+          : candidates.slice(0, 12).map(c => {
+              const outcome = outcomeOf(c)
+              return (
+                <div key={c.id} style={{ borderTop: '1px solid #161616', padding: '4px 0', minWidth: 0 }}>
+                  <div style={{ color: '#888', fontSize: '10px', fontFamily: 'monospace', overflowWrap: 'anywhere' }}><span style={{ color: OUTCOME_COLOR[outcome] }}>● {outcome}</span> · {c.timestamp.slice(0, 16).replace('T', ' ')} · {c.metadata?.channel || c.source}{c.metadata?.tool ? ` · ${c.metadata.tool}` : ''}</div>
+                  <div style={{ color: '#ccc', fontSize: '12px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.input.slice(0, 160)}</div>
+                </div>
+              )
+            })}
+        {candidates.length > 12 && <div style={{ color: '#555', fontSize: '10px', marginTop: '4px' }}>{(candidates.length - 12).toLocaleString()} more below under the full list, with filters.</div>}
+      </section>
+
       <section style={{ ...card, borderColor: '#2a1a05' }} aria-label="Evidence-backed knowledge" data-testid="nexus-llm-road">
         <div style={heading}>EVIDENCE-BACKED KNOWLEDGE · in this browser</div>
         <div style={{ color: '#eee', fontFamily: mono, fontSize: '13px', marginBottom: '6px' }}>
@@ -272,7 +294,7 @@ export function NexusLearningPanel() {
 
       <section style={card} aria-label="Knowledge" data-testid="nexus-knowledge">
         <div style={heading}>KNOWLEDGE · what NEXUS treats as known ({knowledge.length})</div>
-        <div style={{ color: '#666', fontSize: '11px', marginBottom: '8px' }}>These entries guide the models as stored knowledge. Only evidence-backed auto-added entries are counted as training data above; admitted legacy or other entries are not.</div>
+        <div style={{ color: '#666', fontSize: '11px', marginBottom: '8px' }}>This is not the corpus: runs are listed under CORPUS above. These entries are put in every model&apos;s prompt as stored knowledge, so only evidence-checked records are added here (no model answer promotes itself, by your 2026-11-09 rule); the external auto-added feed last published 2026-11-11. Only evidence-backed auto-added entries are counted as training data above; admitted legacy or other entries are not.</div>
         {knowledgeNotice && <div role="status" style={{ color: '#22c55e', fontSize: '11px', marginBottom: '8px' }}>{knowledgeNotice}</div>}
         {/* Confirmed on the page, not with window.confirm: some browsers (in-app ones especially) block that dialog, and then
             confirm returns false and the button would silently do nothing. */}
