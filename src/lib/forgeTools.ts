@@ -71,6 +71,7 @@ import { autoApproveHoldNote, kalshiOrderPlacedJournalEntry, maybeAutoApprove, t
 import { joinNexusGuidance, nexusGuidanceForQwen, splitNexusGuidance } from './nexusGuidance'
 import { splitAnswerFormInstructions, splitConversationSection, splitVerifiedToolResults } from './ai/qwenContext'
 import { isSculptUnlocked, SCULPT_LOCKED_MESSAGE, SCULPT_TOOLS } from './sculptKey'
+import { sealPayload } from './payloadSeal'
 
 /**
  * Wait for a self-modification run (self-sculpt or shell-repair) and report what really happened:
@@ -1509,6 +1510,8 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
         if (!/^[A-Za-z0-9._/-]+$/.test(ref) || ref.startsWith('/') || ref.includes('..')) {
           throw new Error('Invalid workflow ref.')
         }
+        // Sealed (owner directive 2026-12-09): the repo and its run logs are public; only ciphertext goes to GitHub.
+        const [sealedTask, sealedContext] = await Promise.all([sealPayload(task), sealPayload(context)])
         const invocationId = `qwen-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
         const dispatchedAt = Date.now()
         const headers = {
@@ -1522,8 +1525,8 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
           body: JSON.stringify({
             ref,
             inputs: {
-              task,
-              context,
+              task: sealedTask,
+              context: sealedContext,
               nexus_learning: nexusLearn ? 'true' : 'false',
               invocation_id: invocationId,
               // 'site' (one HTML page) / 'code' (one edited source file): long-output profiles of qwen3-8b.yml.
@@ -1596,6 +1599,8 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
         // Nexus serves ALONE here: no NEXUS guidance is attached, no corpus context is
         // retrieved, nothing is recorded for learning — the contrast with qwen_reason is
         // the point of the provider (the owner's order: test the model by itself).
+        // Sealed (owner directive 2026-12-09): the repo and its run logs are public; only ciphertext goes to GitHub.
+        const [sealedTask, sealedContext] = await Promise.all([sealPayload(task), sealPayload(context)])
         const invocationId = `nexus-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
         const dispatchedAt = Date.now()
         const headers = {
@@ -1609,8 +1614,8 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
           body: JSON.stringify({
             ref,
             inputs: {
-              task,
-              context,
+              task: sealedTask,
+              context: sealedContext,
               mode,
               invocation_id: invocationId,
             },

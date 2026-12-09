@@ -102,7 +102,7 @@ jobs:
           set -u
           # torch, transformers and accelerate are only for the slow fallback engine, so they are NOT installed here: the script installs them
           # itself if it ever reaches the fallback (ensure_hf_stack). huggingface_hub is what the GGUF download needs.
-          pip install huggingface_hub || exit 1
+          pip install huggingface_hub cryptography || exit 1  # cryptography: payload_seal.py (sealed inputs/results, 2026-12-09)
           # Prebuilt CPU wheel (no compiling). If it is unavailable the run continues on the slow engine.
           # Same pinned version; the CUDA 12.4 build when a GPU runner is configured.
           WHEELS=cpu; if [ -n "$GPU_RUNNER" ]; then WHEELS=cu124; fi
@@ -156,6 +156,8 @@ jobs:
           CONTEXT: ${{ inputs.context }}
           INVOCATION_ID: ${{ inputs.invocation_id }}
           PROFILE: ${{ inputs.profile }}
+          # Sealed inputs are opened inside the script, never in this env block (which the public log prints).
+          FC_PAYLOAD_KEY: ${{ secrets.FC_PAYLOAD_KEY }}
           EXAM_FORBIDDEN: ${{ inputs.exam_forbidden }}
           EXAM_LEAK_CANARY: ${{ inputs.exam_leak_canary }}
           QWEN_ENGINE: ${{ inputs.engine }}
@@ -222,6 +224,18 @@ jobs:
           MAX_NEW_TOKENS = 3000 if LONG_OUTPUT else 1280
           task = os.environ['TASK'].strip()
           context = os.environ.get('CONTEXT', '').strip()
+          # Sealed inputs (owner directive 2026-12-09): this repository and its logs are public, so the app encrypts
+          # what the owner asks. Open it here, in memory; the result is sealed before it is written (below).
+          import payload_seal
+          try:
+              SEALED, (task, context) = payload_seal.open_inputs(task, context)
+          except Exception as seal_error:
+              with open('result.txt', 'w', encoding='utf-8') as handle:
+                  handle.write(f'[QWEN RUN FAILED] sealed input could not be opened ({type(seal_error).__name__})')
+              with open('result_meta.txt', 'w', encoding='utf-8') as handle:
+                  handle.write('run_failed=true\n')
+              print(f'::error::sealed input could not be opened ({type(seal_error).__name__})')
+              raise SystemExit(1)
           invocation_id = os.environ['INVOCATION_ID']
           # Sampling seed from a SHA-256 of the invocation id: the same dispatch reproduces, different dispatches sample
           # independently. Without it the library derived every seed from one constant (qwen_gguf.sampling_seed).
@@ -658,7 +672,7 @@ jobs:
               )
 
           with open('result.txt', 'w', encoding='utf-8') as handle:
-              handle.write(result)
+              handle.write(payload_seal.seal(result, os.environ['FC_PAYLOAD_KEY']) if SEALED else result)
           # --- Swarm exam wiring: meta lines (W1 hash, W2 scan) ---------------------------------------------------
           if prompt_log:
               ctx_basis, ctx_hash, prompt_calls = 'fitted_prompt', prompt_log[0]['sha'], len(prompt_log)
@@ -756,7 +770,6 @@ jobs:
         continue-on-error: true
         env:
           INVOCATION_ID: ${{ inputs.invocation_id }}
-          TASK: ${{ inputs.task }}
         run: |
           set -euo pipefail
           trap 'echo "::warning::mirror publish FAILED at line $LINENO; the artifact remains the fallback"' ERR

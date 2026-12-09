@@ -407,6 +407,28 @@ describe('relay corpus status (the panel reflects the real pipeline)', () => {
   })
 })
 
+describe('relay payload key (owner directive 2026-12-09)', () => {
+  const get = (auth: string, e: Record<string, unknown>) => worker.fetch(req('/v1/payload-key', { headers: { Authorization: `Bearer ${auth}` } }), env(e))
+  const base = { OWNER_KEY: 'owner-key-test', FAMILY_CODE: 'lighthouse7', FAMILY_CODES: JSON.stringify({ jozae: 'jozae-code' }) }
+
+  it('hands the key to the owner key and family codes, never to a stranger', async () => {
+    const e = { ...base, PAYLOAD_KEY: 'k'.repeat(44) }
+    const owner = await get('owner-key-test', e)
+    expect(owner.status).toBe(200)
+    expect(owner.headers.get('Cache-Control')).toBe('no-store')
+    expect(((await owner.json()) as { key: string }).key).toBe('k'.repeat(44))
+    expect((await get('lighthouse7', e)).status).toBe(200)
+    expect((await get('jozae-code', e)).status).toBe(200)
+    const stranger = await get('wrong', e)
+    expect(stranger.status).toBe(401)
+    expect(await stranger.text()).not.toContain('kkkk')
+  })
+
+  it('answers 503 when no key is configured, so the app falls back instead of hanging', async () => {
+    expect((await get('owner-key-test', base)).status).toBe(503)
+  })
+})
+
 describe('relay owner-key provisioning (no manual setup)', () => {
   const ghUser = (login: string | null) => vi.stubGlobal('fetch', vi.fn(async (url: string) => String(url) === 'https://api.github.com/user'
     ? (login ? Response.json({ login }) : new Response('{}', { status: 401 }))

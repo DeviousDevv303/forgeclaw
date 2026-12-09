@@ -522,6 +522,20 @@ async function exportCapture(request, env, cors, url) {
 }
 
 /**
+ * Payload key (owner directive 2026-12-09: the repo stays public, but what is asked and what comes back must be
+ * unreadable there). The app seals each workflow input with AES-256-GCM and the workflow seals its result with the
+ * same key (GitHub secret FC_PAYLOAD_KEY); the public sees only ciphertext. Handed to a device that proves it is
+ * the owner or a family member (one key: the owner ruled the family code is not the concern, the public repo is).
+ * No PAYLOAD_KEY set: 503, and the app sends plaintext as before.
+ */
+async function payloadKey(request, env, cors) {
+  const member = familyMemberName(request, env)
+  if (!member) return json({ error: 'family code or owner key required' }, 401, cors)
+  if (!env.PAYLOAD_KEY) return json({ error: 'payload encryption is not configured' }, 503, cors)
+  return new Response(JSON.stringify({ v: 1, key: env.PAYLOAD_KEY }), { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(cors || {}) } })
+}
+
+/**
  * Corpus status (owner directive 2026-12-07: "make sure it reflects there as well"). The
  * training machine publishes the real pipeline state (admission inbox rows, newest admission,
  * captures waiting, the current run and its mix size) into LEARN under corpus:status; the app's
@@ -1244,6 +1258,7 @@ export default {
       if (request.method === 'POST' && url.pathname === '/v1/capture') return await captureEvent(request, env, cors)
       if (request.method === 'GET' && url.pathname === '/v1/capture/export') return await exportCapture(request, env, cors, url)
       if (request.method === 'GET' && url.pathname === '/v1/corpus/status') return await corpusStatus(request, env, cors)
+      if (request.method === 'GET' && url.pathname === '/v1/payload-key') return await payloadKey(request, env, cors)
       if (request.method === 'PUT' && url.pathname === '/v1/owner/family-profile') return await putFamilyProfile(request, env, cors)
       if (request.method === 'POST' && url.pathname === '/v1/errors') return await receiveErrors(request, env, cors)
       if (request.method === 'GET' && url.pathname === '/v1/learning') return await exportRecords(request, env, cors, 'learn:')

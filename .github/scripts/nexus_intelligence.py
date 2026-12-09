@@ -32,6 +32,9 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from nexus_seat import EXPECTED_SHA256, RUN_LABEL  # noqa: E402  (the seated checkpoint, .github/nexus-runtime/seat.json)
+import payload_seal  # noqa: E402  (sealed inputs/results, owner directive 2026-12-09)
+
+SEALED = False
 
 GITHUB_DIR = pathlib.Path(__file__).resolve().parents[1]
 RUNTIME_SRC = GITHUB_DIR / "nexus-runtime"
@@ -87,6 +90,13 @@ def main() -> int:
     started = time.time()
     task = os.environ.get("TASK", "")
     prefix = os.environ.get("CONTEXT", "")
+    # Sealed inputs (owner directive 2026-12-09): the app encrypts what the owner asks because this
+    # repository and its logs are public. Open them here, in memory; seal the result before it is published.
+    global SEALED
+    try:
+        SEALED, (task, prefix) = payload_seal.open_inputs(task, prefix)
+    except Exception as error:  # a sealed input that cannot be opened is a failed run, never a silent empty one
+        raise fail(f"sealed input could not be opened: {type(error).__name__}")
     mode = os.environ.get("MODE", "create") or "create"
     if mode not in ("create", "copy"):
         raise fail(f"MODE must be 'create' or 'copy', got {mode!r}")
@@ -160,7 +170,11 @@ def main() -> int:
         f"elapsed_seconds={int(time.time() - started)}\n"
     )
     print(f"segment: {len(gen)} tokens, prompt {len(ids)} tokens, trimmed={trimmed}")
-    print(out)
+    if SEALED:
+        payload_seal.seal_file("result.txt")
+        print("result sealed (input was sealed); not printed to this public log")
+    else:
+        print(out)
     return 0
 
 
