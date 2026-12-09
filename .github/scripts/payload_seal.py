@@ -17,6 +17,7 @@ import base64
 import json
 import os
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
@@ -47,8 +48,11 @@ def get_key() -> str:
         with urllib.request.urlopen(oidc_req, timeout=20) as res:
             oidc = json.load(res)["value"]
         key_req = urllib.request.Request(f"{relay}/v1/payload-key/actions", headers={"Authorization": f"Bearer {oidc}", "User-Agent": "forgeclaw-workflow"})
-        with urllib.request.urlopen(key_req, timeout=20) as res:
-            key = json.load(res)["key"]
+        try:
+            with urllib.request.urlopen(key_req, timeout=20) as res:
+                key = json.load(res)["key"]
+        except urllib.error.HTTPError as error:  # name the status in the log; the body never holds the key on failure
+            raise RuntimeError(f"relay refused the payload key: HTTP {error.code}") from None
     print(f"::add-mask::{key}")
     _KEY_CACHE.append(key)
     return key
