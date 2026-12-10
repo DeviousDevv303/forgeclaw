@@ -56,6 +56,10 @@ describe('cubes stay off the faces (owner, 2026-12-10)', () => {
     for (const [face, z] of [[FACE_OWNER, FACE_ZONES[0]], [FACE_LAYLA, FACE_ZONES[1]]] as const)
       for (const [dx, dy] of [[-70, -70], [70, -70], [-70, 70], [70, 70]]) expect(Math.hypot(face.x + dx - z.x, face.y + dy - z.y)).toBeLessThanOrEqual(z.r)
   })
+  // Cost fix (Muse, 2026-12-10): the drift ran ~960,000 expect() calls in its hot loop and timed out
+  // at vitest's 5s default on PR #558's gate (run 48521892782 — a timeout, not an assertion failure;
+  // the fence itself held). Every (step, cube, zone) distance is still computed and compared; the loop
+  // now tracks the worst clearance and asserts once per size, naming the worst step on failure.
   it('a long simulated drift at 375x667, 375x548 and 412x915: no cube silhouette ever overlaps a face zone', () => {
     let seed = 7
     const rand = () => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return seed / 4294967296 }
@@ -63,6 +67,7 @@ describe('cubes stay off the faces (owner, 2026-12-10)', () => {
       const zones = faceZonesOnScreen(w, h)
       const cubes = Array.from({ length: 8 }, () => ({ x: 50 + rand() * (w - 100), y: h * 0.25 + rand() * h * 0.5, vx: (rand() - 0.5) * 2, vy: (rand() - 0.5) * 2, ext: 23 }))
       for (const c of cubes) keepOutOfZones(c, zones, c.ext)
+      let worst = Infinity, worstStep = -1
       for (let step = 0; step < 20_000; step++) for (const c of cubes) {
         // the renderer's physics: drift, a random kick (mouse, repulsion), velocity cap, screen and band clamps, then the zones last
         c.vx += (rand() - 0.5) * 0.6; c.vy += (rand() - 0.5) * 0.6
@@ -72,10 +77,14 @@ describe('cubes stay off the faces (owner, 2026-12-10)', () => {
         if (c.y < h * 0.25) { c.y = h * 0.25; c.vy = Math.abs(c.vy) } if (c.y > h * 0.75) { c.y = h * 0.75; c.vy = -Math.abs(c.vy) }
         if (step % 500 === 0) c.ext = 23 + rand() * 52 // cubes swell and shrink (tool-lit, pulse): up to a ~75 px reach
         keepOutOfZones(c, zones, c.ext)
-        for (const z of zones) expect(Math.hypot(c.x - z.x, c.y - z.y), `${w}x${h} step ${step}`).toBeGreaterThanOrEqual(z.r + c.ext - 1e-6)
+        for (const z of zones) {
+          const margin = Math.hypot(c.x - z.x, c.y - z.y) - (z.r + c.ext - 1e-6)
+          if (margin < worst) { worst = margin; worstStep = step }
+        }
       }
+      expect(worst, `${w}x${h} worst clearance at step ${worstStep}`).toBeGreaterThanOrEqual(0)
     }
-  })
+  }, 30_000)
   it('keepOutOfZones bounces: the inward velocity turns outward, a cube outside is left alone', () => {
     const z = [{ x: 0, y: 0, r: 50 }]
     const c = { x: 30, y: 0, vx: -1, vy: 0 }
