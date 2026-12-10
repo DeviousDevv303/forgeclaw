@@ -3641,7 +3641,7 @@ function App() {
         </button>
       )}
       {/* Header */}
-      <header style={{ borderBottom: '1px solid #1a1a1a', padding: '10px clamp(10px, 3vw, 20px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px 12px', background: '#0a0a0a', position: 'relative', zIndex: 3 }}>
+      <header className="fc-header" style={{ borderBottom: '1px solid #1a1a1a', padding: '10px clamp(10px, 3vw, 20px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px 12px', background: '#0a0a0a', position: 'relative', zIndex: 3 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           {!familyMode && <button onClick={() => setActiveTab('settings')} aria-label="Open settings" style={{ background: 'none', border: 'none', color: '#34d399', fontSize: '18px', cursor: 'pointer', padding: '6px', minWidth: '36px', minHeight: '36px' }}>⚙</button>}
           <span style={{ color: '#34d399', fontWeight: 'bold', fontSize: '16px', letterSpacing: '1px' }}>FORGECLAW</span>
@@ -3763,7 +3763,7 @@ function App() {
 
       {/* Main */}
       {/* Main Content */}
-      <main style={{ flex: 1, display: 'flex', flexDirection: 'column', maxWidth: '800px', margin: '0 auto', width: '100%', padding: '16px', position: 'relative', minHeight: 0, zIndex: 2, isolation: 'isolate', overflow: 'hidden' }}>
+      <main className="fc-main" style={{ flex: 1, display: 'flex', flexDirection: 'column', maxWidth: '800px', margin: '0 auto', width: '100%', padding: '16px', position: 'relative', minHeight: 0, zIndex: 2, isolation: 'isolate', overflow: 'hidden' }}>
 
         {/* ── Settings Tab ── */}
         {activeTab === 'settings' && !familyMode && (
@@ -4697,7 +4697,7 @@ function App() {
                 >
                   {guardianPosture === 'full-cosign' ? t('guardian.fullCosign') : guardianPosture === 'operator-shell' ? t('guardian.operatorShell') : t('guardian.autonomous')}
                 </button>
-                <span style={{ color: '#3a5c3a', fontSize: '9px', fontFamily: 'monospace', letterSpacing: '0.5px', minWidth: 0, flex: '1 1 140px' }}>
+                <span className="fc-guardian-desc" style={{ color: '#3a5c3a', fontSize: '9px', fontFamily: 'monospace', letterSpacing: '0.5px', minWidth: 0, flex: '1 1 140px' }}>
                   {guardianPosture === 'full-cosign'
                     ? t('guardian.fullCosignDesc')
                     : guardianPosture === 'operator-shell'
