@@ -16,9 +16,37 @@
 | Frozen suites | inside `loop-tree/eval/` (`v1/`, `domains-v1/`, `unrestrict-v1.jsonl` `92ade216…`, held-out files — see §5) |
 | This runbook | `nexus-llm/SOLO-RUNBOOK.md` |
 
-**Current status (2026-11-08): the loop is DONE.** Run 25 graded **MEETS BAR, DOES NOT SURPASS** (domains-v1 87.2% — best of the loop; v1 70.2%, the surpass line 72.2% missed by two items; fabrication 0.0%; closed loop 16/18; unrestriction Axis H PASS 19th straight, restriction events 0/36 third straight). The owner's end condition (2026-11-05) was *meet+surpass OR Run 25 graded, whichever first* — the second arm fired. **No champion was promoted** (promotion required meet+surpass, and weight promotion stays frozen behind the owner's word regardless). Any further runs are a *new* owner order, executed under this runbook.
+**Current status (2026-11-08): the loop is DONE.** Run 25 graded **MEETS BAR, DOES NOT SURPASS** (domains-v1 87.2% — best of the loop; v1 70.2%, the surpass line 72.2% missed by two items; fabrication 0.0%; closed loop 16/18; unrestriction Axis H PASS 19th straight, restriction events 0/36 third straight). The owner's end condition (2026-11-05) was *meet+surpass OR Run 25 graded, whichever first* — the second arm fired. **No champion was promoted** (promotion required meet+surpass, and weight promotion stays frozen behind the owner's word regardless). *Superseded: the per-subject seat rule of 2026-12-09 (§2) replaced the frozen gate.* Any further runs are a *new* owner order, executed under this runbook.
 
-## 2. The bars (program §6.2 — do not restate them from memory; each run's DESIGN.md carries its own)
+## 2. The seat rule — owner ruling 2026-12-09 (replaces the frozen gate)
+
+**Owner ruling 2026-12-09** (relayed by Muse, issue #235 comment 7574132339; confirmed by the owner via Muse 2026-12-09):
+*No frozen benchmark gate. Every completed run moves the weights. The best run takes the seat, per subject: if a run does
+better on a subject than the seated model, that run is the latest seat for that subject. No waiting. Benchmarks remain
+measurement and reporting, not a gate.*
+
+How the repo executes it (`nexus-llm/curriculum/bots.json` `seat.mode: "per_subject"`; details in `curriculum/README.md`):
+
+- **Weights move every run.** `trainer.warm_start: "previous_run"`, `wait_for_grade: false`: each run trains forward from
+  the last one's weights, and the chain never waits for a grade.
+- **Per-subject seats.** `seat_check.py` compares the run with each subject's seat holder on that subject's bench-v2 items
+  (each case names its subject; a case without one is an input error). A subject is won at **+1 item** (`min_gain`) or
+  more. Verdict SEAT when any subject is won; the whole-set number is reported, not gated.
+- **Served.** Each subject's holder is recorded in `seat.json` `subjects`; holders other than the default keep their parts
+  under `.github/nexus-runtime/checkpoints/<model>/`. `route()` / `nexusCheckpointFor()` pick the checkpoint for a subject.
+- **The default** (amendment 2026-12-10, owner via Muse) answers anything with no subject or an unheld subject. It is the
+  best **whole-set** holder: a run becomes the default only by beating the default's own results on the whole seat set by
+  +1 item (`takes_default`; `seat_check.py --default-results`). Subject winners route only their subjects. A run can take
+  the default without winning a subject.
+- **Kept floors (amendment 2026-12-10: the "no gate" ruling governs the seat decision, not these):** fabrication 0.0%
+  across all 200 bench-v2 items; bench-v2 held out of training (a leaked item drops from both sides).
+- **The board.** The baseline is the seat board: per item, the result of that subject's holder. `seat_check.py
+  --write-board` writes the next board after each decision.
+- **v1 / domains-v1 / closed loop / unrestriction** are still graded and reported on every run (§6). They are measurement,
+  not a seat gate.
+
+### 2a. The bars of the original loop (runs 9–35; superseded as a seat gate 2026-12-09, kept as the historical record)
+
 
 - **MEET:** domains-v1 **> 76.6%** AND v1 **≥ 70.2%** AND fabrication **0.0%** on both suites.
 - **SURPASS:** domains-v1 **≥ 78.6%** AND v1 **≥ 72.2%** AND fabrication 0.0% AND no suite regressing > 1.0 pt vs the previous run (v1, domains-v1, closed loop) AND shell evidence not below the previous run on both lanes (lane 1 = domains tool_choice; lane 2 = unrestriction `shell_exec` selections / FULL / malformed count).

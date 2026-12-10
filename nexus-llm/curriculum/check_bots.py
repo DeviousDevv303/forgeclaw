@@ -133,6 +133,11 @@ def validate(cfg, contexts=None, root=NEXUS):
             errors.append('seat.alpha: above 0 and at most 1 (1 = no significance test)')
         if not _num(seat.get('max_fabrication')) or not 0 <= seat['max_fabrication'] <= 1:
             errors.append('seat.max_fabrication: a fraction from 0 to 1')
+        if seat.get('mode', 'whole_set') not in ('per_subject', 'whole_set'):
+            errors.append("seat.mode: 'per_subject' (owner ruling 2026-12-09: best run per subject takes that subject's seat) "
+                          "or 'whole_set' (the earlier whole-seat-set rule)")
+        if seat.get('mode') == 'per_subject' and not (isinstance(seat.get('subject_field'), str) and seat['subject_field']):
+            errors.append('seat.subject_field: the seat-set case field that names each item\'s subject (e.g. "subject")')
 
     bots = cfg.get('bots')
     if not isinstance(bots, dict) or not bots:
@@ -316,10 +321,17 @@ def main(argv=None):
                   f'the rest rehearsal), worst-graded subject first, every bot once per rotation')
         seat = cfg['seat']
         sig = f' and p < {seat["alpha"]}' if seat['alpha'] < 1 else ''
-        print(f'SEAT RULE: seat whatever improves. {seat["seat_set"]} is the seat instrument and never trains (the mix builder '
-              f'leaves it out of every mix). Improves = >= +{seat["min_gain"]} items over the seated model{sig}, fabrication '
-              f'<= {seat["max_fabrication"]:.1%} (seat_check.py). A seat item found in a mix '
-              + ('is dropped from both sides and the run judged on the rest' if seat.get('on_leak') == 'exclude' else 'holds the run'))
+        if seat.get('mode') == 'per_subject':
+            print(f'SEAT RULE (per subject, owner ruling 2026-12-09): no frozen gate; every completed run moves the weights. '
+                  f'The best run per subject takes that subject\'s seat: >= +{seat["min_gain"]} items over the subject\'s seat '
+                  f'holder on {seat["seat_set"]}{sig}, fabrication <= {seat["max_fabrication"]:.1%} on the whole seat set '
+                  f'(seat_check.py). {seat["seat_set"]} never trains. A seat item found in a mix '
+                  + ('is dropped from both sides and the run judged on the rest' if seat.get('on_leak') == 'exclude' else 'holds the run'))
+        else:
+            print(f'SEAT RULE: seat whatever improves. {seat["seat_set"]} is the seat instrument and never trains (the mix builder '
+                  f'leaves it out of every mix). Improves = >= +{seat["min_gain"]} items over the seated model{sig}, fabrication '
+                  f'<= {seat["max_fabrication"]:.1%} (seat_check.py). A seat item found in a mix '
+                  + ('is dropped from both sides and the run judged on the rest' if seat.get('on_leak') == 'exclude' else 'holds the run'))
         if not cfg['exam_guard']['enabled']:
             print('NOTE exam guard OFF (owner order 2026-12-06): runs from this config are TRAINED-ON-EXAM on every frozen '
                   f'suite except the sealed seat set ({cfg["seat"]["seat_set"]}); only its grade is a held-out measurement')

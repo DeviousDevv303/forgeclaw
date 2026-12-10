@@ -13,6 +13,22 @@ is the last check, and the deploy runs on merge. Rollback is reverting that one 
 
 Refuses, and writes nothing, unless the decision is SEAT and meets the seat rule in bots.json as it stands now (min_gain,
 max_fabrication): the rule is checked again here, not trusted from the decision file.
+
+PER-SUBJECT SEATS (owner ruling 2026-12-09, #235 comment 7574132339; seat.mode = "per_subject"). The best run per subject
+holds that subject's seat, so the manifest serves more than one checkpoint:
+  - seat.json "subjects": {subject: {model, run, sha256, pass, n, seated}}: who holds each subject's seat.
+  - seat.json "checkpoints": {model: {run, sha256, bytes, dir}}: every checkpoint that holds a subject, other than the
+    default, stored as base64 parts under .github/nexus-runtime/<dir>/ (dir = checkpoints/<model>).
+  - The top-level model/sha256 and the root parts are the DEFAULT: the best WHOLE-SET holder (amendment 2026-12-10, owner
+    via Muse). A run becomes the default only when seat_check.py says takes_default (it beat the default's own results on
+    the whole seat set); a run that only wins subjects is stored under checkpoints/ and routes only those subjects. Every
+    existing reader keeps working unchanged; a request with no subject, or a subject no one holds, goes to the default,
+    and route() says so.
+  - When a run takes the default, the previous default's parts move to checkpoints/<previous model>/ if it still holds a
+    subject. A checkpoint that holds no subject any more is removed. Every stored checkpoint must reassemble to its
+    recorded sha256 or the manifest is not written.
+  - "latest_run" is the newest run published either way (a run must be newer); "last_decision" records it. "seat_check",
+    "seated_by" and "graded" describe the default's own seat.
 """
 import argparse
 import base64
@@ -23,6 +39,7 @@ import os
 import pathlib
 import subprocess
 import sys
+import shutil
 import urllib.request
 
 import check_bots
@@ -42,10 +59,18 @@ class SeatRefused(Exception):
     pass
 
 
+CHECKPOINTS = 'checkpoints'
+
+
 def check_decision(decision, seat_cfg):
     """The decision as stored in seat.json, or SeatRefused. Re-checks the owner's rule instead of trusting the file."""
     if decision.get('verdict') != 'SEAT':
         raise SeatRefused(f'decision is {decision.get("verdict")!r}, not SEAT: {decision.get("reasons")}')
+    mode = seat_cfg.get('mode', 'whole_set')
+    if decision.get('mode', 'whole_set') != mode:
+        raise SeatRefused(f'decision was made under seat mode {decision.get("mode", "whole_set")!r}; bots.json says {mode!r}')
+    if mode == 'per_subject':
+        return _check_per_subject(decision, seat_cfg)
     gain = decision['candidate_pass'] - decision['baseline_pass']
     if gain != decision.get('gain'):
         raise SeatRefused(f'decision gain {decision.get("gain")} does not match its counts ({decision["candidate_pass"]} - {decision["baseline_pass"]})')
@@ -60,6 +85,76 @@ def check_decision(decision, seat_cfg):
         'leaked': len(decision.get('leaked') or []), 'seat_set_sha256': decision.get('seat_set_sha256'),
         'config_sha256': decision.get('config_sha256'),
     }
+
+
+def _check_per_subject(decision, seat_cfg):
+    table = decision.get('subjects') or {}
+    won = decision.get('subjects_won') or []
+    takes_default = bool(decision.get('takes_default'))
+    if not won and not takes_default:
+        raise SeatRefused('per-subject SEAT names no subject won and does not take the default')
+    for subj in won:
+        t = table.get(subj)
+        if not t:
+            raise SeatRefused(f'subject {subj!r} is listed as won but has no counts')
+        gain = t['candidate_pass'] - t['baseline_pass']
+        if gain != t.get('gain'):
+            raise SeatRefused(f'{subj}: gain {t.get("gain")} does not match its counts ({t["candidate_pass"]} - {t["baseline_pass"]})')
+        if gain < seat_cfg['min_gain'] or not t.get('won'):
+            raise SeatRefused(f'{subj}: gain {gain:+d} is below the seat rule ({seat_cfg["min_gain"]})')
+    default = decision.get('default')
+    if takes_default:
+        if not default:
+            raise SeatRefused('takes_default without the whole-set comparison against the default')
+        gain = default['candidate_pass'] - default['baseline_pass']
+        if gain != default.get('gain') or gain < seat_cfg['min_gain'] or not default.get('takes_default'):
+            raise SeatRefused(f'default: whole-set gain {default.get("gain")} ({default["candidate_pass"]} - {default["baseline_pass"]}) '
+                              f'does not take the default under the seat rule ({seat_cfg["min_gain"]})')
+    if decision['fabrication'] > seat_cfg['max_fabrication']:
+        raise SeatRefused(f'fabrication {decision["fabrication"]:.1%} is above the seat rule ({seat_cfg["max_fabrication"]:.1%})')
+    return {
+        'verdict': 'SEAT', 'mode': 'per_subject', 'suite': seat_cfg['seat_set'],
+        'incumbent_model': decision.get('incumbent_model', ''), 'subjects_won': list(won), 'takes_default': takes_default,
+        'default': default,
+        'subjects': {k: {f: t[f] for f in ('scored_items', 'baseline_pass', 'candidate_pass', 'gain', 'won', 'holder')}
+                     for k, t in table.items()},
+        'scored_items': decision['scored_items'], 'baseline_pass': decision['baseline_pass'],
+        'candidate_pass': decision['candidate_pass'], 'gain': decision['candidate_pass'] - decision['baseline_pass'],
+        'fabrication': decision['fabrication'], 'leaked': len(decision.get('leaked') or []),
+        'seat_set_sha256': decision.get('seat_set_sha256'), 'config_sha256': decision.get('config_sha256'),
+    }
+
+
+def route(seat, subject=None):
+    """Which checkpoint answers a request on this subject: {model, run, sha256, dir, route}. dir '' = the root parts.
+
+    route is 'subject' when the subject's seat holder answers, 'default' when no subject was given, nobody holds it, or the
+    holder is the default itself. Never raises for an unknown subject: the default answers and the route says why."""
+    default = {'model': seat['model'], 'run': seat['run'], 'sha256': seat['sha256'], 'dir': ''}
+    holder = (seat.get('subjects') or {}).get(subject) if subject else None
+    if not holder:
+        return {**default, 'route': 'default', 'why': 'no subject given' if not subject else f'no seat holder for {subject!r}'}
+    if holder['model'] == seat['model']:
+        return {**default, 'route': 'subject', 'why': f'{subject}: held by the default'}
+    ck = (seat.get('checkpoints') or {}).get(holder['model'])
+    if not ck:
+        raise SeatRefused(f'seat.json: {subject} is held by {holder["model"]} but no stored checkpoint is listed for it')
+    return {'model': holder['model'], 'run': ck['run'], 'sha256': ck['sha256'], 'dir': ck['dir'], 'route': 'subject',
+            'why': f'{subject}: seat holder'}
+
+
+def subject_seats(previous, decision, run, sha, today):
+    """The subjects map after this seat: the won subjects go to the candidate, the rest stay with their holders."""
+    model = f'nexus-run{run}'
+    subjects = {k: dict(v) for k, v in (previous.get('subjects') or {}).items()}
+    for subj, t in (decision.get('subjects') or {}).items():
+        if subj in decision['subjects_won']:
+            subjects[subj] = {'model': model, 'run': run, 'sha256': sha, 'pass': t['candidate_pass'], 'n': t['scored_items'],
+                              'seated': today}
+        elif subj not in subjects:  # first per-subject seat: the subject's holder is the model served until now
+            subjects[subj] = {'model': previous['model'], 'run': previous['run'], 'sha256': previous['sha256'],
+                              'pass': t['baseline_pass'], 'n': t['scored_items'], 'seated': previous.get('seated', '')}
+    return subjects
 
 
 def write_parts(blob, runtime=RUNTIME, part_chars=PART_CHARS):
@@ -98,12 +193,23 @@ def build_seat(run, blob, decision, graded, previous, today, direct_answers=None
         'context_tokens': previous['context_tokens'],
         'direct_answers': direct_answers,
         'seated': today,
-        'seated_by': f'seat_check.py (automatic): {decision["suite"]} {decision["candidate_pass"]}/{decision["scored_items"]} vs '
-                     f'{decision["incumbent_model"] or previous["model"]} {decision["baseline_pass"]}/{decision["scored_items"]}, '
-                     f'gain {decision["gain"]:+d}, fabrication {decision["fabrication"]:.1%}',
+        'seated_by': _seated_by(decision, previous),
         'graded': graded,
         'seat_check': decision,
     }
+
+
+def _seated_by(decision, previous):
+    if decision.get('mode') == 'per_subject':
+        won = ', '.join(f'{k} {decision["subjects"][k]["candidate_pass"]}/{decision["subjects"][k]["scored_items"]} '
+                        f'({decision["subjects"][k]["gain"]:+d})' for k in decision['subjects_won']) or 'none'
+        d = decision['default']
+        return (f'seat_check.py (automatic, per subject): takes the default on {decision["suite"]} whole set '
+                f'{d["candidate_pass"]}/{d["scored_items"]} vs {decision["incumbent_model"] or previous["model"]} '
+                f'{d["baseline_pass"]}/{d["scored_items"]} ({d["gain"]:+d}); subjects won: {won}; fabrication {decision["fabrication"]:.1%}')
+    return (f'seat_check.py (automatic): {decision["suite"]} {decision["candidate_pass"]}/{decision["scored_items"]} vs '
+            f'{decision["incumbent_model"] or previous["model"]} {decision["baseline_pass"]}/{decision["scored_items"]}, '
+            f'gain {decision["gain"]:+d}, fabrication {decision["fabrication"]:.1%}')
 
 
 def publish(checkpoint, run, decision, graded, runtime=RUNTIME, config=check_bots.DEFAULT_CONFIG, today=None, direct_answers=None):
@@ -114,16 +220,81 @@ def publish(checkpoint, run, decision, graded, runtime=RUNTIME, config=check_bot
         raise SeatRefused(f'bots.json is invalid: {errs}')
     runtime = pathlib.Path(runtime)
     previous = json.loads((runtime / 'seat.json').read_text())
-    if run <= previous['run']:
-        raise SeatRefused(f'run {run} is not newer than the seated run {previous["run"]}')
+    latest = previous.get('latest_run', previous['run'])
+    if run <= latest:
+        raise SeatRefused(f'run {run} is not newer than the latest published run {latest}')
     decision = check_decision({'incumbent_model': previous['model'], **decision}, cfg['seat'])
     blob = pathlib.Path(checkpoint).read_bytes()
-    seat = build_seat(run, blob, decision, graded, previous, today or datetime.date.today().isoformat(), direct_answers)
+    today = today or datetime.date.today().isoformat()
+    if decision.get('mode') != 'per_subject':
+        seat = build_seat(run, blob, decision, graded, previous, today, direct_answers)
+        _write_default(blob, seat, runtime)
+        return seat
+    sha = hashlib.sha256(blob).hexdigest()
+    if decision['takes_default']:
+        seat = build_seat(run, blob, decision, graded, previous, today, direct_answers)
+    else:
+        if set(graded) != set(GRADED_KEYS):
+            raise SeatRefused(f'graded needs exactly {GRADED_KEYS}; got {sorted(graded)}')
+        seat = json.loads(json.dumps(previous))   # the default does not move
+    seat['subjects'] = subject_seats(previous, decision, run, sha, today)
+    seat['latest_run'] = run
+    seat['last_decision'] = {'model': f'nexus-run{run}', 'run': run, 'sha256': sha, 'bytes': len(blob), 'on': today,
+                             'takes_default': decision['takes_default'], 'subjects_won': decision['subjects_won'],
+                             'decision': decision, 'graded': graded}
+    seat['checkpoints'] = _store_holders(previous, seat, runtime, blob)
+    if decision['takes_default']:
+        _write_default(blob, seat, runtime)
+    else:
+        (runtime / 'seat.json').write_text(json.dumps(seat, indent=2) + '\n')
+    return seat
+
+
+def _write_default(blob, seat, runtime):
     write_parts(blob, runtime)
     if hashlib.sha256(reassemble(runtime)).hexdigest() != seat['sha256']:
         raise SeatRefused('the written parts do not reassemble to the checkpoint')  # never expected; the manifest is not written
     (runtime / 'seat.json').write_text(json.dumps(seat, indent=2) + '\n')
-    return seat
+
+
+def _store_holders(previous, seat, runtime, blob):
+    """Keep a stored copy of every checkpoint that holds a subject, other than the default; drop the rest.
+
+    Runs before the root parts are overwritten, so a previous default can be copied out first; a candidate that wins
+    subjects without taking the default is written from its own bytes. Verifies each copy."""
+    holders = {v['model'] for v in seat['subjects'].values()} - {seat['model']}
+    old = dict(previous.get('checkpoints') or {})
+    candidate = seat['last_decision']['model']
+    orphans = sorted(m for m in holders if m not in old and m not in (previous['model'], candidate))
+    if orphans:  # checked before anything is copied or removed
+        raise SeatRefused(f'{orphans} hold a subject but have no stored checkpoint to keep')
+    kept = {}
+    for model in sorted(holders):
+        if model in old:
+            kept[model] = old[model]
+        elif model == candidate:
+            dest = runtime / CHECKPOINTS / model
+            dest.mkdir(parents=True, exist_ok=True)
+            write_parts(blob, dest)
+            kept[model] = {'run': seat['last_decision']['run'], 'sha256': seat['last_decision']['sha256'], 'bytes': len(blob),
+                           'dir': f'{CHECKPOINTS}/{model}'}
+        elif model == previous['model']:
+            dest = runtime / CHECKPOINTS / model
+            dest.mkdir(parents=True, exist_ok=True)
+            for stale in dest.glob(f'{PART_PREFIX}*'):
+                stale.unlink()
+            for part in sorted(runtime.glob(f'{PART_PREFIX}*')):
+                shutil.copy(part, dest / part.name)
+            kept[model] = {'run': previous['run'], 'sha256': previous['sha256'], 'bytes': previous['bytes'],
+                           'dir': f'{CHECKPOINTS}/{model}'}
+        else:
+            raise SeatRefused(f'{model} holds a subject but has no stored checkpoint to keep')
+        if hashlib.sha256(reassemble(runtime / kept[model]['dir'])).hexdigest() != kept[model]['sha256']:
+            raise SeatRefused(f'stored checkpoint {model} does not reassemble to its sha256')
+    for model, ck in old.items():
+        if model not in kept:
+            shutil.rmtree(runtime / ck['dir'], ignore_errors=True)
+    return kept
 
 
 def _git(*args):
