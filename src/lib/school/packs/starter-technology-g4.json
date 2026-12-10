@@ -1,0 +1,131 @@
+{
+  "id": "starter-tech-g4",
+  "subject": "technology",
+  "grade": 4,
+  "title": "Technology, grade 4 (starter)",
+  "author": "Claude (starter set)",
+  "questions": [
+    {
+      "id": "starter-tech-g4-01",
+      "level": 1,
+      "q": "The parts of a computer you can touch are called…",
+      "options": [
+        "hardware",
+        "software",
+        "a program"
+      ],
+      "answer": "hardware"
+    },
+    {
+      "id": "starter-tech-g4-02",
+      "level": 1,
+      "q": "Programs that tell a computer what to do are called…",
+      "options": [
+        "software",
+        "hardware",
+        "a mouse"
+      ],
+      "answer": "software"
+    },
+    {
+      "id": "starter-tech-g4-03",
+      "level": 1,
+      "q": "Which one is a web browser?",
+      "options": [
+        "Chrome",
+        "Word",
+        "a printer"
+      ],
+      "answer": "Chrome"
+    },
+    {
+      "id": "starter-tech-g4-04",
+      "level": 2,
+      "q": "Which is the strongest password?",
+      "options": [
+        "a long mix of letters, numbers and symbols",
+        "1234",
+        "your name"
+      ],
+      "answer": "a long mix of letters, numbers and symbols"
+    },
+    {
+      "id": "starter-tech-g4-05",
+      "level": 2,
+      "q": "What does “www” stand for?",
+      "options": [
+        "World Wide Web",
+        "Wide Web Window",
+        "Work With Wi-Fi"
+      ],
+      "answer": "World Wide Web"
+    },
+    {
+      "id": "starter-tech-g4-06",
+      "level": 2,
+      "q": "If something online makes you feel unsafe, you should…",
+      "options": [
+        "tell a trusted adult",
+        "keep it a secret",
+        "reply right away"
+      ],
+      "answer": "tell a trusted adult"
+    },
+    {
+      "id": "starter-tech-g4-07",
+      "level": 3,
+      "q": "In coding, an algorithm is…",
+      "options": [
+        "step-by-step instructions to solve a problem",
+        "a kind of computer screen",
+        "a game controller"
+      ],
+      "answer": "step-by-step instructions to solve a problem"
+    },
+    {
+      "id": "starter-tech-g4-08",
+      "level": 3,
+      "q": "In coding, a loop…",
+      "options": [
+        "repeats steps",
+        "deletes a program",
+        "turns off the computer"
+      ],
+      "answer": "repeats steps"
+    },
+    {
+      "id": "starter-tech-g4-09",
+      "level": 3,
+      "q": "A “bug” in a program is…",
+      "options": [
+        "a mistake in the code",
+        "a real insect",
+        "a new feature"
+      ],
+      "answer": "a mistake in the code"
+    },
+    {
+      "id": "starter-tech-g4-10",
+      "level": 4,
+      "q": "Computers store information using only…",
+      "options": [
+        "0s and 1s",
+        "letters",
+        "colors"
+      ],
+      "answer": "0s and 1s",
+      "explain": "This is called binary."
+    },
+    {
+      "id": "starter-tech-g4-11",
+      "level": 4,
+      "q": "“Phishing” is when someone…",
+      "options": [
+        "tricks you into giving private information",
+        "fixes your computer",
+        "sends you a free game"
+      ],
+      "answer": "tricks you into giving private information"
+    }
+  ]
+}

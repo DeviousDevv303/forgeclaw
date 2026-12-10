@@ -1,0 +1,139 @@
+{
+  "id": "starter-science-g1",
+  "subject": "science",
+  "grade": 1,
+  "title": "Science, grade 1 (starter)",
+  "author": "Claude (starter set)",
+  "questions": [
+    {
+      "id": "starter-science-g1-01",
+      "level": 1,
+      "q": "Which one is a living thing?",
+      "options": [
+        "tree",
+        "rock",
+        "chair",
+        "ball"
+      ],
+      "answer": "tree",
+      "explain": "Trees grow, drink water and make seeds."
+    },
+    {
+      "id": "starter-science-g1-02",
+      "level": 1,
+      "q": "What do plants need to grow?",
+      "options": [
+        "water and sunshine",
+        "candy and soda",
+        "toys and games"
+      ],
+      "answer": "water and sunshine"
+    },
+    {
+      "id": "starter-science-g1-03",
+      "level": 1,
+      "q": "What do we use our eyes for?",
+      "options": [
+        "to see",
+        "to hear",
+        "to smell",
+        "to taste"
+      ],
+      "answer": "to see"
+    },
+    {
+      "id": "starter-science-g1-04",
+      "level": 1,
+      "q": "Which animal says “moo”?",
+      "options": [
+        "cow",
+        "dog",
+        "cat",
+        "duck"
+      ],
+      "answer": "cow"
+    },
+    {
+      "id": "starter-science-g1-05",
+      "level": 2,
+      "q": "What gives us light and heat in the daytime?",
+      "options": [
+        "the Sun",
+        "the Moon",
+        "a star at night"
+      ],
+      "answer": "the Sun"
+    },
+    {
+      "id": "starter-science-g1-06",
+      "level": 2,
+      "q": "What does a caterpillar turn into?",
+      "options": [
+        "a butterfly",
+        "a frog",
+        "a bird"
+      ],
+      "answer": "a butterfly",
+      "explain": "A caterpillar makes a chrysalis and comes out as a butterfly."
+    },
+    {
+      "id": "starter-science-g1-07",
+      "level": 2,
+      "q": "Which one is a liquid?",
+      "options": [
+        "juice",
+        "rock",
+        "book",
+        "block"
+      ],
+      "answer": "juice"
+    },
+    {
+      "id": "starter-science-g1-08",
+      "level": 2,
+      "q": "Which season is usually the coldest?",
+      "options": [
+        "winter",
+        "summer",
+        "spring",
+        "fall"
+      ],
+      "answer": "winter"
+    },
+    {
+      "id": "starter-science-g1-09",
+      "level": 3,
+      "q": "What happens to water when it gets very, very cold?",
+      "options": [
+        "it freezes into ice",
+        "it turns into sand",
+        "it disappears"
+      ],
+      "answer": "it freezes into ice"
+    },
+    {
+      "id": "starter-science-g1-10",
+      "level": 3,
+      "q": "Which animal lives in water all the time?",
+      "options": [
+        "fish",
+        "dog",
+        "bird",
+        "cat"
+      ],
+      "answer": "fish"
+    },
+    {
+      "id": "starter-science-g1-11",
+      "level": 3,
+      "q": "Which sense do we use our nose for?",
+      "options": [
+        "smell",
+        "sight",
+        "hearing",
+        "touch"
+      ],
+      "answer": "smell"
+    }
+  ]
+}

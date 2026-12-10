@@ -1,0 +1,148 @@
+{
+  "id": "starter-geo-g4",
+  "subject": "geography",
+  "grade": 4,
+  "title": "Geography, grade 4 (starter)",
+  "author": "Claude (starter set)",
+  "questions": [
+    {
+      "id": "starter-geo-g4-01",
+      "level": 1,
+      "q": "How many continents are there?",
+      "options": [
+        "7",
+        "5",
+        "9",
+        "12"
+      ],
+      "answer": "7"
+    },
+    {
+      "id": "starter-geo-g4-02",
+      "level": 1,
+      "q": "Which ocean is the largest?",
+      "options": [
+        "Pacific",
+        "Atlantic",
+        "Arctic",
+        "Indian"
+      ],
+      "answer": "Pacific"
+    },
+    {
+      "id": "starter-geo-g4-03",
+      "level": 1,
+      "q": "What is the capital of Colorado?",
+      "options": [
+        "Denver",
+        "Boulder",
+        "Aurora",
+        "Pueblo"
+      ],
+      "answer": "Denver"
+    },
+    {
+      "id": "starter-geo-g4-04",
+      "level": 2,
+      "q": "On which continent is the United States?",
+      "options": [
+        "North America",
+        "South America",
+        "Europe",
+        "Africa"
+      ],
+      "answer": "North America"
+    },
+    {
+      "id": "starter-geo-g4-05",
+      "level": 2,
+      "q": "What imaginary line splits Earth into a northern and a southern half?",
+      "options": [
+        "the equator",
+        "the prime meridian",
+        "the border"
+      ],
+      "answer": "the equator"
+    },
+    {
+      "id": "starter-geo-g4-06",
+      "level": 2,
+      "q": "What is the opposite direction of east?",
+      "options": [
+        "west",
+        "north",
+        "south"
+      ],
+      "answer": "west"
+    },
+    {
+      "id": "starter-geo-g4-07",
+      "level": 3,
+      "q": "Which mountain range runs through Colorado?",
+      "options": [
+        "the Rocky Mountains",
+        "the Appalachian Mountains",
+        "the Alps"
+      ],
+      "answer": "the Rocky Mountains"
+    },
+    {
+      "id": "starter-geo-g4-08",
+      "level": 3,
+      "q": "What is the capital of the United States?",
+      "options": [
+        "Washington, D.C.",
+        "New York City",
+        "Los Angeles",
+        "Chicago"
+      ],
+      "answer": "Washington, D.C."
+    },
+    {
+      "id": "starter-geo-g4-09",
+      "level": 3,
+      "q": "Which state shares a border with Colorado?",
+      "options": [
+        "Kansas",
+        "Florida",
+        "Maine",
+        "Ohio"
+      ],
+      "answer": "Kansas"
+    },
+    {
+      "id": "starter-geo-g4-10",
+      "level": 4,
+      "q": "Lines of latitude measure distance…",
+      "options": [
+        "north or south of the equator",
+        "east or west of the equator",
+        "above the clouds"
+      ],
+      "answer": "north or south of the equator"
+    },
+    {
+      "id": "starter-geo-g4-11",
+      "level": 4,
+      "q": "Which is the smallest continent?",
+      "options": [
+        "Australia",
+        "Europe",
+        "Antarctica",
+        "Asia"
+      ],
+      "answer": "Australia"
+    },
+    {
+      "id": "starter-geo-g4-12",
+      "level": 4,
+      "q": "Which river carved the Grand Canyon?",
+      "options": [
+        "the Colorado River",
+        "the Ohio River",
+        "the Hudson River"
+      ],
+      "answer": "the Colorado River"
+    }
+  ]
+}

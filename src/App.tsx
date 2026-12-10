@@ -213,6 +213,7 @@ import { parseDirectQwenCommand, shouldDispatchComplexTaskToQwen } from './lib/q
 import { evaluateSimpleArithmetic } from './lib/simpleArithmetic'
 import { FOUNDER_PRINCIPLES, WHY_FORGECLAW_EXISTS } from './lib/founderPrinciples'
 import ColoradoFooter from './components/ColoradoFooter'
+import SchoolTab from './components/SchoolTab'
 import { describeScreen } from './lib/screenText'
 import { formatUserFacingError, isTransientNetworkError, sanitizeChatText } from './lib/userFacingErrors'
 import { useI18n, LOCALE_TAGS, type Lang } from './lib/i18n'
@@ -649,7 +650,7 @@ const CORPUS_MAX = 10_000
 
 // ─── App ──────────────────────────────────────────────────────────────────────
 
-type Tab = 'forgemind' | 'activity' | 'nexus' | 'agents' | 'settings'
+type Tab = 'forgemind' | 'school' | 'activity' | 'nexus' | 'agents' | 'settings'
 type ActivityView = 'log' | 'failures'
 
 function startRunJournal(): RunJournal {
@@ -3620,6 +3621,8 @@ function App() {
 
   const TABS: { id: Tab; label: string; badge?: string }[] = [
     { id: 'forgemind',   label: t('tab.forge') },
+    // School practice for the kids (owner directive 2026-12-10); local to the device, so not shown to public visitors.
+    ...(isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) ? [] : [{ id: 'school' as Tab, label: t('tab.school') }]),
     { id: 'agents',      label: t('tab.agents') },
     // NEXUS is its own tab (owner directive 2026-12-10, restoring the standing rule);
     // the owner's private training data is never shown to free-mode visitors.
@@ -4924,6 +4927,9 @@ function App() {
         )}
 
 
+
+        {/* ── School Tab ── */}
+        {activeTab === 'school' && !isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && <SchoolTab />}
 
         {/* ── Agents Tab ── */}
         {activeTab === 'agents' && (
