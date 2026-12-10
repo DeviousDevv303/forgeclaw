@@ -5,6 +5,7 @@ import { FileUploadButton } from './components/FileUploadButton'
 import { NeuralNetworkBackground } from './components/NeuralNetworkBackground'
 import { ThroneBackdrop } from './components/ThroneBackdrop'
 import { ThroneRig } from './components/ThroneRig'
+import { SpiderRiderOverlay } from './components/SpiderRiderOverlay'
 import { parseAmbientParams } from './components/spiderAmbient'
 // import { SupabaseProvider } from './components/SupabaseProvider'
 import { useErrorBus } from './hooks/useErrorBus'
@@ -3678,6 +3679,7 @@ function App() {
           return (
             <button
               key={tab.id}
+              data-spider-perch={tab.id}
               onClick={() => handleTabClick(tab.id)}
               style={{
                 position: 'relative',
@@ -3732,6 +3734,8 @@ function App() {
       <ThroneBackdrop opacity={0.35} />
       {/* The throne scene is the default (owner ruling 2026-11-03: painted onto the backdrop, one scene; the ?rig=1 preview flag was removed by owner order 2026-11-10). Live spiders, bound to the real event stream; ?spiders=demo stays as an explicit demo override. The spiders STAY (owner correction 2026-12-05: he never asked to remove them — only the SpiderPanel tab that covered the chat entry; that tab is removed inside ThroneRig). */}
       <ThroneRig state={neuralState} events={forgeOpsState.events} spiders={new URLSearchParams(window.location.search).get('spiders') === 'demo' ? 'demo' : 'live'} ambient={parseAmbientParams(window.location.search)} />
+      {/* The tab rider (owner, 2026-12-10): an ambient spider in FRONT of the UI that walks the tab bar and rides its silk down. Never takes a click; off with ?ambient=0 and reduced motion. */}
+      <SpiderRiderOverlay state={neuralState} activeTab={activeTab} events={forgeOpsState.events} ambient={parseAmbientParams(window.location.search)} />
       {/* Neural Network Background */}
       <NeuralNetworkBackground
         messageCount={messages.length}
@@ -4617,6 +4621,7 @@ function App() {
                 role="dialog"
                 aria-modal="true"
                 onClick={() => setViewerImage(null)}
+                data-spider-hush=""
                 style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 90, background: 'rgba(0, 0, 0, 0.94)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '12px', boxSizing: 'border-box', cursor: 'zoom-out' }}
               >
                 <img src={viewerImage.url} alt={t('chat.viewImage')} style={{ display: 'block', maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: '4px' }} />
