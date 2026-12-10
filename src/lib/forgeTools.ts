@@ -335,8 +335,20 @@ export function describeImageGenerator(requested: string, fields: Record<string,
  * as the only model verified at larger sizes.
  * Mirrors resolve_default_model in .github/scripts/generate_image.py.
  */
-export function defaultImageModel(width: number, height: number): (typeof IMAGE_MODELS)[number] {
-  return width <= 512 && height <= 512 ? 'flux2-klein-4b' : 'sd15'
+export function defaultImageModel(): (typeof IMAGE_MODELS)[number] {
+  // Owner directive 2026-12-10: every image comes from FLUX.2 klein 4B — no Stable Diffusion default at any size.
+  return 'flux2-klein-4b'
+}
+
+/** Klein-only dispatch (owner directive 2026-12-10). Larger requests are scaled down to klein's verified 512 max. */
+export const IMAGE_ONLY_MODEL = 'flux2-klein-4b' as const
+/** A klein run on a runner without native bfloat16 fails fast; a fresh dispatch usually lands on a capable runner. */
+export const KLEIN_DISPATCH_ATTEMPTS = 3
+
+export function clampToKleinSize(width: number, height: number): { width: number; height: number } {
+  const scale = Math.min(1, 512 / Math.max(width, height))
+  const fit = (n: number) => Math.max(256, Math.min(512, Math.floor((n * scale) / 8) * 8))
+  return { width: fit(width), height: fit(height) }
 }
 
 // ─── Tool Definitions ─────────────────────────────────────────────────────────
@@ -2296,17 +2308,17 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
       case 'generateimage': { // Compatibility alias; canonical schema name remains generate_image.
         const prompt = typeof input.prompt === 'string' ? cleanImagePrompt(input.prompt) : ''
         const style = typeof input.style === 'string' && input.style.trim() ? input.style.trim() : 'realistic'
-        const width = input.width === undefined ? 512 : Number(input.width)
-        const height = input.height === undefined ? 512 : Number(input.height)
+        let width = input.width === undefined ? 512 : Number(input.width)
+        let height = input.height === undefined ? 512 : Number(input.height)
         if (!prompt || prompt.length > 4000) throw new Error('Image prompt must contain 1-4000 characters.')
         if (style.length > 100) throw new Error('Image style must be at most 100 characters.')
         if (!Number.isInteger(width) || !Number.isInteger(height) || width < 256 || width > 1024 || height < 256 || height > 1024 || width % 8 !== 0 || height % 8 !== 0) {
           throw new Error('Image width and height must be integers from 256 to 1024 and divisible by 8.')
         }
-        const model = input.model === undefined || input.model === '' ? defaultImageModel(width, height) : String(input.model)
-        if (!(IMAGE_MODELS as readonly string[]).includes(model)) throw new Error(`Unknown image model '${model}'. Allowed: ${IMAGE_MODELS.join(', ')}.`)
-        if (IMAGE_BAKEOFF_MODELS.includes(model)) throw new Error(`Image model '${model}' is a bakeoff candidate whose runner loader is not verified yet; it cannot be dispatched.`)
-        if (model !== 'sd15' && (width > 512 || height > 512)) throw new Error(`Image model '${model}' is only verified up to 512x512.`)
+        // Owner directive 2026-12-10: FLUX.2 klein 4B draws every image. A named model is not honored, and a size
+        // above klein's verified 512 is scaled down to fit rather than handed to Stable Diffusion.
+        const model: string = IMAGE_ONLY_MODEL
+        ;({ width, height } = clampToKleinSize(width, height))
         if (!token && !ctx.familyCode) throw new Error('No GitHub token configured.')
 
         // Caller settings, validated here and resolved against the model's regime in the
@@ -2325,44 +2337,56 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
         // The owner's own taste (nexusTaste.ts, learned from his reactions) steers the prompt; empty until it has enough to say.
         const tastePrompt = tasteForImagePrompt()
         const improved = suggestImprovedPrompt(tastePrompt ? `${prompt}, ${tastePrompt}` : prompt, style)
-        const invocationId = `sd-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-        const dispatchStartedAt = Date.now()
-
-        const res = await toolFetch(ctx, `https://api.github.com/repos/${owner}/${repo}/actions/workflows/generate-image.yml/dispatches`, {
-          method: 'POST',
-          headers: { Authorization: `token ${token}`, Accept: 'application/vnd.github.v3+json', 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ref: 'main',
-            inputs: {
-              prompt: improved.prompt, style, width: String(width), height: String(height), model, invocation_id: invocationId,
-              ...(steps !== undefined ? { steps: String(steps) } : {}),
-              ...(guidance !== undefined ? { guidance: String(guidance) } : {}),
-              ...(seed !== undefined ? { seed: String(seed) } : {}),
-              ...(negativePrompt !== undefined ? { negative_prompt: negativePrompt } : {}),
-            },
-          }),
-        })
-
-        if (!res.ok) {
-          const detail = await res.text().catch(() => '')
-          throw new Error(`Image workflow dispatch failed: ${res.status}${detail ? ` — ${detail.slice(0, 300)}` : ''}`)
-        }
-
+        let invocationId = ''
         let run: Awaited<ReturnType<typeof waitForImageRun>> | undefined
-        let image: Awaited<ReturnType<typeof downloadImagePng>>
-        try {
-          run = await waitForImageRun(ctx, owner, repo, invocationId, dispatchStartedAt)
-          image = await downloadImagePng(ctx, owner, repo, run.id, invocationId)
-        } catch (error) {
-          if (error instanceof DOMException && error.name === 'AbortError') throw error
-          const message = error instanceof Error ? error.message : String(error)
-          // A successful dispatch must not become a failed image turn just because
-          // this browser cannot read the Actions run-list API. The workflow also
-          // publishes the PNG to raw.githubusercontent.com by invocation ID.
-          const unreadableActionsDiscovery = /Image generation dispatched, but GitHub could not be read to find run [\s\S]*Last read error: image-run-discovery GET [\s\S]*browser network\/CORS failure/i.test(message)
-          if (!unreadableActionsDiscovery) throw error
-          const remainingWorkflowTime = Math.max(0, IMAGE_MAX_WAIT_MS - (Date.now() - dispatchStartedAt))
-          image = await waitForMirroredImagePng(ctx, owner, repo, invocationId, remainingWorkflowTime)
+        let image!: Awaited<ReturnType<typeof downloadImagePng>>
+        for (let attempt = 1; ; attempt++) {
+          invocationId = `sd-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+          const dispatchStartedAt = Date.now()
+          run = undefined
+          try {
+            const res = await toolFetch(ctx, `https://api.github.com/repos/${owner}/${repo}/actions/workflows/generate-image.yml/dispatches`, {
+              method: 'POST',
+              headers: { Authorization: `token ${token}`, Accept: 'application/vnd.github.v3+json', 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                ref: 'main',
+                inputs: {
+                  prompt: improved.prompt, style, width: String(width), height: String(height), model, invocation_id: invocationId,
+                  ...(steps !== undefined ? { steps: String(steps) } : {}),
+                  ...(guidance !== undefined ? { guidance: String(guidance) } : {}),
+                  ...(seed !== undefined ? { seed: String(seed) } : {}),
+                  ...(negativePrompt !== undefined ? { negative_prompt: negativePrompt } : {}),
+                },
+              }),
+            })
+
+            if (!res.ok) {
+              const detail = await res.text().catch(() => '')
+              throw new Error(`Image workflow dispatch failed: ${res.status}${detail ? ` — ${detail.slice(0, 300)}` : ''}`)
+            }
+
+            try {
+              run = await waitForImageRun(ctx, owner, repo, invocationId, dispatchStartedAt)
+              image = await downloadImagePng(ctx, owner, repo, run.id, invocationId)
+            } catch (error) {
+              if (error instanceof DOMException && error.name === 'AbortError') throw error
+              const message = error instanceof Error ? error.message : String(error)
+              // A successful dispatch must not become a failed image turn just because
+              // this browser cannot read the Actions run-list API. The workflow also
+              // publishes the PNG to raw.githubusercontent.com by invocation ID.
+              const unreadableActionsDiscovery = /Image generation dispatched, but GitHub could not be read to find run [\s\S]*Last read error: image-run-discovery GET [\s\S]*browser network\/CORS failure/i.test(message)
+              if (!unreadableActionsDiscovery) throw error
+              const remainingWorkflowTime = Math.max(0, IMAGE_MAX_WAIT_MS - (Date.now() - dispatchStartedAt))
+              image = await waitForMirroredImagePng(ctx, owner, repo, invocationId, remainingWorkflowTime)
+            }
+            break
+          } catch (error) {
+            // A klein run that concluded "failure" most often drew a runner without native bfloat16
+            // (generate_image.py stops there instead of falling back to Stable Diffusion). Re-dispatch
+            // for another runner; any other error, or the last attempt, surfaces as is.
+            const message = error instanceof Error ? error.message : String(error)
+            if (attempt >= KLEIN_DISPATCH_ATTEMPTS || !/concluded as "failure"/.test(message)) throw error
+          }
         }
         registerGeneratedImage(invocationId, image.dataUrl)
 

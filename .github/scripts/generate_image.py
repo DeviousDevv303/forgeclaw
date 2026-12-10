@@ -125,8 +125,9 @@ DISTILLED_STEP_CAP = 4
 # FLUX.2 klein's transformer runs in bfloat16. GitHub's hosted runners are a mixed fleet: on a CPU
 # with native bfloat16 (AVX512_BF16 / AMX_BF16) a denoise step took 7.5 s (run 107); on one without
 # it, 447 s (run 108) and the job hit its 45-minute cancel. So: check the CPU first, cap each klein
-# phase, and fall back to SDXL-Turbo (float32, fine on any CPU) when either trips. The fallback is
-# always labelled — in the run metadata and inside the PNG itself — never passed off as klein.
+# phase. Owner directive 2026-12-10 removed the SDXL-Turbo fallback: when either trips, the run fails
+# fast (KLEIN_RUNNER_UNSUITABLE) and the app re-dispatches for another runner. FALLBACK_MODEL is kept
+# only so older metadata readers keep their constant; nothing draws with it.
 BF16_CPU_FLAGS = ("avx512_bf16", "amx_bf16")
 KLEIN_PHASE_TIMEOUT_S = 300  # healthy phases take ~50-75 s including the model download
 FALLBACK_MODEL = "sdxl-turbo"
@@ -575,10 +576,9 @@ def main() -> None:
                 fallback_reason = (f"a FLUX.2 klein phase exceeded {KLEIN_PHASE_TIMEOUT_S} s on this runner "
                                    f"(CPU {cpu['model']}), which signals a slow machine")
         if fallback_reason is not None:
-            print(f"Fallback: {fallback_reason}; drawing with {FALLBACK_MODEL} instead (labelled as such).", flush=True)
-            spec = build_spec({**os.environ, "MODEL": FALLBACK_MODEL, "STEPS": "", "GUIDANCE": "", "NEGATIVE_PROMPT": ""})
-            spec["settings_notes"] = spec["settings_notes"] + [f"Fallback from {requested}: {fallback_reason}"]
-            image = _generate_staged(spec) if spec["staged"] else _generate_standard(spec)
+            # Owner directive 2026-12-10: klein only — no Stable Diffusion fallback. Fail fast so the app
+            # re-dispatches onto another runner (KLEIN_DISPATCH_ATTEMPTS in src/lib/forgeTools.ts).
+            raise SystemExit(f"KLEIN_RUNNER_UNSUITABLE: {fallback_reason}. No fallback model is used; re-dispatch for another runner.")
     elif spec["staged"]:
         image = _generate_staged(spec)
     else:

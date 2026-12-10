@@ -67,3 +67,26 @@ describe('picture analysis on GitHub Actions', () => {
     await expect(runImageAnalysis(github().request, { owner: 'o', repo: 'r', token: 't', prompt: 'x', image: 'http://insecure/a.jpg', ...fast })).rejects.toThrow(/attached picture or a public https/)
   })
 })
+
+describe('picture analysis on a family device (no token, Actions routes only)', () => {
+  it('sends the picture inline, never writes to the repository, and reads the answer from the artifact', async () => {
+    const JSZip = (await import('jszip')).default
+    const zip = new JSZip()
+    zip.file('result.txt', 'A cartoon cat.')
+    zip.file('result_meta.txt', 'model=Qwen/Qwen2-VL-2B-Instruct\n')
+    const zipBytes = await zip.generateAsync({ type: 'arraybuffer' })
+    const gh = github()
+    const request = async (url: string, init: RequestInit = {}) => {
+      if (url === `${API}/actions/runs/5/artifacts?per_page=20`) return Response.json({ artifacts: [{ id: 9, name: `image-analysis-${gh.id()}` }] })
+      if (url === `${API}/actions/artifacts/9/zip`) return new Response(zipBytes)
+      return gh.request(url, init)
+    }
+    const result = await runImageAnalysis(request, { owner: 'o', repo: 'r', token: '', prompt: "what's in this picture?", image: PNG, shrink: async () => 'QUJD', ...fast })
+    expect(result.answer).toBe('A cartoon cat.')
+    expect(gh.calls.some(c => c.url.includes('/git/'))).toBe(false)
+    expect(gh.calls.some(c => c.url.includes('/contents/'))).toBe(false)
+    const dispatch = gh.calls.find(c => c.url.endsWith('/dispatches'))!
+    expect((dispatch.body!.inputs as Record<string, string>).image_b64).toBe('QUJD')
+    expect((dispatch.body!.inputs as Record<string, string>).image_ref).toBe('')
+  })
+})

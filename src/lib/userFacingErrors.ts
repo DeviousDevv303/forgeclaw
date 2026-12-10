@@ -29,7 +29,7 @@ export function isTransientNetworkError(rawMessage: string): boolean {
 }
 
 /** Convert technical runtime failures into concise, actionable chat responses. */
-export function formatUserFacingError(rawMessage: string): string {
+export function formatUserFacingError(rawMessage: string, options: { familyDevice?: boolean } = {}): string {
   const message = rawMessage.trim()
   if (/is still queued on GitHub with no runner/i.test(message)) {
     return 'Queued on GitHub — no runner has picked it up yet. It is not lost: it runs as soon as GitHub frees a runner. Ask again once the queue moves.'
@@ -40,6 +40,8 @@ export function formatUserFacingError(rawMessage: string): string {
     return 'GitHub accepted the shell request, but its workflow run was not visible yet. Nothing was reported as completed. Please try again in a moment; the execution panel will keep the technical run details.'
   }
   if (/401|403|unauthorized|authentication|invalid.*(?:token|key)|token.*(?:invalid|rejected)/i.test(message)) {
+    // A family device has no token and no Settings tab: name what it can actually do.
+    if (options.familyDevice) return 'GitHub refused that request through family access, so it didn’t complete. Try again in a moment; if it keeps happening, the owner needs to check the relay.'
     return 'GitHub rejected the saved credential, so I couldn’t complete that request. Check the GitHub token in Settings, then try again.'
   }
   if (/network|failed to fetch|econnrefused|enotfound|etimedout|timeout|timed out/i.test(message)) {
