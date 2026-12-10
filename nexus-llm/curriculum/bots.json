@@ -240,7 +240,10 @@
     }
   },
   "seat": {
-    "rule": "Owner ruling 2026-12-06 (relayed by Muse; supersedes the +6 margin of 2026-12-05 20:14 CST): the seat is handed over automatically to any and all improvements. Improves = the seat-set pass count beats the then-seated model on the same items by at least min_gain (1) item, with fabrication at max_fabrication (0.0%). Against Run 38's 52/200 the bar is 53. The seat instrument never trains: bench-v2's 200 items are held out of every training mix. Owner ruling 2026-12-06 (Run 39): a seat item found in a run's training mix is dropped from both sides of the comparison and the run is judged on the clean rest (on_leak: exclude); the seal still keeps every seat item out of every mix.",
+    "rule": "Owner ruling 2026-12-09 (relayed by Muse, #235 comment 7574132339; replaces the frozen gate): no frozen benchmark gate. Every completed run moves the weights (trainer.warm_start previous_run, wait_for_grade false). The best run takes the seat per subject (mode per_subject): a run that beats a subject's seat holder on that subject's bench-v2 items by at least min_gain (1) item becomes the latest seat for that subject, with no waiting; benchmarks are measurement and reporting, not a gate. Each bench-v2 case names its subject in subject_field. Kept from the 2026-12-06 rulings, because the winning run becomes the served default checkpoint: fabrication at most max_fabrication (0.0%) across the whole seat set; the seat instrument never trains (bench-v2's 200 items are held out of every training mix); a seat item found in a run's mix is dropped from both sides and the run judged on the clean rest (on_leak: exclude). mode whole_set restores the 2026-12-06 whole-set rule.",
+    "superseded_rule": "Owner ruling 2026-12-06 (whole_set): the seat goes to any run whose bench-v2 pass count beats the seated model on the same items by at least min_gain (1) item, fabrication 0.0%.",
+    "mode": "per_subject",
+    "subject_field": "subject",
     "seat_set": "bench-v2",
     "seat_set_sha256": null,
     "sealed": true,

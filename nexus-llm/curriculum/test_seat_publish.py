@@ -10,7 +10,17 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import check_bots  # noqa: E402
 import seat_publish  # noqa: E402
+
+
+def config_with(tmpdir, **seat):
+    """A copy of the committed bots.json with seat keys overridden (e.g. mode='whole_set' for the 2026-12-06 rule)."""
+    cfg = check_bots.load_config()
+    cfg['seat'].update(seat)
+    path = pathlib.Path(tmpdir) / 'bots.json'
+    path.write_text(json.dumps(cfg))
+    return str(path)
 
 PREVIOUS = {'about': 'x', 'model': 'nexus-run38', 'run': 38, 'sha256': 'a' * 64, 'bytes': 3, 'parameters': '4.48M',
             'context_tokens': 640, 'seated': '2026-12-01', 'seated_by': 'owner', 'graded': {}, 'seat_check': None}
@@ -35,19 +45,22 @@ class SeatPublishTest(unittest.TestCase):
         self.ckpt = self.runtime.parent / f'{self.runtime.name}-model.pt'
         self.blob = os.urandom(5000)
         self.ckpt.write_bytes(self.blob)
+        self.cfgdir = tempfile.TemporaryDirectory()
+        self.cfg = config_with(self.cfgdir.name, mode='whole_set')   # these tests pin the 2026-12-06 whole-set rule
 
     def tearDown(self):
         self.ckpt.unlink(missing_ok=True)
         self.tmp.cleanup()
+        self.cfgdir.cleanup()
 
-    def publish(self, d, run=39, graded=GRADED):
-        return seat_publish.publish(self.ckpt, run, d, graded, runtime=self.runtime, today='2026-12-06')
+    def publish(self, d, run=39, graded=GRADED, **kw):
+        return seat_publish.publish(self.ckpt, run, d, graded, runtime=self.runtime, today='2026-12-06', config=self.cfg, **kw)
 
     def test_seat_writes_parts_and_manifest(self):
         old = seat_publish.PART_CHARS
         seat_publish.PART_CHARS = 1000
         try:
-            seat = seat_publish.publish(self.ckpt, 39, decision(), GRADED, runtime=self.runtime, today='2026-12-06')
+            seat = self.publish(decision())
         finally:
             seat_publish.PART_CHARS = old
         self.assertEqual(seat['model'], 'nexus-run39')
@@ -66,10 +79,10 @@ class SeatPublishTest(unittest.TestCase):
         self.assertEqual(self.publish(decision())['direct_answers'], 'qwen')  # PREVIOUS has none: the ruling's default
         (self.runtime / 'seat.json').write_text(json.dumps({**PREVIOUS, 'run': 39, 'direct_answers': 'nexus'}))
         self.assertEqual(self.publish(decision(), run=40)['direct_answers'], 'nexus')
-        seat = seat_publish.publish(self.ckpt, 41, decision(), GRADED, runtime=self.runtime, today='2026-12-06', direct_answers='qwen')
+        seat = self.publish(decision(), run=41, direct_answers='qwen')
         self.assertEqual(seat['direct_answers'], 'qwen')
         with self.assertRaises(seat_publish.SeatRefused):
-            seat_publish.publish(self.ckpt, 42, decision(), GRADED, runtime=self.runtime, today='2026-12-06', direct_answers='kimi')
+            self.publish(decision(), run=42, direct_answers='kimi')
 
     def test_stale_parts_are_removed(self):
         for i in range(12):
@@ -112,6 +125,91 @@ class SeatPublishTest(unittest.TestCase):
             g.unlink()
 
 
+def per_subject(won, table, **over):
+    """A per-subject SEAT decision: table = {subject: (baseline_pass, candidate_pass)} over 100 items each."""
+    subjects = {k: {'items': 100, 'scored_items': 100, 'holder': 'seated', 'baseline_pass': b, 'candidate_pass': c,
+                    'gain': c - b, 'fixed': max(c - b, 0), 'broke': 0, 'p_value': 1.0, 'won': k in won} for k, (b, c) in table.items()}
+    bp = sum(b for b, _ in table.values())
+    cp = sum(c for _, c in table.values())
+    d = {'verdict': 'SEAT', 'mode': 'per_subject', 'reasons': [], 'notes': [], 'subjects_won': list(won), 'subjects': subjects,
+         'seat_set_items': 200, 'scored_items': 200, 'baseline_pass': bp, 'candidate_pass': cp, 'gain': cp - bp,
+         'fabrication': 0.0, 'leaked': [], 'seat_set_sha256': 'b' * 64, 'config_sha256': 'c' * 64}
+    d.update(over)
+    return d
+
+
+class PerSubjectPublishTest(unittest.TestCase):
+    """Owner ruling 2026-12-09: per-subject seats; the manifest serves each subject's holder, the latest seat is the default."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.runtime = pathlib.Path(self.tmp.name) / 'runtime'
+        self.runtime.mkdir()
+        self.run39 = os.urandom(4000)
+        seat_publish.write_parts(self.run39, self.runtime)
+        (self.runtime / 'seat.json').write_text(json.dumps({**PREVIOUS, 'model': 'nexus-run39', 'run': 39, 'bytes': len(self.run39),
+                                                            'sha256': hashlib.sha256(self.run39).hexdigest()}))
+        self.cfg = config_with(self.tmp.name)   # the committed rule: mode per_subject
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def seat(self, run, d):
+        ck = pathlib.Path(self.tmp.name) / f'run{run}.pt'
+        blob = os.urandom(3000 + run)
+        ck.write_bytes(blob)
+        return seat_publish.publish(ck, run, d, GRADED, runtime=self.runtime, today=f'2026-12-{run - 30}', config=self.cfg), blob
+
+    def test_first_subject_win_keeps_the_old_holder_served_for_its_subjects(self):
+        seat, blob = self.seat(44, per_subject(['shell'], {'shell': (30, 34), 'trading': (22, 10)}))
+        self.assertEqual((seat['model'], seat_publish.reassemble(self.runtime)), ('nexus-run44', blob))   # latest seat = default
+        self.assertEqual(seat['subjects']['shell']['model'], 'nexus-run44')
+        self.assertEqual((seat['subjects']['trading']['model'], seat['subjects']['trading']['pass']), ('nexus-run39', 22))
+        self.assertEqual(seat['checkpoints']['nexus-run39']['dir'], 'checkpoints/nexus-run39')
+        self.assertEqual(seat_publish.reassemble(self.runtime / 'checkpoints' / 'nexus-run39'), self.run39)
+        self.assertIn('subjects won: shell 34/100 (+4)', seat['seated_by'])
+        self.assertEqual(seat['seat_check']['subjects_won'], ['shell'])
+        r = seat_publish.route(seat, 'trading')
+        self.assertEqual((r['model'], r['dir'], r['route']), ('nexus-run39', 'checkpoints/nexus-run39', 'subject'))
+        self.assertEqual(seat_publish.route(seat, 'shell')['dir'], '')
+        self.assertEqual(seat_publish.route(seat)['route'], 'default')
+        self.assertIn('no seat holder', seat_publish.route(seat, 'kali')['why'])
+
+    def test_a_checkpoint_that_holds_nothing_is_removed(self):
+        self.seat(44, per_subject(['shell'], {'shell': (30, 34), 'trading': (22, 10)}))
+        seat, _ = self.seat(45, per_subject(['trading'], {'shell': (34, 20), 'trading': (22, 25)}))
+        self.assertEqual(set(seat['checkpoints']), {'nexus-run44'})          # run 44 still holds shell; run 39 holds nothing
+        self.assertFalse((self.runtime / 'checkpoints' / 'nexus-run39').exists())
+        self.assertEqual(seat_publish.route(seat, 'shell')['model'], 'nexus-run44')
+        self.assertEqual(seat_publish.route(seat, 'trading')['model'], 'nexus-run45')
+        seat, _ = self.seat(46, per_subject(['shell', 'trading'], {'shell': (34, 40), 'trading': (25, 26)}))
+        self.assertEqual(seat['checkpoints'], {})
+        self.assertEqual(list((self.runtime / 'checkpoints').iterdir()), [])
+
+    def assertRefusedUntouched(self, run, d):
+        before = sorted(str(p.relative_to(self.runtime)) for p in self.runtime.rglob('*'))
+        manifest = (self.runtime / 'seat.json').read_text()
+        with self.assertRaises(seat_publish.SeatRefused):
+            self.seat(run, d)
+        self.assertEqual(sorted(str(p.relative_to(self.runtime)) for p in self.runtime.rglob('*')), before)
+        self.assertEqual((self.runtime / 'seat.json').read_text(), manifest)
+
+    def test_the_per_subject_rule_is_checked_again(self):
+        self.assertRefusedUntouched(44, per_subject([], {'shell': (30, 30)}))                              # nothing won
+        self.assertRefusedUntouched(44, per_subject(['shell'], {'shell': (30, 30)}))                       # won with no gain
+        self.assertRefusedUntouched(44, per_subject(['shell'], {'shell': (30, 34)}, fabrication=0.005))    # fabrication
+        bad = per_subject(['shell'], {'shell': (30, 34)})
+        bad['subjects']['shell']['gain'] = 9
+        self.assertRefusedUntouched(44, bad)                                                               # counts do not add up
+        self.assertRefusedUntouched(44, {**per_subject(['shell'], {'shell': (30, 34)}), 'mode': 'whole_set'})  # wrong mode
+
+    def test_a_holder_with_no_stored_checkpoint_refuses_before_writing(self):
+        seat = json.loads((self.runtime / 'seat.json').read_text())
+        seat['subjects'] = {'shell': {'model': 'nexus-run41', 'run': 41, 'sha256': 'd' * 64, 'pass': 1, 'n': 100, 'seated': ''}}
+        (self.runtime / 'seat.json').write_text(json.dumps(seat))
+        self.assertRefusedUntouched(44, per_subject(['trading'], {'shell': (30, 20), 'trading': (22, 25)}))
+
+
 class ServedSeatTest(unittest.TestCase):
     """The committed manifest is the checkpoint the committed parts reassemble to (the workflows refuse anything else)."""
 
@@ -121,6 +219,10 @@ class ServedSeatTest(unittest.TestCase):
         self.assertEqual(hashlib.sha256(blob).hexdigest(), seat['sha256'])
         self.assertEqual(len(blob), seat['bytes'])
         self.assertEqual(seat['model'], f'nexus-run{seat["run"]}')
+        for model, ck in (seat.get('checkpoints') or {}).items():   # every per-subject holder's stored parts
+            self.assertEqual(hashlib.sha256(seat_publish.reassemble(seat_publish.RUNTIME / ck['dir'])).hexdigest(), ck['sha256'], model)
+        for subj in seat.get('subjects') or {}:
+            seat_publish.route(seat, subj)   # every subject routes to a stored checkpoint
 
 
 if __name__ == '__main__':

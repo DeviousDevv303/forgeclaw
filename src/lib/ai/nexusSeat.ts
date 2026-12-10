@@ -5,6 +5,11 @@
 // the app shows comes from here, so a seat changes no source file and the loop from training to the served model closes
 // without a hand-edited pull request. nexusModelState.test.ts recomputes the hash from the parts and fails the build if the
 // manifest and the parts disagree.
+//
+// Per-subject seats (owner ruling 2026-12-09, #235 comment 7574132339): the best run per subject holds that subject's seat.
+// `subjects` names each subject's holder; `checkpoints` lists every holder other than the default, stored as parts under
+// .github/nexus-runtime/<dir>/. The top-level model is the DEFAULT: the latest seated run, which answers any request with
+// no subject or a subject nobody holds. nexusCheckpointFor() is the router; it mirrors seat_publish.route().
 import seat from '../../../.github/nexus-runtime/seat.json'
 
 export interface Counted { hits: number; n: number }
@@ -36,9 +41,17 @@ export interface NexusSeat {
     fabrication: string
     source: string
   }
+  /** Per-subject seat holders (absent before the first per-subject seat). */
+  subjects?: Record<string, SubjectSeat>
+  /** Stored checkpoints of the holders other than the default, keyed by model. */
+  checkpoints?: Record<string, StoredCheckpoint>
   /** seat_check.py's decision when the seat was automatic (seat-set counts on the scored items); null for a seat made by hand. */
   seat_check: null | {
     verdict: 'SEAT'
+    /** 'per_subject' (owner ruling 2026-12-09) or 'whole_set' (absent on decisions made before the ruling). */
+    mode?: 'per_subject' | 'whole_set'
+    subjects_won?: string[]
+    subjects?: Record<string, { scored_items: number; baseline_pass: number; candidate_pass: number; gain: number; won: boolean; holder: string | string[] }>
     suite: string
     incumbent_model: string
     scored_items: number
@@ -50,6 +63,30 @@ export interface NexusSeat {
     seat_set_sha256: string | null
     config_sha256: string | null
   }
+}
+
+export interface SubjectSeat { model: string; run: number; sha256: string; pass: number; n: number; seated: string }
+export interface StoredCheckpoint { run: number; sha256: string; bytes: number; dir: string }
+
+export interface CheckpointRoute {
+  model: string
+  run: number
+  sha256: string
+  /** Parts directory under .github/nexus-runtime/; '' = the root parts (the default checkpoint). */
+  dir: string
+  route: 'subject' | 'default'
+  why: string
+}
+
+/** Which checkpoint answers a request on `subject`. Unknown or missing subject: the default answers, and `why` says so. */
+export function nexusCheckpointFor(manifest: NexusSeat, subject?: string): CheckpointRoute {
+  const fallback = { model: manifest.model, run: manifest.run, sha256: manifest.sha256, dir: '' }
+  const holder = subject ? manifest.subjects?.[subject] : undefined
+  if (!holder) return { ...fallback, route: 'default', why: subject ? `no seat holder for '${subject}'` : 'no subject given' }
+  if (holder.model === manifest.model) return { ...fallback, route: 'subject', why: `${subject}: held by the default` }
+  const stored = manifest.checkpoints?.[holder.model]
+  if (!stored) throw new Error(`seat.json: ${subject} is held by ${holder.model} but no stored checkpoint is listed for it`)
+  return { model: holder.model, run: stored.run, sha256: stored.sha256, dir: stored.dir, route: 'subject', why: `${subject}: seat holder` }
 }
 
 export const NEXUS_SEAT: NexusSeat = seat as NexusSeat

@@ -19,6 +19,14 @@ def cases(n=200):
     return [{'id': f'b{i}', 'prompt': f'Seat question number {i}: what should the model do about situation {i * 7}?'} for i in range(n)]
 
 
+def tagged(n=200):
+    """Seat cases with subjects: b0-b99 'shell', b100-b199 'trading'."""
+    return [{**c, 'subject': 'shell' if i < 100 else 'trading'} for i, c in enumerate(cases(n))]
+
+
+PER = dict(SEAT, mode='per_subject', subject_field='subject', on_leak='exclude')   # owner ruling 2026-12-09
+
+
 def results(passing, fab=()):
     return [{'id': f'b{i}', 'pass': i in passing, 'fabrication': i in fab} for i in range(200)]
 
@@ -49,6 +57,7 @@ class SeatCheckTest(unittest.TestCase):
         self.assertEqual((seat['seat_set'], seat['sealed'], seat['min_gain'], seat['alpha'], seat['max_fabrication']),
                          ('bench-v2', True, 1, 1.0, 0.0))
         self.assertEqual(seat['on_leak'], 'exclude')
+        self.assertEqual((seat['mode'], seat['subject_field']), ('per_subject', 'subject'))
         plan = check_bots.plan_mix(check_bots.load_config())
         self.assertEqual(plan['held_out'], {'seat_set': 'bench-v2', 'seat_set_sha256': None, 'sealed': True})
 
@@ -132,7 +141,7 @@ class SeatCheckTest(unittest.TestCase):
                 with open(p, 'w') as f:
                     f.write(''.join(json.dumps(r) + '\n' for r in rows))
                 return p
-            args = ['--seat-set', w('c.jsonl', cases()), '--baseline', w('b.jsonl', BASE), '--mix', w('m.jsonl', [{'prompt': 'x'}])]
+            args = ['--seat-set', w('c.jsonl', tagged()), '--baseline', w('b.jsonl', BASE), '--mix', w('m.jsonl', [{'prompt': 'x'}])]
             self.assertEqual(sc.main(args + ['--candidate', w('good.jsonl', results(set(range(70))))]), 0)
             self.assertEqual(sc.main(args + ['--candidate', w('plus1.jsonl', results(set(range(53))))]), 0)
             self.assertEqual(sc.main(args + ['--candidate', w('flat.jsonl', results(set(range(52))))]), 2)
@@ -142,6 +151,85 @@ class SeatCheckTest(unittest.TestCase):
             with open(os.path.join(d, 'bots.json'), 'w') as f:
                 json.dump(cfg, f)
             self.assertEqual(sc.main(args + ['--candidate', w('good2.jsonl', results(set(range(70)))), '--config', os.path.join(d, 'bots.json')]), 2)
+
+
+
+class PerSubjectSeatTest(unittest.TestCase):
+    """Owner ruling 2026-12-09: no frozen gate; the best run per subject takes that subject's seat."""
+
+    def test_a_subject_win_seats_even_when_another_subject_drops(self):
+        # board: shell 30/100 (b0-b29), trading 22/100 (b100-b121). Candidate: shell 31, trading 10.
+        board = results(set(range(30)) | set(range(100, 122)))
+        cand = results(set(range(31)) | set(range(100, 110)))
+        v = sc.decide(tagged(), board, cand, [], PER)
+        self.assertEqual((v['verdict'], v['subjects_won']), ('SEAT', ['shell']), v['reasons'])
+        self.assertEqual((v['subjects']['shell']['gain'], v['subjects']['trading']['gain']), (1, -12))
+        self.assertFalse(v['subjects']['trading']['won'])
+        self.assertEqual(v['gain'], -11)   # the whole-set number is reported, it is not the gate
+        self.assertEqual(v['rule']['mode'], 'per_subject')
+
+    def test_no_subject_improved_holds(self):
+        board = results(set(range(30)) | set(range(100, 122)))
+        v = sc.decide(tagged(), board, board, [], PER)
+        self.assertEqual((v['verdict'], v['subjects_won']), ('HOLD', []))
+        self.assertTrue(any('no subject improved' in r for r in v['reasons']))
+
+    def test_a_case_without_a_subject_is_an_input_error_never_a_guess(self):
+        c = tagged()
+        del c[5]['subject']
+        with self.assertRaises(ValueError) as e:
+            sc.decide(c, BASE, BASE, [], PER)
+        self.assertIn('b5', str(e.exception))
+
+    def test_fabrication_anywhere_holds_every_subject(self):
+        v = sc.decide(tagged(), BASE, results(set(range(90)), fab={150}), [], PER)
+        self.assertEqual((v['verdict'], v['subjects_won']), ('HOLD', []))
+        self.assertTrue(any('fabrication' in r for r in v['reasons']))
+
+    def test_leaked_items_drop_out_of_their_subject(self):
+        mix = [{'prompt': 'Seat question number 120: what should the model do about situation 840?'}]
+        v = sc.decide(tagged(), BASE, results(set(range(52)) | {120}), mix, PER)   # trading's only gain is the leaked b120
+        self.assertEqual((v['verdict'], v['subjects']['trading']['gain'], v['subjects']['trading']['scored_items']), ('HOLD', 0, 99))
+
+    def test_holder_comes_from_the_board(self):
+        board = [{**r, 'model': 'nexus-run39' if int(r['id'][1:]) < 100 else 'nexus-run42'} for r in BASE]
+        v = sc.decide(tagged(), board, BASE, [], PER)
+        self.assertEqual((v['subjects']['shell']['holder'], v['subjects']['trading']['holder']), ('nexus-run39', 'nexus-run42'))
+
+    def test_next_board_takes_the_candidate_only_on_won_subjects(self):
+        board = results(set(range(30)) | set(range(100, 122)))
+        cand = results(set(range(31)) | set(range(100, 110)))
+        v = sc.decide(tagged(), board, cand, [], PER)
+        nb = {r['id']: r for r in sc.next_board(tagged(), board, cand, v, 'nexus-run44')}
+        self.assertEqual((nb['b30']['pass'], nb['b30']['model']), (True, 'nexus-run44'))
+        self.assertEqual((nb['b115']['pass'], nb['b115'].get('model')), (True, None))     # trading stays with its holder
+        held = sc.decide(tagged(), board, board, [], PER)
+        self.assertEqual(sc.next_board(tagged(), board, board, held, 'nexus-run44'), board)
+
+    def test_mode_is_validated(self):
+        with self.assertRaises(ValueError):
+            sc.decide(tagged(), BASE, BASE, [], dict(PER, mode='frozen_gate'))
+        cfg = check_bots.load_config()
+        cfg['seat']['mode'] = 'frozen_gate'
+        self.assertTrue(any('seat.mode' in e for e in check_bots.validate(cfg)))
+        cfg['seat']['mode'] = 'per_subject'
+        cfg['seat']['subject_field'] = ''
+        self.assertTrue(any('seat.subject_field' in e for e in check_bots.validate(cfg)))
+
+    def test_cli_writes_the_next_board(self):
+        with tempfile.TemporaryDirectory() as d:
+            def w(name, rows):
+                p = os.path.join(d, name)
+                with open(p, 'w') as f:
+                    f.write(''.join(json.dumps(r) + '\n' for r in rows))
+                return p
+            out = os.path.join(d, 'board.jsonl')
+            rc = sc.main(['--seat-set', w('c.jsonl', tagged()), '--baseline', w('b.jsonl', BASE), '--mix', w('m.jsonl', []),
+                          '--candidate', w('k.jsonl', results(set(range(53)))), '--candidate-model', 'nexus-run44',
+                          '--write-board', out])
+            self.assertEqual(rc, 0)
+            rows = sc.read_jsonl(out)
+            self.assertEqual(sum(r.get('model') == 'nexus-run44' for r in rows), 100)   # shell won (+1), trading not
 
 
 if __name__ == '__main__':

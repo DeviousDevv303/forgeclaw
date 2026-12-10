@@ -46,7 +46,31 @@ allowed but never hidden: the checker prints a TRAINED-ON-EXAM note and the plan
 from those runs are not read as held-out measurements (Run 39 and the correction batch were admitted with the guard on).
 `frozen_exams` still lists the exam files and the checker still verifies they exist.
 
-## Seat rule (owner rulings 2026-12-05 20:14 CST and 2026-12-06) — `seat_check.py`
+## Seat rule — per subject (owner ruling 2026-12-09) — `seat_check.py`
+
+> No frozen benchmark gate. Every completed run moves the weights. The best run takes the seat — per-subject: if a run
+> does better on a subject than the seated model, that run is the latest seat for that subject. No waiting. Benchmarks
+> remain measurement and reporting, not a gate. — owner ruling 2026-12-09 (#235 comment 7574132339)
+
+`bots.json` `seat.mode: "per_subject"`. Inputs: bench-v2 cases, each with its subject in `seat.subject_field`
+(`"subject"`; a missing subject is an input error, never guessed); the **seat board** (per item, the result of that
+subject's holder, optionally naming it in `"model"`); the candidate's per-item results; its mix.
+
+```
+python3 seat_check.py --seat-set bench-v2.jsonl --baseline board.jsonl --candidate run<N>-items.jsonl --mix run<N>/data.jsonl \
+    --candidate-model nexus-run<N> --write-board board-next.jsonl > run<N>-seat.json
+```
+
+- **A subject is won** at `min_gain` (1) or more items over its holder, on the clean items of that subject.
+- **SEAT** (exit 0) when at least one subject is won; `subjects_won` lists them and `subjects` has every subject's
+  counts, holder and p-value. The whole-set gain is reported, not gated: a run can win one subject and lose another.
+- **Kept** (the winner becomes the served default): fabrication ≤ `max_fabrication` (0.0) on the whole seat set holds
+  every subject; the seal and `on_leak: "exclude"` work as below, per item.
+- **`--write-board`** writes the next board: the candidate's rows (tagged with `--candidate-model`) on the won subjects,
+  the old rows elsewhere. On HOLD it is the old board unchanged.
+- `seat.mode: "whole_set"` brings back the 2026-12-06 rule below unchanged.
+
+## Earlier seat rule (owner rulings 2026-12-05 20:14 CST and 2026-12-06; `seat.mode: "whole_set"`)
 
 > Seat whatever improves. Never seat what doesn't. Whatever doesn't improve gets adjusted and fixed so the next one does.
 
@@ -95,6 +119,14 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
   (`nexusModelState.test.ts`, `test_seat_publish.py`), and re-checks an automatic seat against the seat rule. The deploy
   runs on merge; the next Nexus run serves the new checkpoint and verifies its hash before generating.
 - **Rollback:** revert the seat commit. The previous parts and manifest come back together.
+- **Per-subject seats** (`seat.mode: "per_subject"`, owner ruling 2026-12-09). The winning run becomes the **default**
+  (top-level `model`, root parts): the latest seat, the newest weights. `seat.json` `subjects` names each subject's holder;
+  `checkpoints` lists every holder other than the default, stored as parts under `.github/nexus-runtime/checkpoints/<model>/`.
+  On a seat, the previous default's parts are copied there if it still holds a subject, a checkpoint that holds nothing is
+  removed, and every stored copy is hash-checked before the manifest is written. A holder with no stored checkpoint
+  refuses the seat before anything is written. `route(seat, subject)` (Python) and `nexusCheckpointFor()` (app) pick the
+  checkpoint; no subject, or a subject nobody holds, goes to the default and the route names why. The build gate
+  re-hashes every stored checkpoint. Cost: each extra holder is ~24 MB of base64 parts in the repository.
 - The trading desk's model (`nexus_model.py`) follows the seat too; it verifies the same hash.
 - **`direct_answers`** (owner ruling 2026-12-06, "Qwen answers, Nexus learns"). This field decides who writes a text
   answer under the Nexus Intelligence provider.
@@ -116,7 +148,7 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
    the trainer (it is not training). Set `auto_chain` to `false` to pause the chain after the current run;
    `wait_for_grade: true` would make each run wait for the last one's grade, which the owner has ruled out.
 4. Each run directory records `config_sha256` and the plan, so every grade traces back to the calibration that made it.
-5. When a run's grade lands, `seat_check.py` decides: SEAT (the run takes the seat through the established route; the verdict goes on the ledger
+5. When a run's grade lands, `seat_check.py` decides per subject: SEAT (the run takes the seat for the subjects it won through the established route; the verdict goes on the ledger
    and to the owner) or HOLD (the seated model stays; the failures go to `error_miner` and `mix_planner` for the next mix). Either way, the
    chain did not stop for it.
 
