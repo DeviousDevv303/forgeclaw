@@ -4583,7 +4583,14 @@ function App() {
                         {msg.role === 'assistant' && (
                           <div style={{ marginTop: '10px', display: 'flex', gap: '8px', borderTop: '1px solid #222', paddingTop: '8px', alignItems: 'center' }}>
                             <button onClick={() => handleCopy(msg.id, msg.content)} style={actionButtonStyle}>{copiedId === msg.id ? '✓' : t('chat.copy')}</button>
-                            <button onClick={() => handleSpeak(msg.id, msg.content)} style={{ ...actionButtonStyle, fontSize: '13px' }}>{speakingId === msg.id ? '⏸' : '▶'}</button>
+                            {speakingId === msg.id ? (
+                              // Stopping a read-aloud takes a deliberate 5-second hold (owner, 2026-12-10):
+                              // Layla kept killing her stories with one accidental tap on the stop. Play stays
+                              // one tap; only the stop is guarded, and the button's fill shows the hold filling.
+                              <HoldToConfirmButton onConfirm={() => handleSpeak(msg.id, msg.content)} holdMs={5000} title="Hold to stop" style={{ ...actionButtonStyle, fontSize: '13px', WebkitTouchCallout: 'none', userSelect: 'none' }}>⏸</HoldToConfirmButton>
+                            ) : (
+                              <button onClick={() => handleSpeak(msg.id, msg.content)} style={{ ...actionButtonStyle, fontSize: '13px' }}>▶</button>
+                            )}
                             <button onClick={() => handleFeedback(msg.id, 'up')} title={t('chat.helpful')} style={{ background: msg.feedback === 'up' ? '#2563eb' : 'transparent', border: msg.feedback === 'up' ? '1px solid #2563eb' : '1px solid #333', borderRadius: '5px', padding: '3px 6px', cursor: 'pointer', lineHeight: 1, transition: 'all 0.15s', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
                               <svg width="13" height="13" viewBox="0 0 24 24" fill={msg.feedback === 'up' ? '#fff' : '#aaa'}><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>
                             </button>
