@@ -1440,7 +1440,10 @@ function App() {
   useEffect(() => { autoGrowPromptInput() }, [input, autoGrowPromptInput])
   // Discover the configured MCP servers' tools once per session (errors stay per-server, never block the app).
   useEffect(() => { void refreshMcpTools().catch(() => undefined) }, [])
+  const messagesScrollRef = useRef<HTMLDivElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const stickToBottomRef = useRef(true)
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false)
   const ttsResumeIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const LANGUAGE_NAMES: Record<string, string> = {
@@ -1459,15 +1462,36 @@ function App() {
     return pool.find(v => v.default) || pool[0] || null
   }
 
-  const scrollToBottom = () => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  const scrollToBottomInstant = () => messagesEndRef.current?.scrollIntoView({ behavior: 'instant' as ScrollBehavior })
+  const isNearMessageBottom = () => {
+    const el = messagesScrollRef.current
+    return !el || el.scrollHeight - el.scrollTop - el.clientHeight <= 80
+  }
+  const scrollToBottom = () => {
+    stickToBottomRef.current = true
+    setShowJumpToLatest(false)
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }
+  const scrollToBottomInstant = () => {
+    stickToBottomRef.current = true
+    setShowJumpToLatest(false)
+    messagesEndRef.current?.scrollIntoView({ behavior: 'instant' as ScrollBehavior })
+  }
+  const handleMessageScroll = () => {
+    const nearBottom = isNearMessageBottom()
+    stickToBottomRef.current = nearBottom
+    setShowJumpToLatest(!nearBottom)
+  }
 
-  useEffect(() => { scrollToBottom() }, [messages])
+  useEffect(() => {
+    // Streaming updates can arrive many times per second. Only follow them when the
+    // reader was already at the bottom; reading older messages must never be yanked away.
+    if (stickToBottomRef.current) scrollToBottom()
+  }, [messages])
   // On initial load and when returning to the chat tab, jump straight to the
   // latest message instead of landing mid-chat. Uses instant (not smooth) so it
   // completes before paint; a second pass catches late layout shifts.
   useEffect(() => {
-    if (activeTab === 'forgemind') {
+    if (activeTab === 'forgemind' && stickToBottomRef.current) {
       scrollToBottomInstant()
       const t = window.setTimeout(scrollToBottomInstant, 300)
       return () => window.clearTimeout(t)
@@ -4403,7 +4427,7 @@ function App() {
         {/* ── ForgeMind Tab ── */}
         {activeTab === 'forgemind' && (
           <>
-            <div style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', display: 'flex', flexDirection: 'column', gap: '24px', paddingBottom: '20px', minHeight: 0 }}>
+            <div ref={messagesScrollRef} onScroll={handleMessageScroll} style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', display: 'flex', flexDirection: 'column', gap: '24px', paddingBottom: '20px', minHeight: 0 }}>
               {isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && (
                 <div role="note" style={{ border: '1px solid #3a2a05', background: '#120d02', color: '#eab308', borderRadius: '6px', padding: '8px 12px', fontSize: '11px', fontFamily: 'monospace', lineHeight: 1.5 }}>{t('public.notice')}</div>
               )}
@@ -4624,6 +4648,14 @@ function App() {
               )}
               <div ref={messagesEndRef} />
             </div>
+            {showJumpToLatest && (
+              <button
+                type="button"
+                aria-label="Jump to latest message"
+                onClick={scrollToBottom}
+                style={{ position: 'absolute', right: '20px', bottom: '92px', zIndex: 4, background: '#1e3a5f', border: '1px solid #60a5fa', color: '#dbeafe', borderRadius: '999px', padding: '7px 12px', cursor: 'pointer', fontSize: '11px', fontFamily: 'monospace', boxShadow: '0 4px 14px rgba(0,0,0,0.45)' }}
+              >↓ Jump to latest</button>
+            )}
 
             {/* Full-size image viewer — the image at actual size, fitted to
                 the screen; tap anywhere (or the ✕, or Escape) to close. */}
