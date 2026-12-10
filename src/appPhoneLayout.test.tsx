@@ -54,6 +54,27 @@ describe('phone layout rules', () => {
     expect(parseFloat(bubble.style.minWidth)).toBe(0)
   })
 
+  it('gives message text one stable, balanced wrapping box at phone widths', async () => {
+    const t = Date.now()
+    const text = 'Clear message text wraps at normal word boundaries, and https://example.com/a/very/long/path/that/must/stay/inside/the/message remains inside the bubble.'
+    localStorage.setItem('forgemind_history', JSON.stringify([
+      { id: '1', role: 'assistant', content: text, timestamp: t - 1000, agentPhase: 'COMPLETE' },
+    ]))
+    const { default: App } = await import('./App')
+    render(<App />)
+    const body = await screen.findByTestId('chat-message-body')
+    expect(body.style.display).toBe('block')
+    expect(body.style.width).toBe('100%')
+    expect(parseFloat(body.style.minWidth)).toBe(0)
+    expect(body.style.maxWidth).toBe('100%')
+    expect(body.style.overflowWrap).toBe('anywhere')
+    expect(body.style.wordBreak).toBe('normal')
+    expect(body.style.textWrap).toBe('balance')
+    const bubble = body.closest('div[style*="border-radius: 10px"]') as HTMLElement
+    expect(parseFloat(bubble.style.minWidth)).toBe(0)
+    expect(bubble.style.boxSizing).toBe('border-box')
+  })
+
   it('lets the header and tab bar wrap or scroll instead of running off the screen', async () => {
     const { default: App } = await import('./App')
     const { container } = render(<App />)
