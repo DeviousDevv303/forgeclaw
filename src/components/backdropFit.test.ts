@@ -57,7 +57,7 @@ describe('cubes stay off the faces (owner, 2026-12-10)', () => {
       for (const [dx, dy] of [[-70, -70], [70, -70], [-70, 70], [70, 70]]) expect(Math.hypot(face.x + dx - z.x, face.y + dy - z.y)).toBeLessThanOrEqual(z.r)
   })
   it('a long simulated drift at 375x667, 375x548 and 412x915: no cube silhouette ever overlaps a face zone', () => {
-    let seed = 7
+    let seed = 7, worst = { gap: Infinity, at: '' }
     const rand = () => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return seed / 4294967296 }
     for (const [w, h] of [[375, 667], [375, 548], [412, 915]]) {
       const zones = faceZonesOnScreen(w, h)
@@ -72,9 +72,11 @@ describe('cubes stay off the faces (owner, 2026-12-10)', () => {
         if (c.y < h * 0.25) { c.y = h * 0.25; c.vy = Math.abs(c.vy) } if (c.y > h * 0.75) { c.y = h * 0.75; c.vy = -Math.abs(c.vy) }
         if (step % 500 === 0) c.ext = 23 + rand() * 52 // cubes swell and shrink (tool-lit, pulse): up to a ~75 px reach
         keepOutOfZones(c, zones, c.ext)
-        for (const z of zones) expect(Math.hypot(c.x - z.x, c.y - z.y), `${w}x${h} step ${step}`).toBeGreaterThanOrEqual(z.r + c.ext - 1e-6)
+        // one assertion per run, not per step (a million expect() calls timed out on CI); the bound is the same
+        for (const z of zones) { const gap = Math.hypot(c.x - z.x, c.y - z.y) - z.r - c.ext; if (gap < worst.gap) worst = { gap, at: `${w}x${h} step ${step}` } }
       }
     }
+    expect(worst.gap, worst.at).toBeGreaterThanOrEqual(-1e-6)
   })
   it('keepOutOfZones bounces: the inward velocity turns outward, a cube outside is left alone', () => {
     const z = [{ x: 0, y: 0, r: 50 }]
