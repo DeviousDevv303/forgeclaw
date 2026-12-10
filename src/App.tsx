@@ -3382,8 +3382,19 @@ function App() {
     if (!message?.imageUrl) return
     try {
       // Measured here in the browser and learned by NEXUS (nexusTaste.ts): no service, port or key.
-      recordTaste(signal, await imageTasteSample(message.imageUrl))
+      const sample = await imageTasteSample(message.imageUrl)
+      recordTaste(signal, sample)
       setMessages(prev => prev.map(item => item.id === id ? { ...item, tasteFeedback: signal } : item))
+      // Owner directive 2026-12-10: a reaction is learning like every run — it reaches the corpus and the relay
+      // capture, not only this device's taste profile. What is recorded is the reaction, the words that came
+      // with the picture, and its measured look; the picture itself is never written to the corpus.
+      const look = Object.entries(sample.features).map(([k, v]) => `${k} ${Number(v).toFixed(2)}`).join(', ')
+      void recordLearningEvent({
+        channel: 'tool', toolName: 'nexus_taste', actor: 'user', outcome: 'completed',
+        input: `Taste ${signal === 'fire' ? '🔥 fire' : signal === 'up' ? '👍 up' : '👎 down'} on a picture${message.content?.trim() ? `: "${message.content.trim().slice(0, 500)}"` : ''}`,
+        result: `look: ${look}; palette ${sample.palette.join(' ')}`,
+        runtime: activeProvider, model: normalizedActiveModel,
+      })
     } catch (error) {
       emitFailure({ source: 'forgemind', severity: 'warning', message: `Taste feedback failed: ${error instanceof Error ? error.message : String(error)}` })
     }
