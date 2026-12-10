@@ -1,0 +1,528 @@
+{
+  "id": "manus-grade4-technology",
+  "subject": "technology",
+  "grade": 4,
+  "title": "Technology (grade 4)",
+  "questions": [
+    {
+      "id": "g4tech-01",
+      "level": 1,
+      "q": "Which device can you use to open a website?",
+      "options": [
+        "A router",
+        "A server rack",
+        "A laptop",
+        "A network cable"
+      ],
+      "answer": "A laptop",
+      "explain": "A laptop is a device that can run a web browser and open websites."
+    },
+    {
+      "id": "g4tech-02",
+      "level": 1,
+      "q": "What is one job of a home router?",
+      "options": [
+        "It writes every website's words.",
+        "It charges every device wirelessly.",
+        "It decides which search results are true.",
+        "It helps devices send data between a home network and the internet."
+      ],
+      "answer": "It helps devices send data between a home network and the internet.",
+      "explain": "A router helps devices on a home network send data to and from the internet."
+    },
+    {
+      "id": "g4tech-03",
+      "level": 1,
+      "q": "What does a web server do?",
+      "options": [
+        "It draws pictures on your screen without instructions.",
+        "It changes your keyboard into a mouse.",
+        "It blocks all websites from opening.",
+        "It stores or sends website content when a browser requests it."
+      ],
+      "answer": "It stores or sends website content when a browser requests it.",
+      "explain": "A web server stores or sends website content when a browser asks for it."
+    },
+    {
+      "id": "g4tech-04",
+      "level": 1,
+      "q": "Which program is used to visit and view websites?",
+      "options": [
+        "A calculator",
+        "A web browser",
+        "A paintbrush",
+        "A file cabinet"
+      ],
+      "answer": "A web browser",
+      "explain": "A web browser, such as a browser app on a tablet, lets you visit websites."
+    },
+    {
+      "id": "g4tech-05",
+      "level": 1,
+      "q": "What is a URL commonly used for?",
+      "options": [
+        "Naming a computer's battery size",
+        "Measuring how fast you type",
+        "Showing the address of a page or resource on the web",
+        "Turning a website into a paper book"
+      ],
+      "answer": "Showing the address of a page or resource on the web",
+      "explain": "A URL is a web address that tells a browser where to find a page or resource."
+    },
+    {
+      "id": "g4tech-06",
+      "level": 1,
+      "q": "Which action helps keep personal information private online?",
+      "options": [
+        "Posting your home address publicly",
+        "Sharing your password with a game chat",
+        "Sending your school schedule to anyone who asks",
+        "Keeping your password to yourself and telling a trusted adult about suspicious requests"
+      ],
+      "answer": "Keeping your password to yourself and telling a trusted adult about suspicious requests",
+      "explain": "Keeping passwords private and asking a trusted adult about suspicious requests helps protect your information."
+    },
+    {
+      "id": "g4tech-07",
+      "level": 1,
+      "q": "In coding, what does sequence mean?",
+      "options": [
+        "A computer choosing instructions at random",
+        "A picture used instead of every instruction",
+        "A program that never starts",
+        "Instructions carried out in a particular order"
+      ],
+      "answer": "Instructions carried out in a particular order",
+      "explain": "A sequence is a set of instructions that a program carries out in order."
+    },
+    {
+      "id": "g4tech-08",
+      "level": 1,
+      "q": "In a program, what is an event?",
+      "options": [
+        "A kind of computer screen",
+        "Something that happens, such as a button click, that can start an action",
+        "A list of saved passwords",
+        "A special name for a web address"
+      ],
+      "answer": "Something that happens, such as a button click, that can start an action",
+      "explain": "An event, such as a button click, can tell a program to run an action."
+    },
+    {
+      "id": "g4tech-09",
+      "level": 2,
+      "q": "When information travels across the internet, what is a packet?",
+      "options": [
+        "A box that holds a whole computer",
+        "A small piece of data sent across a network",
+        "A search engine's list of websites",
+        "A password that opens a router"
+      ],
+      "answer": "A small piece of data sent across a network",
+      "explain": "Internet data is often split into small pieces called packets for sending across networks."
+    },
+    {
+      "id": "g4tech-10",
+      "level": 2,
+      "q": "What does DNS help a browser do?",
+      "options": [
+        "Make a screen brighter",
+        "Remember every password",
+        "Translate a website name into a network address computers can use",
+        "Write the text on a website"
+      ],
+      "answer": "Translate a website name into a network address computers can use",
+      "explain": "DNS helps find the network address connected with a website name, such as example.com."
+    },
+    {
+      "id": "g4tech-11",
+      "level": 2,
+      "q": "What is a useful way to search for information about how plants grow?",
+      "options": [
+        "Type clear words such as 'how plants grow' into a search engine",
+        "Type your password into the search box",
+        "Click the first pop-up that appears",
+        "Search by entering only random letters"
+      ],
+      "answer": "Type clear words such as 'how plants grow' into a search engine",
+      "explain": "Clear keywords help a search engine look for pages related to your topic."
+    },
+    {
+      "id": "g4tech-12",
+      "level": 2,
+      "q": "Which password choice is safer?",
+      "options": [
+        "1234",
+        "your first name",
+        "password",
+        "A long, hard-to-guess password that you do not share"
+      ],
+      "answer": "A long, hard-to-guess password that you do not share",
+      "explain": "A long, hard-to-guess password is safer when you keep it private."
+    },
+    {
+      "id": "g4tech-13",
+      "level": 2,
+      "q": "What is a variable in a program?",
+      "options": [
+        "A wire that connects a laptop to a chair",
+        "A named place where a program can store a value",
+        "A rule that every website must use",
+        "A button that shuts off the internet"
+      ],
+      "answer": "A named place where a program can store a value",
+      "explain": "A variable is a named place in a program for storing a value, such as a score."
+    },
+    {
+      "id": "g4tech-14",
+      "level": 2,
+      "q": "What does a loop do in a program?",
+      "options": [
+        "Deletes the whole program",
+        "Turns every number into a picture",
+        "Repeats one or more instructions",
+        "Changes a URL into a keyboard"
+      ],
+      "answer": "Repeats one or more instructions",
+      "explain": "A loop repeats instructions, which can save a programmer from writing the same steps again and again."
+    },
+    {
+      "id": "g4tech-15",
+      "level": 2,
+      "q": "What does a conditional instruction do?",
+      "options": [
+        "It checks whether something is true and chooses what to do",
+        "It repeats forever without checking anything",
+        "It stores a website's photographs",
+        "It sends every message to everyone"
+      ],
+      "answer": "It checks whether something is true and chooses what to do",
+      "explain": "A conditional lets a program choose an action based on whether a condition is true."
+    },
+    {
+      "id": "g4tech-16",
+      "level": 2,
+      "q": "What is debugging?",
+      "options": [
+        "Decorating a computer with stickers",
+        "Searching the web for a game",
+        "Making a program run slower on purpose",
+        "Finding and fixing problems in a program"
+      ],
+      "answer": "Finding and fixing problems in a program",
+      "explain": "Debugging means finding and fixing mistakes or problems in a program."
+    },
+    {
+      "id": "g4tech-17",
+      "level": 3,
+      "q": "What usually happens after you enter a URL and press Enter?",
+      "options": [
+        "The browser asks the screen to become a router",
+        "The browser sends a request to find and load the page",
+        "The URL turns into a password",
+        "The server visits your house"
+      ],
+      "answer": "The browser sends a request to find and load the page",
+      "explain": "After you enter a URL, the browser uses it to request the matching page or resource."
+    },
+    {
+      "id": "g4tech-18",
+      "level": 3,
+      "q": "Why can a web page arrive in packets instead of one enormous piece?",
+      "options": [
+        "Packets help data travel in manageable pieces across networks",
+        "Packets make the internet work without devices",
+        "Packets turn every website into a game",
+        "Packets stop a browser from needing an address"
+      ],
+      "answer": "Packets help data travel in manageable pieces across networks",
+      "explain": "Breaking data into packets lets networks send information in smaller pieces."
+    },
+    {
+      "id": "g4tech-19",
+      "level": 3,
+      "q": "You want search results about jaguars the animals, not the cars. What could you do?",
+      "options": [
+        "Search for 'jaguar' only and choose a result at random",
+        "Put your home address in the search",
+        "Use more specific words such as 'jaguar animal habitat'",
+        "Click every advertisement first"
+      ],
+      "answer": "Use more specific words such as 'jaguar animal habitat'",
+      "explain": "Adding specific keywords such as 'animal habitat' helps narrow a search to the topic you mean."
+    },
+    {
+      "id": "g4tech-20",
+      "level": 3,
+      "q": "A message from an unknown person asks for your full name and school. What should you do?",
+      "options": [
+        "Send the details right away",
+        "Ask the person for their password",
+        "Post the message publicly with your address",
+        "Do not share those details and tell a trusted adult"
+      ],
+      "answer": "Do not share those details and tell a trusted adult",
+      "explain": "You should keep identifying details private and ask a trusted adult for help with an unknown request."
+    },
+    {
+      "id": "g4tech-21",
+      "level": 3,
+      "q": "A program stores a player's score in a variable called score. What can happen when the player earns a point?",
+      "options": [
+        "The score value can be updated",
+        "The router becomes the player",
+        "The URL changes into a loop",
+        "The variable makes the computer unplug itself"
+      ],
+      "answer": "The score value can be updated",
+      "explain": "A program can update a score variable when a player earns a point."
+    },
+    {
+      "id": "g4tech-22",
+      "level": 3,
+      "q": "A drawing program repeats 'move forward' four times. Which coding idea is it using?",
+      "options": [
+        "A search result",
+        "A URL",
+        "A loop",
+        "A password"
+      ],
+      "answer": "A loop",
+      "explain": "A loop is a useful way to repeat an instruction such as moving forward several times."
+    },
+    {
+      "id": "g4tech-23",
+      "level": 3,
+      "q": "A game says, 'If the player's lives are 0, show Game Over.' Which coding idea is this?",
+      "options": [
+        "A web server",
+        "A conditional",
+        "A search keyword",
+        "A network packet"
+      ],
+      "answer": "A conditional",
+      "explain": "The game checks a condition about the number of lives before choosing what to show."
+    },
+    {
+      "id": "g4tech-24",
+      "level": 3,
+      "q": "Your character should jump when the space bar is pressed. What should start the jump action?",
+      "options": [
+        "A change in the weather",
+        "A search result",
+        "A website's title",
+        "The key-press event"
+      ],
+      "answer": "The key-press event",
+      "explain": "A key-press event can tell the program to run the character's jump action."
+    },
+    {
+      "id": "g4tech-25",
+      "level": 4,
+      "q": "How do DNS and a web server have different jobs when you visit a site?",
+      "options": [
+        "DNS helps find the site's network address; the server provides requested site content",
+        "DNS draws the page; the server chooses your password",
+        "DNS is your browser; the server is your keyboard",
+        "DNS stores your search words; the server turns off the router"
+      ],
+      "answer": "DNS helps find the site's network address; the server provides requested site content",
+      "explain": "DNS helps a browser find a site's network address, while the web server sends the requested content."
+    },
+    {
+      "id": "g4tech-26",
+      "level": 4,
+      "q": "What is one reason an internet message may use several packets?",
+      "options": [
+        "A packet can only carry a website's title",
+        "Networks can send the data as smaller pieces that are put together for use",
+        "A browser cannot read long messages",
+        "Routers only work with photographs"
+      ],
+      "answer": "Networks can send the data as smaller pieces that are put together for use",
+      "explain": "A message can be divided into packets and reassembled so the receiving device can use its data."
+    },
+    {
+      "id": "g4tech-27",
+      "level": 4,
+      "q": "You find a webpage for a school report. What is a sensible next step before using its facts?",
+      "options": [
+        "Assume every page online is correct",
+        "Use a fact only if the page has bright colors",
+        "Check who made the page and compare important facts with a trusted source",
+        "Share the page without reading it"
+      ],
+      "answer": "Check who made the page and compare important facts with a trusted source",
+      "explain": "Checking who created a page and comparing important facts with a trusted source can help you judge information."
+    },
+    {
+      "id": "g4tech-28",
+      "level": 4,
+      "q": "A program should display 'Ready' after a player clicks Start. Which plan uses an event and a sequence correctly?",
+      "options": [
+        "Wait for the Start click, then display 'Ready'",
+        "Display 'Ready' before the program starts, then wait forever",
+        "Change the router, then erase the browser",
+        "Search for 'Ready' and store the results as a password"
+      ],
+      "answer": "Wait for the Start click, then display 'Ready'",
+      "explain": "The Start click is an event, and displaying 'Ready' afterward is the next step in the sequence."
+    },
+    {
+      "id": "g4tech-29",
+      "level": 4,
+      "q": "A robot should move forward while its sensor does not see a wall. Which logic best describes this?",
+      "options": [
+        "Show a URL if the screen is blue",
+        "Repeat moving forward while the no-wall condition is true",
+        "Ask DNS to move the robot",
+        "Store the wall inside a browser"
+      ],
+      "answer": "Repeat moving forward while the no-wall condition is true",
+      "explain": "A loop can repeat the forward movement while a condition, such as no wall being detected, remains true."
+    },
+    {
+      "id": "g4tech-30",
+      "level": 4,
+      "q": "A score variable stays at 0 even after a point is earned. What is a useful debugging step?",
+      "options": [
+        "Delete the keyboard",
+        "Replace the router with a search engine",
+        "Check whether the point-winning action updates the score variable",
+        "Make the score variable a website address"
+      ],
+      "answer": "Check whether the point-winning action updates the score variable",
+      "explain": "Checking whether the program updates the score variable is a useful way to find this bug."
+    },
+    {
+      "id": "g4tech-31",
+      "level": 4,
+      "q": "A pop-up says you won a prize and asks for your password. What is the safest response?",
+      "options": [
+        "Enter your password to claim it",
+        "Forward it to all your friends",
+        "Use the same password in the pop-up and on every site",
+        "Do not enter your password; close it and tell a trusted adult"
+      ],
+      "answer": "Do not enter your password; close it and tell a trusted adult",
+      "explain": "A surprise request for your password is unsafe, so do not enter it and ask a trusted adult for help."
+    },
+    {
+      "id": "g4tech-32",
+      "level": 4,
+      "q": "Which search habit can help you find a more useful answer?",
+      "options": [
+        "Use a few specific words that describe what you need",
+        "Type a long list of unrelated words",
+        "Click a result without checking its title",
+        "Search using someone else's private details"
+      ],
+      "answer": "Use a few specific words that describe what you need",
+      "explain": "A few specific keywords often help a search engine find more relevant pages."
+    },
+    {
+      "id": "g4tech-33",
+      "level": 5,
+      "q": "A browser needs a page at a named website. Which order best describes part of the process?",
+      "options": [
+        "The server guesses a URL, then the browser creates the internet",
+        "The router writes a page, then DNS turns it into a password",
+        "The browser uses the URL, DNS helps find an address, and the browser requests the page",
+        "The search engine presses a key on your device"
+      ],
+      "answer": "The browser uses the URL, DNS helps find an address, and the browser requests the page",
+      "explain": "A browser uses a URL, DNS helps find the site's network address, and then the browser can request its page."
+    },
+    {
+      "id": "g4tech-34",
+      "level": 5,
+      "q": "A program should add 1 to a score whenever a player collects a star. Which design best combines an event and a variable?",
+      "options": [
+        "When the star-collect event happens, increase the score variable by 1",
+        "When the screen turns off, change the URL to a score",
+        "Repeat changing the score without checking for a star",
+        "Ask the web server to press the player's key"
+      ],
+      "answer": "When the star-collect event happens, increase the score variable by 1",
+      "explain": "The star-collect event can trigger an instruction that adds 1 to the score variable."
+    },
+    {
+      "id": "g4tech-35",
+      "level": 5,
+      "q": "A character should move right when the right arrow is pressed, but move left when the left arrow is pressed. What logic fits?",
+      "options": [
+        "Use one search result to choose both directions",
+        "Use a conditional for each key-press event to choose the matching movement",
+        "Use DNS to decide which arrow was pressed",
+        "Store both arrows as a single URL"
+      ],
+      "answer": "Use a conditional for each key-press event to choose the matching movement",
+      "explain": "Conditionals can select the right movement based on which key-press event happened."
+    },
+    {
+      "id": "g4tech-36",
+      "level": 5,
+      "q": "A repeated instruction is meant to draw four equal sides of a square. If the program draws only three sides, what is a sensible debugging check?",
+      "options": [
+        "Check whether the loop repeats the drawing steps four times",
+        "Check whether DNS knows the square's color",
+        "Change the browser's home page",
+        "Send the drawing to a search engine"
+      ],
+      "answer": "Check whether the loop repeats the drawing steps four times",
+      "explain": "Checking that the loop repeats the side-drawing steps four times can help find why one side is missing."
+    },
+    {
+      "id": "g4tech-37",
+      "level": 5,
+      "q": "You want to learn about a topic online while protecting your privacy. Which choice is best?",
+      "options": [
+        "Post your full name and home address with the question",
+        "Use clear topic words, avoid sharing personal details, and check reliable results",
+        "Share your password so the search engine knows who you are",
+        "Open every result and pop-up without checking"
+      ],
+      "answer": "Use clear topic words, avoid sharing personal details, and check reliable results",
+      "explain": "Specific search words, careful checking, and keeping personal details private are good online habits."
+    },
+    {
+      "id": "g4tech-38",
+      "level": 5,
+      "q": "A program should keep asking a player to guess until the guess matches the secret number. What combination of ideas is useful?",
+      "options": [
+        "A URL and a router",
+        "A server and a search result",
+        "A loop that repeats and a conditional that checks whether the guess matches",
+        "A packet and a password"
+      ],
+      "answer": "A loop that repeats and a conditional that checks whether the guess matches",
+      "explain": "A loop can repeat guesses while a conditional checks whether the current guess matches the secret number."
+    },
+    {
+      "id": "g4tech-39",
+      "level": 5,
+      "q": "A browser displays a page using information requested from a web server. Which statement is accurate?",
+      "options": [
+        "The browser requests content and displays what it receives; the server provides requested content",
+        "The browser is the DNS system and the server is the URL",
+        "The router makes all the page's decisions for the website owner",
+        "The server is the screen inside your device"
+      ],
+      "answer": "The browser requests content and displays what it receives; the server provides requested content",
+      "explain": "A browser requests and displays web content, while a web server provides content in response to requests."
+    },
+    {
+      "id": "g4tech-40",
+      "level": 5,
+      "q": "A program says, 'When the button is clicked, if the score is at least 10, show You Win; otherwise, add 1 to the score.' What is the button click?",
+      "options": [
+        "A packet",
+        "A DNS lookup",
+        "A URL",
+        "An event that starts the program's instructions"
+      ],
+      "answer": "An event that starts the program's instructions",
+      "explain": "The button click is an event that starts the program's conditional and score instructions."
+    }
+  ]
+}

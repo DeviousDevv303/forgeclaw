@@ -1,0 +1,528 @@
+{
+  "id": "manus-grade4-social-studies",
+  "subject": "social-studies",
+  "grade": 4,
+  "title": "Social Studies (grade 4)",
+  "questions": [
+    {
+      "id": "g4ss-001",
+      "level": 1,
+      "q": "What is the Constitution of the United States?",
+      "options": [
+        "The supreme law that sets up the U.S. government",
+        "A national park map",
+        "A list of every president",
+        "A state flag"
+      ],
+      "answer": "The supreme law that sets up the U.S. government",
+      "explain": "The Constitution is the supreme law that establishes the U.S. government and describes its powers."
+    },
+    {
+      "id": "g4ss-002",
+      "level": 1,
+      "q": "Which branch of the federal government makes laws?",
+      "options": [
+        "The executive branch",
+        "The legislative branch",
+        "The judicial branch",
+        "The postal branch"
+      ],
+      "answer": "The legislative branch",
+      "explain": "Congress, which is part of the legislative branch, makes federal laws."
+    },
+    {
+      "id": "g4ss-003",
+      "level": 1,
+      "q": "Which branch carries out and enforces federal laws?",
+      "options": [
+        "The legislative branch",
+        "The judicial branch",
+        "The library branch",
+        "The executive branch"
+      ],
+      "answer": "The executive branch",
+      "explain": "The executive branch, led by the president at the federal level, carries out federal laws."
+    },
+    {
+      "id": "g4ss-004",
+      "level": 1,
+      "q": "Which branch includes courts that interpret laws?",
+      "options": [
+        "The judicial branch",
+        "The executive branch",
+        "The legislative branch",
+        "The school branch"
+      ],
+      "answer": "The judicial branch",
+      "explain": "The judicial branch includes courts that interpret laws and decide cases."
+    },
+    {
+      "id": "g4ss-005",
+      "level": 1,
+      "q": "Which U.S. symbol has 50 stars representing the 50 states?",
+      "options": [
+        "The Great Seal",
+        "The Liberty Bell",
+        "The Capitol dome",
+        "The U.S. flag"
+      ],
+      "answer": "The U.S. flag",
+      "explain": "The U.S. flag has 50 stars, one for each state."
+    },
+    {
+      "id": "g4ss-006",
+      "level": 1,
+      "q": "What is a primary source?",
+      "options": [
+        "A recent textbook chapter about the past",
+        "A source created during the time being studied",
+        "A made-up story set in the past",
+        "A map drawn only from memory many years later"
+      ],
+      "answer": "A source created during the time being studied",
+      "explain": "A primary source comes from the time being studied, such as a letter written then."
+    },
+    {
+      "id": "g4ss-007",
+      "level": 1,
+      "q": "Which U.S. symbol is a large bell in Philadelphia that is often connected with American independence?",
+      "options": [
+        "The Washington Monument",
+        "The Statue of Liberty",
+        "The White House",
+        "The Liberty Bell"
+      ],
+      "answer": "The Liberty Bell",
+      "explain": "The Liberty Bell is a historic symbol of American independence and liberty."
+    },
+    {
+      "id": "g4ss-008",
+      "level": 1,
+      "q": "What is one way people can take part in choosing leaders in the United States?",
+      "options": [
+        "By drawing a new national flag",
+        "By voting in an election when eligible",
+        "By asking a court to choose every leader",
+        "By serving as president for a day"
+      ],
+      "answer": "By voting in an election when eligible",
+      "explain": "Voting in elections is one important way eligible people help choose public leaders."
+    },
+    {
+      "id": "g4ss-009",
+      "level": 2,
+      "q": "What does the Bill of Rights name?",
+      "options": [
+        "The first ten amendments to the U.S. Constitution",
+        "The first ten states",
+        "The first ten presidents",
+        "The first ten federal courts"
+      ],
+      "answer": "The first ten amendments to the U.S. Constitution",
+      "explain": "The Bill of Rights is the name for the first ten amendments to the Constitution."
+    },
+    {
+      "id": "g4ss-010",
+      "level": 2,
+      "q": "Which level of government usually manages a city's public library and local streets?",
+      "options": [
+        "The federal government",
+        "The government of another country",
+        "The local government",
+        "The United Nations"
+      ],
+      "answer": "The local government",
+      "explain": "Local governments often provide community services such as public libraries and local streets."
+    },
+    {
+      "id": "g4ss-011",
+      "level": 2,
+      "q": "What is a secondary source about the past?",
+      "options": [
+        "A diary written by someone at the time",
+        "A law signed during the event",
+        "A photograph taken during the event",
+        "An account created later using information about the past"
+      ],
+      "answer": "An account created later using information about the past",
+      "explain": "A secondary source is made later and explains or interprets information about the past."
+    },
+    {
+      "id": "g4ss-012",
+      "level": 2,
+      "q": "Which document announced that the thirteen colonies considered themselves independent from Great Britain in 1776?",
+      "options": [
+        "The U.S. Constitution",
+        "The Bill of Rights",
+        "The Declaration of Independence",
+        "The Articles of Confederation"
+      ],
+      "answer": "The Declaration of Independence",
+      "explain": "The Declaration of Independence announced the colonies' decision to separate from Great Britain in 1776."
+    },
+    {
+      "id": "g4ss-013",
+      "level": 2,
+      "q": "At what age can most U.S. citizens vote in federal elections, if they meet the other voting requirements?",
+      "options": [
+        "16",
+        "21",
+        "25",
+        "18"
+      ],
+      "answer": "18",
+      "explain": "U.S. citizens who meet the other requirements can vote in federal elections at age 18."
+    },
+    {
+      "id": "g4ss-014",
+      "level": 2,
+      "q": "Who leads the executive branch of the U.S. federal government?",
+      "options": [
+        "The chief justice",
+        "The Speaker of the House",
+        "The president",
+        "A state governor"
+      ],
+      "answer": "The president",
+      "explain": "The president leads the executive branch of the federal government."
+    },
+    {
+      "id": "g4ss-015",
+      "level": 2,
+      "q": "Which branch of the federal government includes the Senate and the House of Representatives?",
+      "options": [
+        "The judicial branch",
+        "The legislative branch",
+        "The executive branch",
+        "The state branch"
+      ],
+      "answer": "The legislative branch",
+      "explain": "The Senate and the House of Representatives together make up Congress, the legislative branch."
+    },
+    {
+      "id": "g4ss-016",
+      "level": 2,
+      "q": "What does the bald eagle commonly represent as a U.S. symbol?",
+      "options": [
+        "The country's national parks only",
+        "The judicial branch alone",
+        "The first thirteen colonies",
+        "The United States and its ideals of strength and freedom"
+      ],
+      "answer": "The United States and its ideals of strength and freedom",
+      "explain": "The bald eagle is a national symbol often associated with the United States and its ideals."
+    },
+    {
+      "id": "g4ss-017",
+      "level": 3,
+      "q": "Which example is a responsibility of citizenship in the United States?",
+      "options": [
+        "Choosing every court decision",
+        "Owning a flag",
+        "Following laws",
+        "Holding a government job"
+      ],
+      "answer": "Following laws",
+      "explain": "Following the law is a responsibility people share as members of a community."
+    },
+    {
+      "id": "g4ss-018",
+      "level": 3,
+      "q": "Which government is responsible for making laws about matters such as state roads and state schools, within the limits of the Constitution?",
+      "options": [
+        "A city council only",
+        "The government of Canada",
+        "A neighborhood club",
+        "A state government"
+      ],
+      "answer": "A state government",
+      "explain": "State governments make many decisions about state matters while following the U.S. Constitution."
+    },
+    {
+      "id": "g4ss-019",
+      "level": 3,
+      "q": "What is one important purpose of having three branches in the federal government?",
+      "options": [
+        "To let one person make every decision",
+        "To divide government powers so no branch has all the power",
+        "To make elections unnecessary",
+        "To give each state a separate president"
+      ],
+      "answer": "To divide government powers so no branch has all the power",
+      "explain": "The Constitution divides federal powers among three branches to help prevent too much power from resting in one place."
+    },
+    {
+      "id": "g4ss-020",
+      "level": 3,
+      "q": "Which source would be primary evidence for studying what a person experienced during the American Revolution?",
+      "options": [
+        "A letter the person wrote during the Revolution",
+        "A modern encyclopedia entry",
+        "A recent classroom textbook",
+        "A documentary made long afterward"
+      ],
+      "answer": "A letter the person wrote during the Revolution",
+      "explain": "A letter written during the Revolution is a primary source from that time."
+    },
+    {
+      "id": "g4ss-021",
+      "level": 3,
+      "q": "Which freedom is protected by the First Amendment?",
+      "options": [
+        "Freedom to ignore every law",
+        "Freedom of speech",
+        "Freedom to take another person's property",
+        "Freedom to cancel an election"
+      ],
+      "answer": "Freedom of speech",
+      "explain": "The First Amendment protects freedom of speech along with several other important freedoms."
+    },
+    {
+      "id": "g4ss-022",
+      "level": 3,
+      "q": "What did the delegates ultimately create at the Constitutional Convention in 1787?",
+      "options": [
+        "A new U.S. Constitution",
+        "The Declaration of Independence",
+        "The Bill of Rights",
+        "The Articles of Confederation"
+      ],
+      "answer": "A new U.S. Constitution",
+      "explain": "They met to revise the Articles of Confederation but ultimately drafted the Constitution."
+    },
+    {
+      "id": "g4ss-023",
+      "level": 3,
+      "q": "Which is an example of a local government service?",
+      "options": [
+        "Printing money for the whole country",
+        "Declaring war",
+        "Collecting neighborhood trash",
+        "Making treaties with other countries"
+      ],
+      "answer": "Collecting neighborhood trash",
+      "explain": "Many local governments arrange services such as trash collection for their communities."
+    },
+    {
+      "id": "g4ss-024",
+      "level": 3,
+      "q": "What was the Articles of Confederation?",
+      "options": [
+        "The first national plan of government for the United States",
+        "The first ten amendments to the Constitution",
+        "A treaty ending the Civil War",
+        "A plan for the state governments only"
+      ],
+      "answer": "The first national plan of government for the United States",
+      "explain": "The Articles of Confederation served as the United States' first national plan of government before the Constitution."
+    },
+    {
+      "id": "g4ss-025",
+      "level": 4,
+      "q": "A class wants to know what a town's leaders decided at a meeting in 1790. Which item is most likely to provide direct primary evidence?",
+      "options": [
+        "A present-day children's history book",
+        "A website summarizing the town's history",
+        "The meeting minutes written in 1790",
+        "A novel set in the town"
+      ],
+      "answer": "The meeting minutes written in 1790",
+      "explain": "Meeting minutes written in 1790 are a primary source created at the time of the decision."
+    },
+    {
+      "id": "g4ss-026",
+      "level": 4,
+      "q": "Why might a historian compare a letter from the past with a later history book about the same event?",
+      "options": [
+        "To learn from different kinds of evidence and check details",
+        "To prove that every source tells exactly the same story",
+        "To turn both sources into laws",
+        "To find out which source is longer"
+      ],
+      "answer": "To learn from different kinds of evidence and check details",
+      "explain": "Comparing primary and secondary sources can help historians check details and understand different viewpoints."
+    },
+    {
+      "id": "g4ss-027",
+      "level": 4,
+      "q": "How does the Constitution help divide power between the federal government and state governments?",
+      "options": [
+        "It gives all government powers to local mayors",
+        "It assigns some powers to the national government and leaves other powers to states",
+        "It says states may ignore every federal law",
+        "It gives the judicial branch control of all state decisions"
+      ],
+      "answer": "It assigns some powers to the national government and leaves other powers to states",
+      "explain": "The Constitution assigns certain powers to the federal government and reserves other powers for the states."
+    },
+    {
+      "id": "g4ss-028",
+      "level": 4,
+      "q": "Which statement best describes how a bill can become a federal law?",
+      "options": [
+        "A court writes it and the president announces it",
+        "A governor approves it for the whole country",
+        "A voter writes it on a ballot and it takes effect immediately",
+        "Congress passes it and the president signs it, or Congress may override a veto"
+      ],
+      "answer": "Congress passes it and the president signs it, or Congress may override a veto",
+      "explain": "A bill passed by Congress can become law when the president signs it, and Congress can override a veto with the required votes."
+    },
+    {
+      "id": "g4ss-029",
+      "level": 4,
+      "q": "What does the word amendment mean in the Constitution?",
+      "options": [
+        "A court building",
+        "A person elected to Congress",
+        "A change or addition to the Constitution",
+        "A state border"
+      ],
+      "answer": "A change or addition to the Constitution",
+      "explain": "An amendment is a change or addition made to the Constitution through the required process."
+    },
+    {
+      "id": "g4ss-030",
+      "level": 4,
+      "q": "Which statement about the Declaration of Independence and the Constitution is accurate?",
+      "options": [
+        "They are two names for the same document",
+        "The Declaration announced independence, and the Constitution later established a national government",
+        "The Constitution was written before the Declaration",
+        "The Declaration created the three branches of today's federal government"
+      ],
+      "answer": "The Declaration announced independence, and the Constitution later established a national government",
+      "explain": "The Declaration announced independence in 1776, while the Constitution created the framework for the federal government later."
+    },
+    {
+      "id": "g4ss-031",
+      "level": 4,
+      "q": "Why are elections important in a representative democracy?",
+      "options": [
+        "They give eligible voters a way to choose people to represent them",
+        "They allow courts to write all laws",
+        "They let each person become president",
+        "They remove the need for government rules"
+      ],
+      "answer": "They give eligible voters a way to choose people to represent them",
+      "explain": "Elections let eligible voters choose representatives who make decisions for the people."
+    },
+    {
+      "id": "g4ss-032",
+      "level": 4,
+      "q": "Which statement accurately describes many responsibilities of the federal government?",
+      "options": [
+        "It runs every neighborhood playground",
+        "It decides each town's library hours",
+        "It handles national matters such as defense and relations with other countries",
+        "It manages all classroom lessons directly"
+      ],
+      "answer": "It handles national matters such as defense and relations with other countries",
+      "explain": "The federal government handles national responsibilities that include defense and relations with other countries."
+    },
+    {
+      "id": "g4ss-033",
+      "level": 5,
+      "q": "A student finds a photograph taken at the 1787 Constitutional Convention. How should the student treat it as historical evidence?",
+      "options": [
+        "It proves every delegate wore the same clothes",
+        "It is a modern illustration, not a photograph from the event, because photography did not exist in 1787",
+        "It is a photograph made by George Washington",
+        "It is the original Constitution"
+      ],
+      "answer": "It is a modern illustration, not a photograph from the event, because photography did not exist in 1787",
+      "explain": "Photography did not exist in 1787, so an image of the convention is a later illustration rather than a photograph from the event."
+    },
+    {
+      "id": "g4ss-034",
+      "level": 5,
+      "q": "A court decides whether a law follows the Constitution. Which branch is doing this work?",
+      "options": [
+        "The legislative branch",
+        "The executive branch",
+        "The judicial branch",
+        "The local branch"
+      ],
+      "answer": "The judicial branch",
+      "explain": "The judicial branch uses courts to decide whether laws agree with the Constitution."
+    },
+    {
+      "id": "g4ss-035",
+      "level": 5,
+      "q": "Which example best shows how local government can respond to a community need?",
+      "options": [
+        "A city council plans a safer crosswalk near a school",
+        "The U.S. Senate declares war",
+        "The Supreme Court chooses a town's recycling day",
+        "The president sets the opening time for every town library"
+      ],
+      "answer": "A city council plans a safer crosswalk near a school",
+      "explain": "A city council can address a local safety concern by planning a crosswalk in its community."
+    },
+    {
+      "id": "g4ss-036",
+      "level": 5,
+      "q": "Why is the Constitution called a framework for government?",
+      "options": [
+        "It lists every rule for every school",
+        "It establishes the government's structure, powers, and limits",
+        "It tells citizens which job to choose",
+        "It records every event in U.S. history"
+      ],
+      "answer": "It establishes the government's structure, powers, and limits",
+      "explain": "The Constitution provides a framework by setting up government structures and describing powers and limits."
+    },
+    {
+      "id": "g4ss-037",
+      "level": 5,
+      "q": "A textbook written today describes how colonists protested British taxes before the Revolution. What kind of source is the textbook?",
+      "options": [
+        "A primary source written by a colonist",
+        "An original tax law",
+        "A secondary source",
+        "A voting ballot from 1775"
+      ],
+      "answer": "A secondary source",
+      "explain": "A textbook written today is a secondary source because it explains events from the past afterward."
+    },
+    {
+      "id": "g4ss-038",
+      "level": 5,
+      "q": "Which statement about the U.S. government and its citizens is accurate?",
+      "options": [
+        "Only the president has civic responsibilities",
+        "Courts choose every elected official",
+        "People must agree with every government decision",
+        "Citizens can help their communities and follow laws, while public officials have duties set by law"
+      ],
+      "answer": "Citizens can help their communities and follow laws, while public officials have duties set by law",
+      "explain": "Citizens and public officials both have responsibilities that help government and communities function."
+    },
+    {
+      "id": "g4ss-039",
+      "level": 5,
+      "q": "Why should a historian check who created a source and when it was made?",
+      "options": [
+        "To understand the source's viewpoint and how close it is to the event",
+        "To make every source look alike",
+        "To decide whether the source is a law",
+        "To find out whether the source has a colorful cover"
+      ],
+      "answer": "To understand the source's viewpoint and how close it is to the event",
+      "explain": "Knowing who made a source and when can help historians judge its viewpoint and connection to an event."
+    },
+    {
+      "id": "g4ss-040",
+      "level": 5,
+      "q": "Which statement best explains why the U.S. Constitution can be amended?",
+      "options": [
+        "Any one person can change it at any time",
+        "It is changed automatically every year",
+        "Only the president can rewrite it alone",
+        "The amendment process allows changes when the required steps are followed"
+      ],
+      "answer": "The amendment process allows changes when the required steps are followed",
+      "explain": "The Constitution includes a formal amendment process so it can be changed when the required steps are met."
+    }
+  ]
+}

@@ -1,0 +1,528 @@
+{
+  "id": "manus-grade1-social-studies",
+  "subject": "social-studies",
+  "grade": 1,
+  "title": "Social Studies (grade 1)",
+  "questions": [
+    {
+      "id": "g1ss-001",
+      "level": 1,
+      "q": "Who often helps children learn at school?",
+      "options": [
+        "A bus driver",
+        "A baker",
+        "A teacher",
+        "A gardener"
+      ],
+      "answer": "A teacher",
+      "explain": "A teacher helps children learn at school."
+    },
+    {
+      "id": "g1ss-002",
+      "level": 1,
+      "q": "Where do many families live together?",
+      "options": [
+        "In a home",
+        "In a fire station",
+        "In a library book",
+        "On a school bus"
+      ],
+      "answer": "In a home",
+      "explain": "A home is a place where many families live."
+    },
+    {
+      "id": "g1ss-003",
+      "level": 1,
+      "q": "Which person helps put out fires?",
+      "options": [
+        "A librarian",
+        "A cook",
+        "A mail carrier",
+        "A firefighter"
+      ],
+      "answer": "A firefighter",
+      "explain": "A firefighter uses special equipment to help put out fires."
+    },
+    {
+      "id": "g1ss-004",
+      "level": 1,
+      "q": "What do students use to read stories at school?",
+      "options": [
+        "A hammer",
+        "A book",
+        "A frying pan",
+        "A garden hose"
+      ],
+      "answer": "A book",
+      "explain": "Students can read stories in books at school."
+    },
+    {
+      "id": "g1ss-005",
+      "level": 1,
+      "q": "Which is a basic need people must have to live?",
+      "options": [
+        "Clean water",
+        "A toy robot",
+        "A shiny sticker",
+        "A video game"
+      ],
+      "answer": "Clean water",
+      "explain": "People need water to live and stay healthy."
+    },
+    {
+      "id": "g1ss-006",
+      "level": 1,
+      "q": "Where can neighbors borrow books?",
+      "options": [
+        "At a bakery",
+        "At a garage",
+        "At a library",
+        "At a playground"
+      ],
+      "answer": "At a library",
+      "explain": "A library is a place where people can borrow books."
+    },
+    {
+      "id": "g1ss-007",
+      "level": 1,
+      "q": "What is a kind way to speak to a classmate?",
+      "options": [
+        "Shout over them",
+        "Use a friendly voice",
+        "Laugh at their mistake",
+        "Take their things"
+      ],
+      "answer": "Use a friendly voice",
+      "explain": "Using a friendly voice shows respect for a classmate."
+    },
+    {
+      "id": "g1ss-008",
+      "level": 1,
+      "q": "Which place is usually part of a neighborhood?",
+      "options": [
+        "A mountain cave",
+        "A deep ocean",
+        "A space station",
+        "A nearby park"
+      ],
+      "answer": "A nearby park",
+      "explain": "A neighborhood may have a park for people to visit."
+    },
+    {
+      "id": "g1ss-009",
+      "level": 2,
+      "q": "What tool does a doctor use to listen to a heartbeat?",
+      "options": [
+        "A paintbrush",
+        "A stethoscope",
+        "A shovel",
+        "A ruler"
+      ],
+      "answer": "A stethoscope",
+      "explain": "A doctor can use a stethoscope to listen to a heartbeat."
+    },
+    {
+      "id": "g1ss-010",
+      "level": 2,
+      "q": "Who brings letters and packages to homes?",
+      "options": [
+        "A coach",
+        "A dentist",
+        "A crossing guard",
+        "A mail carrier"
+      ],
+      "answer": "A mail carrier",
+      "explain": "A mail carrier delivers letters and packages to many homes."
+    },
+    {
+      "id": "g1ss-011",
+      "level": 2,
+      "q": "Why do students line up before leaving the classroom?",
+      "options": [
+        "To make the room louder",
+        "To hide their backpacks",
+        "To leave together in an orderly way",
+        "To make the hallway messy"
+      ],
+      "answer": "To leave together in an orderly way",
+      "explain": "A line helps a class move together in an orderly way."
+    },
+    {
+      "id": "g1ss-012",
+      "level": 2,
+      "q": "Which item is a want rather than something people need to live?",
+      "options": [
+        "Air",
+        "Food",
+        "A safe home",
+        "A toy train"
+      ],
+      "answer": "A toy train",
+      "explain": "A toy train can be fun, but it is a want rather than a basic need."
+    },
+    {
+      "id": "g1ss-013",
+      "level": 2,
+      "q": "What tool might a carpenter use to hit a nail?",
+      "options": [
+        "A hammer",
+        "A spoon",
+        "A thermometer",
+        "A watering can"
+      ],
+      "answer": "A hammer",
+      "explain": "A carpenter can use a hammer to tap a nail into wood."
+    },
+    {
+      "id": "g1ss-014",
+      "level": 2,
+      "q": "What should you do when a classmate is speaking?",
+      "options": [
+        "Turn away and yell",
+        "Listen without interrupting",
+        "Grab their pencil",
+        "Talk over every word"
+      ],
+      "answer": "Listen without interrupting",
+      "explain": "Listening while a classmate speaks is a respectful choice."
+    },
+    {
+      "id": "g1ss-015",
+      "level": 2,
+      "q": "What does a crossing guard help children do?",
+      "options": [
+        "Bake bread",
+        "Fix a roof",
+        "Cross a street safely",
+        "Check out library books"
+      ],
+      "answer": "Cross a street safely",
+      "explain": "A crossing guard helps people cross streets safely."
+    },
+    {
+      "id": "g1ss-016",
+      "level": 2,
+      "q": "What do people often find at a grocery store?",
+      "options": [
+        "Fresh food",
+        "Fire trucks",
+        "School desks",
+        "Library cards"
+      ],
+      "answer": "Fresh food",
+      "explain": "Grocery stores sell food that people can take home."
+    },
+    {
+      "id": "g1ss-017",
+      "level": 3,
+      "q": "What is one way a family can care for a shared home?",
+      "options": [
+        "Leave every room messy",
+        "Put toys away after playing",
+        "Break the chairs",
+        "Hide all the dishes"
+      ],
+      "answer": "Put toys away after playing",
+      "explain": "Putting toys away helps keep a shared home neat and safe."
+    },
+    {
+      "id": "g1ss-018",
+      "level": 3,
+      "q": "Which helper grows or cares for plants and crops?",
+      "options": [
+        "A dentist",
+        "A librarian",
+        "A farmer",
+        "A bus driver"
+      ],
+      "answer": "A farmer",
+      "explain": "Farmers grow crops that can become food."
+    },
+    {
+      "id": "g1ss-019",
+      "level": 3,
+      "q": "Why do people use a map of a neighborhood?",
+      "options": [
+        "To cook dinner",
+        "To find places and routes",
+        "To plant a garden",
+        "To measure a heartbeat"
+      ],
+      "answer": "To find places and routes",
+      "explain": "A map can show where places are and how to get to them."
+    },
+    {
+      "id": "g1ss-020",
+      "level": 3,
+      "q": "What is a helpful reason for a rule to walk indoors?",
+      "options": [
+        "It helps people stay safe",
+        "It makes books disappear",
+        "It keeps everyone from learning",
+        "It makes the floor slippery"
+      ],
+      "answer": "It helps people stay safe",
+      "explain": "Walking indoors can help prevent bumps and falls."
+    },
+    {
+      "id": "g1ss-021",
+      "level": 3,
+      "q": "Which is a need that helps keep people warm in cold weather?",
+      "options": [
+        "A comic book",
+        "A game token",
+        "A warm coat",
+        "A balloon"
+      ],
+      "answer": "A warm coat",
+      "explain": "A warm coat helps protect people from cold weather."
+    },
+    {
+      "id": "g1ss-022",
+      "level": 3,
+      "q": "Which is a respectful way to share classroom supplies?",
+      "options": [
+        "Keep every crayon for yourself",
+        "Hide a classmate's scissors",
+        "Throw pencils across the room",
+        "Ask before borrowing and return it"
+      ],
+      "answer": "Ask before borrowing and return it",
+      "explain": "Asking before borrowing and returning supplies shows respect."
+    },
+    {
+      "id": "g1ss-023",
+      "level": 3,
+      "q": "Which tool helps a gardener water plants?",
+      "options": [
+        "A watering can",
+        "A lunch tray",
+        "A book bag",
+        "A traffic light"
+      ],
+      "answer": "A watering can",
+      "explain": "A gardener can use a watering can to give plants water."
+    },
+    {
+      "id": "g1ss-024",
+      "level": 3,
+      "q": "What can neighbors do to care for a shared park?",
+      "options": [
+        "Drop litter on the grass",
+        "Pull down the signs",
+        "Leave broken glass behind",
+        "Put trash in a bin"
+      ],
+      "answer": "Put trash in a bin",
+      "explain": "Putting trash in a bin helps keep a shared park clean."
+    },
+    {
+      "id": "g1ss-025",
+      "level": 4,
+      "q": "Which object is more likely to help someone communicate today than long ago?",
+      "options": [
+        "A smartphone",
+        "A stone bowl",
+        "A wooden spoon",
+        "A clay pot"
+      ],
+      "answer": "A smartphone",
+      "explain": "People today can use smartphones to send messages quickly."
+    },
+    {
+      "id": "g1ss-026",
+      "level": 4,
+      "q": "What can a firefighter wear to help protect the body from heat?",
+      "options": [
+        "A paper crown",
+        "Protective clothing",
+        "A beach towel",
+        "A party hat"
+      ],
+      "answer": "Protective clothing",
+      "explain": "Firefighters wear protective clothing to help keep themselves safe."
+    },
+    {
+      "id": "g1ss-027",
+      "level": 4,
+      "q": "A family looks at an old photo of a grandparent as a child. What does the photo show?",
+      "options": [
+        "Only the future",
+        "A made-up weather report",
+        "Something from the past",
+        "A map of another planet"
+      ],
+      "answer": "Something from the past",
+      "explain": "An old photo can show people or places from the past."
+    },
+    {
+      "id": "g1ss-028",
+      "level": 4,
+      "q": "Why might a school have a rule to raise a hand before speaking?",
+      "options": [
+        "So nobody can talk",
+        "So lessons have no ideas",
+        "So students can leave class",
+        "So people can take turns speaking"
+      ],
+      "answer": "So people can take turns speaking",
+      "explain": "Taking turns helps everyone have a chance to speak and listen."
+    },
+    {
+      "id": "g1ss-029",
+      "level": 4,
+      "q": "Which place often has a fire truck ready to help put out fires?",
+      "options": [
+        "A library",
+        "A fire station",
+        "A grocery store",
+        "A playground"
+      ],
+      "answer": "A fire station",
+      "explain": "Firefighters and fire trucks are often based at a fire station."
+    },
+    {
+      "id": "g1ss-030",
+      "level": 4,
+      "q": "A class is choosing between two games. Which is a fair way for everyone to help decide?",
+      "options": [
+        "Let everyone vote",
+        "Let one student choose for everyone",
+        "Hide one of the choices",
+        "Change the choices after the vote"
+      ],
+      "answer": "Let everyone vote",
+      "explain": "Voting lets each class member share a choice in a fair way."
+    },
+    {
+      "id": "g1ss-031",
+      "level": 4,
+      "q": "What is one way children can show care for their neighborhood?",
+      "options": [
+        "Draw on a neighbor's door",
+        "Leave toys in the street",
+        "Break a park bench",
+        "Help keep a nearby area clean"
+      ],
+      "answer": "Help keep a nearby area clean",
+      "explain": "Helping keep a nearby area clean is one way to care for a neighborhood."
+    },
+    {
+      "id": "g1ss-032",
+      "level": 4,
+      "q": "Which helper uses a bus to take students toward school?",
+      "options": [
+        "A baker",
+        "A gardener",
+        "A bus driver",
+        "A dentist"
+      ],
+      "answer": "A bus driver",
+      "explain": "A bus driver drives a bus and follows road safety rules."
+    },
+    {
+      "id": "g1ss-033",
+      "level": 5,
+      "q": "A town adds a crosswalk near a school. What is one reason it can help?",
+      "options": [
+        "It makes cars disappear",
+        "It gives students new books",
+        "It tells people where to cross",
+        "It turns the road into a playground"
+      ],
+      "answer": "It tells people where to cross",
+      "explain": "A marked crosswalk shows a place where people can cross the street."
+    },
+    {
+      "id": "g1ss-034",
+      "level": 5,
+      "q": "How can listening to a grandparent's story help a child learn about the past?",
+      "options": [
+        "It changes yesterday into tomorrow",
+        "It shows how to fix a bicycle",
+        "It makes every old story a rule",
+        "It shares a memory from an earlier time"
+      ],
+      "answer": "It shares a memory from an earlier time",
+      "explain": "A grandparent's memory can tell what life was like at an earlier time."
+    },
+    {
+      "id": "g1ss-035",
+      "level": 5,
+      "q": "A class shares markers for an art activity. What helps the group use them fairly?",
+      "options": [
+        "Students take turns using them",
+        "One child hides them all",
+        "Everyone grabs at once",
+        "The class throws them away"
+      ],
+      "answer": "Students take turns using them",
+      "explain": "Taking turns lets classmates share markers fairly."
+    },
+    {
+      "id": "g1ss-036",
+      "level": 5,
+      "q": "What is one way a town's people can help make a shared rule work?",
+      "options": [
+        "Ignore it whenever they want",
+        "Learn the rule and follow it",
+        "Tell others to break it",
+        "Hide the rule from everyone"
+      ],
+      "answer": "Learn the rule and follow it",
+      "explain": "When people learn and follow a shared rule, it can help the community."
+    },
+    {
+      "id": "g1ss-037",
+      "level": 5,
+      "q": "A neighborhood has a clinic. Which helper might work there to care for sick people?",
+      "options": [
+        "A mail carrier",
+        "A gardener",
+        "A bus rider",
+        "A health-care worker"
+      ],
+      "answer": "A health-care worker",
+      "explain": "Health-care workers help people with their health at places such as clinics."
+    },
+    {
+      "id": "g1ss-038",
+      "level": 5,
+      "q": "Which pair shows how communication tools changed over time?",
+      "options": [
+        "Old phone, new phone",
+        "Old shoes, new shoes",
+        "Old book, new book",
+        "Old car, new car"
+      ],
+      "answer": "Old phone, new phone",
+      "explain": "Comparing phones from different times shows how communication tools have changed."
+    },
+    {
+      "id": "g1ss-039",
+      "level": 5,
+      "q": "A neighbor has a different idea during a group talk. What is a respectful response?",
+      "options": [
+        "Tell the neighbor to go away",
+        "Listen calmly and take turns",
+        "Make fun of the idea",
+        "Shout until the neighbor stops"
+      ],
+      "answer": "Listen calmly and take turns",
+      "explain": "Listening calmly to a different idea shows respect."
+    },
+    {
+      "id": "g1ss-040",
+      "level": 5,
+      "q": "A student wants a new toy but also needs lunch. Which should be cared for first as a basic need?",
+      "options": [
+        "Lunch",
+        "A toy collection",
+        "A game card",
+        "A shiny marble"
+      ],
+      "answer": "Lunch",
+      "explain": "Food is a basic need, while a new toy is a want."
+    }
+  ]
+}

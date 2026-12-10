@@ -1,0 +1,528 @@
+{
+  "id": "manus-grade1-science",
+  "subject": "science",
+  "grade": 1,
+  "title": "Science (grade 1)",
+  "questions": [
+    {
+      "id": "manus-g1-science-01",
+      "level": 1,
+      "q": "What should a pet dog have to drink?",
+      "options": [
+        "A bone",
+        "A soft bed",
+        "Fresh water",
+        "A ball"
+      ],
+      "answer": "Fresh water",
+      "explain": "Dogs need clean water to drink and stay healthy."
+    },
+    {
+      "id": "manus-g1-science-02",
+      "level": 1,
+      "q": "Which body parts help you see a rainbow?",
+      "options": [
+        "Eyes",
+        "Ears",
+        "Nose",
+        "Elbows"
+      ],
+      "answer": "Eyes",
+      "explain": "Our eyes help us see colors and shapes."
+    },
+    {
+      "id": "manus-g1-science-03",
+      "level": 1,
+      "q": "Which part of a plant takes in water from the soil?",
+      "options": [
+        "Stem",
+        "Flower",
+        "Leaf",
+        "Roots"
+      ],
+      "answer": "Roots",
+      "explain": "A plant's roots take in water from the soil."
+    },
+    {
+      "id": "manus-g1-science-04",
+      "level": 1,
+      "q": "What kind of weather means water is falling from clouds?",
+      "options": [
+        "Sunny",
+        "Rainy",
+        "Snowy",
+        "Windy"
+      ],
+      "answer": "Rainy",
+      "explain": "On a rainy day, drops of water fall from clouds."
+    },
+    {
+      "id": "manus-g1-science-05",
+      "level": 1,
+      "q": "What gives Earth much of its light during the day?",
+      "options": [
+        "The Moon",
+        "The Sun",
+        "A lamp",
+        "A toy flashlight"
+      ],
+      "answer": "The Sun",
+      "explain": "The Sun is the star that gives Earth light and warmth."
+    },
+    {
+      "id": "manus-g1-science-06",
+      "level": 1,
+      "q": "Which body parts help you hear a song?",
+      "options": [
+        "Nose",
+        "Eyes",
+        "Skin",
+        "Ears"
+      ],
+      "answer": "Ears",
+      "explain": "Our ears help us hear sounds like music."
+    },
+    {
+      "id": "manus-g1-science-07",
+      "level": 1,
+      "q": "What color are many healthy leaves?",
+      "options": [
+        "Green",
+        "Yellow",
+        "Red",
+        "Blue"
+      ],
+      "answer": "Green",
+      "explain": "Many leaves look green and use sunlight to help a plant make food."
+    },
+    {
+      "id": "manus-g1-science-08",
+      "level": 1,
+      "q": "In many places, which season is often cold and snowy?",
+      "options": [
+        "Summer",
+        "Spring",
+        "Winter",
+        "Autumn"
+      ],
+      "answer": "Winter",
+      "explain": "Winter is the cold season in many places, and some places get snow."
+    },
+    {
+      "id": "manus-g1-science-09",
+      "level": 2,
+      "q": "Which thing does a pet cat need to eat?",
+      "options": [
+        "A toy",
+        "A bicycle",
+        "Paint",
+        "Cat food"
+      ],
+      "answer": "Cat food",
+      "explain": "Cats need suitable food and clean water to stay healthy."
+    },
+    {
+      "id": "manus-g1-science-10",
+      "level": 2,
+      "q": "Which sense do you use to smell a flower?",
+      "options": [
+        "Seeing",
+        "Hearing",
+        "Smelling",
+        "Touching"
+      ],
+      "answer": "Smelling",
+      "explain": "Your nose helps you notice the smell of a flower."
+    },
+    {
+      "id": "manus-g1-science-11",
+      "level": 2,
+      "q": "What does a plant's stem help carry from the roots toward the leaves?",
+      "options": [
+        "Rocks",
+        "Water",
+        "Sand",
+        "Toy cars"
+      ],
+      "answer": "Water",
+      "explain": "A plant's stem helps move water from the roots to other parts."
+    },
+    {
+      "id": "manus-g1-science-12",
+      "level": 2,
+      "q": "What can help keep your neck warm on a cold day?",
+      "options": [
+        "A scarf",
+        "A swimsuit",
+        "Sandals",
+        "Shorts"
+      ],
+      "answer": "A scarf",
+      "explain": "A warm scarf can help keep your neck cozy in cold weather."
+    },
+    {
+      "id": "manus-g1-science-13",
+      "level": 2,
+      "q": "Which body part blinks to help keep dust out of your eyes?",
+      "options": [
+        "Knees",
+        "Ears",
+        "Eyelids",
+        "Toes"
+      ],
+      "answer": "Eyelids",
+      "explain": "Your eyelids blink and help protect your eyes from dust."
+    },
+    {
+      "id": "manus-g1-science-14",
+      "level": 2,
+      "q": "Which part of your body helps you taste an apple?",
+      "options": [
+        "Elbow",
+        "Tongue",
+        "Knee",
+        "Heel"
+      ],
+      "answer": "Tongue",
+      "explain": "Your tongue helps you taste food such as an apple."
+    },
+    {
+      "id": "manus-g1-science-15",
+      "level": 2,
+      "q": "What happens to an ice cube left in a warm room?",
+      "options": [
+        "It grows fur",
+        "It becomes wood",
+        "It turns into a rock",
+        "It melts into water"
+      ],
+      "answer": "It melts into water",
+      "explain": "Ice melts into liquid water when it gets warm enough."
+    },
+    {
+      "id": "manus-g1-science-16",
+      "level": 2,
+      "q": "Where might a bird lay its eggs?",
+      "options": [
+        "In a nest",
+        "In an oven",
+        "In a backpack",
+        "In a mailbox"
+      ],
+      "answer": "In a nest",
+      "explain": "Many birds lay their eggs in a nest."
+    },
+    {
+      "id": "manus-g1-science-17",
+      "level": 3,
+      "q": "Which part of many plants can grow into a fruit with seeds?",
+      "options": [
+        "Root",
+        "Flower",
+        "Leaf",
+        "Stone"
+      ],
+      "answer": "Flower",
+      "explain": "In many plants, a flower can grow into a fruit that holds seeds."
+    },
+    {
+      "id": "manus-g1-science-18",
+      "level": 3,
+      "q": "What kind of day can help a kite move through the air?",
+      "options": [
+        "Rainy",
+        "Snowy",
+        "Still with no breeze",
+        "Breezy"
+      ],
+      "answer": "Breezy",
+      "explain": "A breeze can help a kite move through the air."
+    },
+    {
+      "id": "manus-g1-science-19",
+      "level": 3,
+      "q": "What do you use to feel that a blanket is soft?",
+      "options": [
+        "Your skin",
+        "Your ears",
+        "Your nose",
+        "Your eyes"
+      ],
+      "answer": "Your skin",
+      "explain": "Your skin helps you feel whether a blanket is soft or rough."
+    },
+    {
+      "id": "manus-g1-science-20",
+      "level": 3,
+      "q": "Which thing is often made from wood?",
+      "options": [
+        "A cloud",
+        "A puddle",
+        "A chair",
+        "A rainbow"
+      ],
+      "answer": "A chair",
+      "explain": "Many chairs are made from wood, though some are made from other materials."
+    },
+    {
+      "id": "manus-g1-science-21",
+      "level": 3,
+      "q": "Which item can soak up a small spill of water?",
+      "options": [
+        "A sponge",
+        "A stone",
+        "A metal spoon",
+        "A glass marble"
+      ],
+      "answer": "A sponge",
+      "explain": "A sponge can soak up water from a small spill."
+    },
+    {
+      "id": "manus-g1-science-22",
+      "level": 3,
+      "q": "Why do green plants use sunlight?",
+      "options": [
+        "To make sounds",
+        "To grow wheels",
+        "To help make their food",
+        "To turn into animals"
+      ],
+      "answer": "To help make their food",
+      "explain": "Green plants use sunlight to help make their own food."
+    },
+    {
+      "id": "manus-g1-science-23",
+      "level": 3,
+      "q": "On a clear night, which far-away lights may you see in the sky?",
+      "options": [
+        "Leaves",
+        "Stars",
+        "Rocks",
+        "Fish"
+      ],
+      "answer": "Stars",
+      "explain": "Stars are far away and can look like tiny lights in the night sky."
+    },
+    {
+      "id": "manus-g1-science-24",
+      "level": 3,
+      "q": "What material is a stretchy rubber band made from?",
+      "options": [
+        "Stone",
+        "Glass",
+        "Paper",
+        "Rubber"
+      ],
+      "answer": "Rubber",
+      "explain": "Rubber can stretch, so it is useful for making rubber bands."
+    },
+    {
+      "id": "manus-g1-science-25",
+      "level": 4,
+      "q": "Which tool tells how hot or cold the air is?",
+      "options": [
+        "Rain gauge",
+        "Ruler",
+        "Compass",
+        "Thermometer"
+      ],
+      "answer": "Thermometer",
+      "explain": "A thermometer measures how hot or cold something is."
+    },
+    {
+      "id": "manus-g1-science-26",
+      "level": 4,
+      "q": "What may happen to a small puddle on a warm sunny day?",
+      "options": [
+        "It may turn into a tree",
+        "It may dry up",
+        "It may become a toy",
+        "It may grow feathers"
+      ],
+      "answer": "It may dry up",
+      "explain": "Sun warmth can help puddle water dry up over time."
+    },
+    {
+      "id": "manus-g1-science-27",
+      "level": 4,
+      "q": "Which classroom item is often made from paper?",
+      "options": [
+        "A stone",
+        "A puddle",
+        "A book",
+        "A metal spoon"
+      ],
+      "answer": "A book",
+      "explain": "Many books have pages made from paper."
+    },
+    {
+      "id": "manus-g1-science-28",
+      "level": 4,
+      "q": "How can a toy make a shadow on a sunny floor?",
+      "options": [
+        "It blocks some sunlight",
+        "It makes a loud sound",
+        "It drinks water",
+        "It blows the wind"
+      ],
+      "answer": "It blocks some sunlight",
+      "explain": "A shadow forms where an object blocks some light."
+    },
+    {
+      "id": "manus-g1-science-29",
+      "level": 4,
+      "q": "Which part of a plant holds leaves up above the roots?",
+      "options": [
+        "Flower",
+        "Stem",
+        "Seed",
+        "Soil"
+      ],
+      "answer": "Stem",
+      "explain": "A plant's stem supports its leaves and connects them to the roots."
+    },
+    {
+      "id": "manus-g1-science-30",
+      "level": 4,
+      "q": "Which hard part of your body helps protect your brain?",
+      "options": [
+        "Skull",
+        "Thumb",
+        "Tooth",
+        "Kneecap"
+      ],
+      "answer": "Skull",
+      "explain": "Your skull surrounds and helps protect your brain."
+    },
+    {
+      "id": "manus-g1-science-31",
+      "level": 4,
+      "q": "What happens to water when it gets cold enough in a freezer?",
+      "options": [
+        "It turns to paper",
+        "It becomes a cloud indoors",
+        "It grows leaves",
+        "It freezes into ice"
+      ],
+      "answer": "It freezes into ice",
+      "explain": "Water freezes into ice when it gets cold enough."
+    },
+    {
+      "id": "manus-g1-science-32",
+      "level": 4,
+      "q": "What makes day and night happen on Earth?",
+      "options": [
+        "The Sun turns off",
+        "Clouds cover the whole sky",
+        "Earth spins",
+        "The Moon makes the Sun move"
+      ],
+      "answer": "Earth spins",
+      "explain": "As Earth spins, different places face the Sun in daytime and turn away at night."
+    },
+    {
+      "id": "manus-g1-science-33",
+      "level": 5,
+      "q": "Why do many birds build nests for their eggs and chicks?",
+      "options": [
+        "To store rocks",
+        "To make rain",
+        "To help keep them safe",
+        "To hide from the Sun"
+      ],
+      "answer": "To help keep them safe",
+      "explain": "Many birds use nests to help protect their eggs and young chicks."
+    },
+    {
+      "id": "manus-g1-science-34",
+      "level": 5,
+      "q": "If you cannot see the air, what might show that wind is blowing?",
+      "options": [
+        "A rock melting",
+        "A shadow disappearing",
+        "Water turning to ice",
+        "Leaves moving on a tree"
+      ],
+      "answer": "Leaves moving on a tree",
+      "explain": "Moving leaves can show that wind is blowing through the air."
+    },
+    {
+      "id": "manus-g1-science-35",
+      "level": 5,
+      "q": "Which plant part spreads out to catch sunlight?",
+      "options": [
+        "Leaves",
+        "Roots",
+        "Seeds",
+        "Stones"
+      ],
+      "answer": "Leaves",
+      "explain": "Leaves spread out to catch sunlight that helps the plant make food."
+    },
+    {
+      "id": "manus-g1-science-36",
+      "level": 5,
+      "q": "A lamp shines on a toy in front of a wall. If you move the toy sideways, what happens to its shadow?",
+      "options": [
+        "It moves across the wall",
+        "It stays in the same place",
+        "It changes into a reflection",
+        "It disappears even though the lamp stays on"
+      ],
+      "answer": "It moves across the wall",
+      "explain": "Moving the toy sideways also moves the shadow it makes on the wall."
+    },
+    {
+      "id": "manus-g1-science-37",
+      "level": 5,
+      "q": "What do fish use to take oxygen from the water?",
+      "options": [
+        "Ears",
+        "Leaves",
+        "Paws",
+        "Gills"
+      ],
+      "answer": "Gills",
+      "explain": "Fish use gills to take oxygen from the water around them."
+    },
+    {
+      "id": "manus-g1-science-38",
+      "level": 5,
+      "q": "What three things help many seeds begin to grow?",
+      "options": [
+        "Paint, toys, and sand",
+        "Ice, rocks, and music",
+        "Water, air, and warmth",
+        "Shoes, paper, and wind"
+      ],
+      "answer": "Water, air, and warmth",
+      "explain": "Many seeds begin growing when they get water, air, and enough warmth."
+    },
+    {
+      "id": "manus-g1-science-39",
+      "level": 5,
+      "q": "About how long does Earth take to spin once, making one day?",
+      "options": [
+        "About 24 hours",
+        "About 12 hours",
+        "About one week",
+        "About one year"
+      ],
+      "answer": "About 24 hours",
+      "explain": "Earth takes about 24 hours to spin once."
+    },
+    {
+      "id": "manus-g1-science-40",
+      "level": 5,
+      "q": "In many places, what season brings cooler days and changing leaf colors?",
+      "options": [
+        "Summer",
+        "Autumn",
+        "Spring",
+        "Winter"
+      ],
+      "answer": "Autumn",
+      "explain": "In many places, leaves change color as autumn days become cooler."
+    }
+  ]
+}

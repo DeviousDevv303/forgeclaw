@@ -1,0 +1,528 @@
+{
+  "id": "manus-grade1-geography",
+  "subject": "geography",
+  "grade": 1,
+  "title": "Geography (grade 1)",
+  "questions": [
+    {
+      "id": "g1geo-01",
+      "level": 1,
+      "q": "Which place is a body of water surrounded by land?",
+      "options": [
+        "A lake",
+        "A hill",
+        "A desert",
+        "A road"
+      ],
+      "answer": "A lake",
+      "explain": "A lake is water surrounded by land."
+    },
+    {
+      "id": "g1geo-02",
+      "level": 1,
+      "q": "What can you use to find places on paper?",
+      "options": [
+        "A spoon",
+        "A blanket",
+        "A map",
+        "A shoe"
+      ],
+      "answer": "A map",
+      "explain": "A map is a drawing that helps show where places are."
+    },
+    {
+      "id": "g1geo-03",
+      "level": 1,
+      "q": "Which landform is usually higher and steeper than a hill?",
+      "options": [
+        "A mountain",
+        "A pond",
+        "A beach",
+        "A river"
+      ],
+      "answer": "A mountain",
+      "explain": "A mountain is a high part of the land that often has steep sides."
+    },
+    {
+      "id": "g1geo-04",
+      "level": 1,
+      "q": "What is a globe?",
+      "options": [
+        "A kind of river",
+        "A flat map",
+        "A tall hill",
+        "A round model of Earth"
+      ],
+      "answer": "A round model of Earth",
+      "explain": "A globe is a round model that shows Earth."
+    },
+    {
+      "id": "g1geo-05",
+      "level": 1,
+      "q": "Which one is land?",
+      "options": [
+        "A hill",
+        "The ocean",
+        "A lake",
+        "A puddle"
+      ],
+      "answer": "A hill",
+      "explain": "A hill is a raised part of the land."
+    },
+    {
+      "id": "g1geo-06",
+      "level": 1,
+      "q": "Which direction is opposite east?",
+      "options": [
+        "North",
+        "West",
+        "South",
+        "Up"
+      ],
+      "answer": "West",
+      "explain": "West is the direction opposite east."
+    },
+    {
+      "id": "g1geo-07",
+      "level": 1,
+      "q": "What is a river?",
+      "options": [
+        "A wide road",
+        "A small mountain",
+        "Water that flows in a channel",
+        "A group of houses"
+      ],
+      "answer": "Water that flows in a channel",
+      "explain": "A river is water that flows across land in a channel."
+    },
+    {
+      "id": "g1geo-08",
+      "level": 1,
+      "q": "Where do many people live?",
+      "options": [
+        "In the sky",
+        "Under the ocean",
+        "On a cloud",
+        "In homes on land"
+      ],
+      "answer": "In homes on land",
+      "explain": "Many people live in homes built on land."
+    },
+    {
+      "id": "g1geo-09",
+      "level": 2,
+      "q": "What color often shows water on a map?",
+      "options": [
+        "Pink",
+        "Brown",
+        "Blue",
+        "Orange"
+      ],
+      "answer": "Blue",
+      "explain": "Maps often use blue to show water."
+    },
+    {
+      "id": "g1geo-10",
+      "level": 2,
+      "q": "Which is one of Earth's large oceans?",
+      "options": [
+        "Pacific Ocean",
+        "Sahara Ocean",
+        "Alpine Ocean",
+        "Prairie Ocean"
+      ],
+      "answer": "Pacific Ocean",
+      "explain": "The Pacific Ocean is one of Earth's large oceans."
+    },
+    {
+      "id": "g1geo-11",
+      "level": 2,
+      "q": "What is an island?",
+      "options": [
+        "A deep valley",
+        "Land with water all around it",
+        "A river bend",
+        "A very large lake"
+      ],
+      "answer": "Land with water all around it",
+      "explain": "An island is land with water all around it."
+    },
+    {
+      "id": "g1geo-12",
+      "level": 2,
+      "q": "Which direction is opposite north?",
+      "options": [
+        "East",
+        "West",
+        "Up",
+        "South"
+      ],
+      "answer": "South",
+      "explain": "South is the direction opposite north."
+    },
+    {
+      "id": "g1geo-13",
+      "level": 2,
+      "q": "What do we call land next to an ocean or sea?",
+      "options": [
+        "A coast",
+        "A valley",
+        "A river",
+        "A lake"
+      ],
+      "answer": "A coast",
+      "explain": "A coast is the land along an ocean or sea."
+    },
+    {
+      "id": "g1geo-14",
+      "level": 2,
+      "q": "What does a map key help you understand?",
+      "options": [
+        "The symbols on a map",
+        "How to fold a map",
+        "The weather tomorrow",
+        "How deep a book is"
+      ],
+      "answer": "The symbols on a map",
+      "explain": "A map key explains what the map's symbols mean."
+    },
+    {
+      "id": "g1geo-15",
+      "level": 2,
+      "q": "Which landform is a low area between hills or mountains?",
+      "options": [
+        "An island",
+        "A valley",
+        "An ocean",
+        "A lake"
+      ],
+      "answer": "A valley",
+      "explain": "A valley is a low area between hills or mountains."
+    },
+    {
+      "id": "g1geo-16",
+      "level": 2,
+      "q": "What is a good place to look for your town on a map?",
+      "options": [
+        "A map of the whole solar system",
+        "A map of a different planet",
+        "A map of your area",
+        "A picture of a sandwich"
+      ],
+      "answer": "A map of your area",
+      "explain": "A map of your area can show where your town is."
+    },
+    {
+      "id": "g1geo-17",
+      "level": 3,
+      "q": "Which continent is the United States part of?",
+      "options": [
+        "Africa",
+        "Europe",
+        "Asia",
+        "North America"
+      ],
+      "answer": "North America",
+      "explain": "The United States is in North America."
+    },
+    {
+      "id": "g1geo-18",
+      "level": 3,
+      "q": "Which is the biggest kind of water named here?",
+      "options": [
+        "A puddle",
+        "A cup",
+        "A bathtub",
+        "An ocean"
+      ],
+      "answer": "An ocean",
+      "explain": "An ocean is a very large body of salt water."
+    },
+    {
+      "id": "g1geo-19",
+      "level": 3,
+      "q": "If you face north, which direction is on your right?",
+      "options": [
+        "West",
+        "South",
+        "East",
+        "North"
+      ],
+      "answer": "East",
+      "explain": "When you face north, east is on your right."
+    },
+    {
+      "id": "g1geo-20",
+      "level": 3,
+      "q": "Which landform is higher than the land around it but usually lower and rounder than a mountain?",
+      "options": [
+        "A hill",
+        "An ocean",
+        "A river",
+        "A plain of water"
+      ],
+      "answer": "A hill",
+      "explain": "A hill is raised land that is usually lower and rounder than a mountain."
+    },
+    {
+      "id": "g1geo-21",
+      "level": 3,
+      "q": "Which ocean lies between North America and Europe?",
+      "options": [
+        "Indian Ocean",
+        "Atlantic Ocean",
+        "Arctic Ocean",
+        "Pacific Ocean"
+      ],
+      "answer": "Atlantic Ocean",
+      "explain": "The Atlantic Ocean lies between North America and Europe."
+    },
+    {
+      "id": "g1geo-22",
+      "level": 3,
+      "q": "What can a map show with a small picture of a house?",
+      "options": [
+        "The sound of a house",
+        "The age of every person",
+        "A place where a house is",
+        "How warm the house feels"
+      ],
+      "answer": "A place where a house is",
+      "explain": "A map symbol can show where a house or other place is."
+    },
+    {
+      "id": "g1geo-23",
+      "level": 3,
+      "q": "What is a continent?",
+      "options": [
+        "A large area of land",
+        "A kind of cloud",
+        "A small road",
+        "A narrow river"
+      ],
+      "answer": "A large area of land",
+      "explain": "A continent is one of Earth's very large areas of land."
+    },
+    {
+      "id": "g1geo-24",
+      "level": 3,
+      "q": "Where might people build homes in a town?",
+      "options": [
+        "On the bottom of a lake",
+        "On the side of a moving river",
+        "On a floating cloud",
+        "On stable land near roads and other homes"
+      ],
+      "answer": "On stable land near roads and other homes",
+      "explain": "People often build homes on stable land near roads and other homes."
+    },
+    {
+      "id": "g1geo-25",
+      "level": 4,
+      "q": "What does a compass rose on a map usually show?",
+      "options": [
+        "The map's paper size",
+        "The map's age",
+        "The names of all rivers",
+        "The directions"
+      ],
+      "answer": "The directions",
+      "explain": "A compass rose helps show directions on a map."
+    },
+    {
+      "id": "g1geo-26",
+      "level": 4,
+      "q": "Which continent is south of Europe and across the Mediterranean Sea?",
+      "options": [
+        "Antarctica",
+        "Australia",
+        "Africa",
+        "South America"
+      ],
+      "answer": "Africa",
+      "explain": "Africa lies south of Europe, across the Mediterranean Sea."
+    },
+    {
+      "id": "g1geo-27",
+      "level": 4,
+      "q": "What is the imaginary line that circles Earth halfway between the North and South Poles?",
+      "options": [
+        "The Equator",
+        "The North Pole",
+        "A compass rose",
+        "A map key"
+      ],
+      "answer": "The Equator",
+      "explain": "The Equator circles Earth halfway between the North and South Poles."
+    },
+    {
+      "id": "g1geo-28",
+      "level": 4,
+      "q": "On a map, a blue line with a river symbol most likely marks what?",
+      "options": [
+        "A mountain peak",
+        "A town square",
+        "A train station",
+        "A river"
+      ],
+      "answer": "A river",
+      "explain": "A blue line with a river symbol can mark a river on a map."
+    },
+    {
+      "id": "g1geo-29",
+      "level": 4,
+      "q": "Which continent is the largest by land area?",
+      "options": [
+        "Europe",
+        "Asia",
+        "Australia",
+        "Antarctica"
+      ],
+      "answer": "Asia",
+      "explain": "Asia is the largest continent by land area."
+    },
+    {
+      "id": "g1geo-30",
+      "level": 4,
+      "q": "If you face east, which direction is behind you?",
+      "options": [
+        "North",
+        "South",
+        "West",
+        "East"
+      ],
+      "answer": "West",
+      "explain": "When you face east, west is behind you."
+    },
+    {
+      "id": "g1geo-31",
+      "level": 4,
+      "q": "Why do many towns grow near rivers or lakes?",
+      "options": [
+        "People can get water nearby",
+        "The land is always flat",
+        "It never rains there",
+        "There are no roads there"
+      ],
+      "answer": "People can get water nearby",
+      "explain": "People have often settled near rivers and lakes because nearby water is useful."
+    },
+    {
+      "id": "g1geo-32",
+      "level": 4,
+      "q": "What is an atlas?",
+      "options": [
+        "A book of maps",
+        "A round model of Earth",
+        "A compass direction",
+        "A kind of mountain"
+      ],
+      "answer": "A book of maps",
+      "explain": "An atlas is a book that contains maps."
+    },
+    {
+      "id": "g1geo-33",
+      "level": 5,
+      "q": "A map shows your school and a park. What can the map help you find?",
+      "options": [
+        "The number of trees in every yard",
+        "The exact color of each building",
+        "Where the park is compared with the school",
+        "What children are saying"
+      ],
+      "answer": "Where the park is compared with the school",
+      "explain": "A map can help you see where the park is compared with the school."
+    },
+    {
+      "id": "g1geo-34",
+      "level": 5,
+      "q": "Which ocean is between Africa, Asia, and Australia?",
+      "options": [
+        "Arctic Ocean",
+        "Indian Ocean",
+        "Atlantic Ocean",
+        "Southern Ocean"
+      ],
+      "answer": "Indian Ocean",
+      "explain": "The Indian Ocean lies between Africa, Asia, and Australia."
+    },
+    {
+      "id": "g1geo-35",
+      "level": 5,
+      "q": "Which pair names a landform and a body of water?",
+      "options": [
+        "River and lake",
+        "Ocean and sea",
+        "Mountain and hill",
+        "Island and river"
+      ],
+      "answer": "Island and river",
+      "explain": "An island is land, and a river is flowing water."
+    },
+    {
+      "id": "g1geo-36",
+      "level": 5,
+      "q": "Toward which compass direction does the Sun usually appear to rise?",
+      "options": [
+        "East",
+        "North",
+        "West",
+        "South"
+      ],
+      "answer": "East",
+      "explain": "The Sun usually appears in the eastern sky in the morning."
+    },
+    {
+      "id": "g1geo-37",
+      "level": 5,
+      "q": "Which continent is an icy land at the bottom of many world maps?",
+      "options": [
+        "Europe",
+        "Antarctica",
+        "Africa",
+        "Asia"
+      ],
+      "answer": "Antarctica",
+      "explain": "Antarctica is the icy continent around the South Pole."
+    },
+    {
+      "id": "g1geo-38",
+      "level": 5,
+      "q": "What is one way a map and a globe are alike?",
+      "options": [
+        "Both are made of water",
+        "Both are houses",
+        "Both can show places on Earth",
+        "Both show only one country"
+      ],
+      "answer": "Both can show places on Earth",
+      "explain": "Maps and globes can both show places on Earth."
+    },
+    {
+      "id": "g1geo-39",
+      "level": 5,
+      "q": "What do we call land that has water on three sides and is joined to a larger area of land?",
+      "options": [
+        "A peninsula",
+        "An island",
+        "A lake",
+        "A valley"
+      ],
+      "answer": "A peninsula",
+      "explain": "A peninsula has water on three sides and connects to a larger area of land."
+    },
+    {
+      "id": "g1geo-40",
+      "level": 5,
+      "q": "Which statement about land and water on Earth is correct?",
+      "options": [
+        "Earth has no land",
+        "Earth has land and water",
+        "Earth is only one giant lake",
+        "All land is underwater"
+      ],
+      "answer": "Earth has land and water",
+      "explain": "Earth has both land and water."
+    }
+  ]
+}
