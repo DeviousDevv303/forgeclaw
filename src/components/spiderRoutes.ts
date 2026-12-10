@@ -15,21 +15,24 @@ import type { SpiderChannel, SpiderRun } from '../lib/spiderlings'
 
 export interface Pt { x: number; y: number }
 
-/** The seat, between the knees: the cable sockets start here. */
-export const SEAT: Pt = { x: 770, y: 505 }
-/** The circle at the throne's chest (the swirl): where every spider returns. */
-export const CHEST: Pt = { x: 760, y: 298 }
-/** The three painted cable sockets under the chair. One per channel. */
-const SOCKET: Record<SpiderChannel, Pt> = { browser: { x: 572, y: 610 }, network: { x: 770, y: 540 }, sandbox: { x: 958, y: 610 } }
-/** Glowing cable junctions on the painted floor. far = a floor cube, near = close to the chair (survives a phone's crop). */
+// Painting: the owner (left) and Layla (right) on two lattice thrones (2026-12-10). The spiders leave from the owner's seat and
+// come home to the green panel on his chest.
+/** The seat, between the owner's knees: the cable sockets start here. */
+export const SEAT: Pt = { x: 490, y: 790 }
+/** The green panel at the centre of the owner's chest: where every spider returns. */
+export const CHEST: Pt = { x: 495, y: 500 }
+/** Three points on the throne's seat front, one per channel. */
+const SOCKET: Record<SpiderChannel, Pt> = { browser: { x: 420, y: 850 }, network: { x: 495, y: 865 }, sandbox: { x: 575, y: 850 } }
+/** Bright junctions in the network lattice. far = out in the open lattice, near = in the gap between the thrones / on Layla's
+ * throne back, inside the faces window, so it survives a phone's crop (backdropFit keeps x 410–1150 on screen). */
 export const NODES: Record<SpiderChannel, { far: Pt; near: Pt }> = {
-  browser: { far: { x: 440, y: 655 }, near: { x: 548, y: 690 } },
-  sandbox: { far: { x: 1104, y: 660 }, near: { x: 996, y: 692 } },
-  network: { far: { x: 1335, y: 548 }, near: { x: 772, y: 648 } },
+  browser: { far: { x: 150, y: 380 }, near: { x: 800, y: 330 } },
+  sandbox: { far: { x: 1420, y: 380 }, near: { x: 1075, y: 285 } },
+  network: { far: { x: 1300, y: 180 }, near: { x: 795, y: 560 } },
 }
-/** Thigh-light lines on the painted armour: the way back up to the chest. */
-const HIP = { left: { x: 580, y: 548 } as Pt, right: { x: 955, y: 548 } as Pt }
-const LOWER_CHEST: Pt = { x: 764, y: 372 }
+/** The owner's knees: the way back up to the chest. */
+const HIP = { left: { x: 330, y: 760 } as Pt, right: { x: 640, y: 760 } as Pt }
+const LOWER_CHEST: Pt = { x: 495, y: 610 }
 
 /** Outbound is a stalk: a slow, low creep in bursts with statue freezes between them (owner's stealth pass), not a confident line. */
 export const OUT_MS = 3600
@@ -100,7 +103,10 @@ const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 
 export type Surface = 'floor' | 'chair' | 'wall'
 /** What a spider is standing on, from where it is on the painting: the throne's front faces, or the floor of the network. */
 export function surfaceAt(p: Pt): Surface {
-  return p.x > 470 && p.x < 1070 && p.y > 150 && p.y < 640 ? 'chair' : 'floor'
+  // the two thrones' silhouettes (backs above the armrests, then the wide bases): on them is 'chair', the open lattice is 'floor'
+  const owner = p.y >= 30 && (p.y < 620 ? p.x > 250 && p.x < 760 : p.x > 60 && p.x < 760)
+  const layla = p.y >= 90 && (p.y < 640 ? p.x > 840 && p.x < 1280 : p.x > 720 && p.x < 1470)
+  return owner || layla ? 'chair' : 'floor'
 }
 
 /**

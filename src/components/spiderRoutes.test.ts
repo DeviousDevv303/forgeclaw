@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { fitBackdrop } from './backdropFit'
 import { describe, expect, it } from 'vitest'
 import { BACK_MS, CHEST, DOCK_MS, FLAG_BACK_MS, NODES, OUT_MS, SEAT, UNRESOLVED_FADE_MS, backPath, buildPath, chooseAnchors, outPath, pathAt, poseOf, saccade, surfaceAt } from './spiderRoutes'
 import type { SpiderRun } from '../lib/spiderlings'
@@ -16,9 +17,12 @@ describe('anchors are on the painting', () => {
   })
   it('uses the far (floor cube) node when it is on screen and the near node when the crop hides it', () => {
     for (const c of ['browser', 'sandbox', 'network'] as const) { expect(FAR[c]).toEqual(NODES[c].far); expect(NEAR[c]).toEqual(NODES[c].near) }
-    // a phone's "cover" crop shows only x 502..1034 of the painting: every channel must still get an anchor inside it
-    const phone = chooseAnchors(p => p.x >= 502 && p.x <= 1034)
-    for (const c of ['browser', 'sandbox', 'network'] as const) { expect(phone[c].x).toBeGreaterThanOrEqual(502); expect(phone[c].x).toBeLessThanOrEqual(1034) }
+    // a 390 px phone shows only part of the painting (backdropFit): every channel must still get an anchor inside it
+    for (const [w, h] of [[390, 844], [443, 853], [360, 740]]) {
+      const f = fitBackdrop(w, h), x0 = (24 - f.ox) / f.k, x1 = (w - 24 - f.ox) / f.k
+      const phone = chooseAnchors(p => p.x >= x0 && p.x <= x1)
+      for (const c of ['browser', 'sandbox', 'network'] as const) { expect(phone[c].x, `${w} ${c}`).toBeGreaterThanOrEqual(x0); expect(phone[c].x, `${w} ${c}`).toBeLessThanOrEqual(x1) }
+    }
   })
 })
 
@@ -105,7 +109,7 @@ describe('locomotion (owner realism and stealth passes, 2026-11-04)', () => {
     expect(okOff).toBeLessThan(1); expect(badOff).toBeGreaterThan(2)
   })
   it('terrain: the throne\'s faces are the chair, the network is the floor; climbing the chair pitches the body', () => {
-    expect(surfaceAt({ x: 760, y: 400 })).toBe('chair'); expect(surfaceAt(NODES.browser.far)).toBe('floor')
+    expect(surfaceAt({ x: 495, y: 500 })).toBe('chair'); expect(surfaceAt({ x: 1060, y: 560 })).toBe('chair'); expect(surfaceAt(NODES.browser.far)).toBe('floor')
     const ok = run({ endedAt: 2_000_000, outcome: 'ok' })
     const climbing = Array.from({ length: 60 }, (_, i) => poseOf(ok, ok.endedAt! + (i / 60) * BACK_MS, FAR)!).filter(p => p.phase === 'back' && p.surface === 'chair')
     expect(climbing.some(p => p.pitch > 0)).toBe(true)

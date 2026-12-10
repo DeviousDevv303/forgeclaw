@@ -23,7 +23,7 @@ export function ReasoningFrameworkPanel() {
   return (
     <section aria-labelledby="framework-heading" style={{ marginTop: '8px', borderTop: '1px solid #1a1a1a', paddingTop: '14px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-        <label id="framework-heading" htmlFor="framework-text" style={{ color: '#f97316', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 'bold', fontFamily: 'monospace' }}>Your reasoning framework</label>
+        <label id="framework-heading" htmlFor="framework-text" style={{ color: '#34d399', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 'bold', fontFamily: 'monospace' }}>Your reasoning framework</label>
         <span style={{ color: saved ? '#22c55e' : '#666', fontSize: '10px', fontFamily: 'monospace' }}>● {saved ? 'active' : 'not set'}</span>
       </div>
       <div style={{ color: '#666', fontSize: '10px', lineHeight: 1.5, marginBottom: '8px', overflowWrap: 'anywhere' }}>

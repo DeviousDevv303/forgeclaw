@@ -57,7 +57,7 @@ function TaskNode({ task, depth = 0 }: { task: MissionTask; depth?: number }) {
     : task.status === 'error'
     ? <span style={{ color: '#ef4444', fontSize: '14px', flexShrink: 0 }}>✗</span>
     : task.status === 'active'
-    ? <span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '50%', background: '#f97316', animation: 'pulse 1.2s infinite', flexShrink: 0 }} />
+    ? <span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '50%', background: '#34d399', animation: 'pulse 1.2s infinite', flexShrink: 0 }} />
     : <span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '50%', border: '2px solid #333', flexShrink: 0 }} />
 
   return (
@@ -82,7 +82,7 @@ function TaskNode({ task, depth = 0 }: { task: MissionTask; depth?: number }) {
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <span style={{
-              color: task.status === 'error' ? '#ef4444' : task.status === 'active' ? '#f97316' : '#ccc',
+              color: task.status === 'error' ? '#ef4444' : task.status === 'active' ? '#34d399' : '#ccc',
               fontSize: '12px',
               fontWeight: task.status === 'active' ? 600 : 500,
               letterSpacing: '0.3px',
@@ -90,7 +90,7 @@ function TaskNode({ task, depth = 0 }: { task: MissionTask; depth?: number }) {
               {task.title}
             </span>
             {task.status === 'active' && (
-              <span style={{ color: '#f97316', fontSize: '10px', fontFamily: 'monospace', letterSpacing: '1px' }}>
+              <span style={{ color: '#34d399', fontSize: '10px', fontFamily: 'monospace', letterSpacing: '1px' }}>
                 {formatElapsed(liveMs)}
               </span>
             )}
@@ -152,7 +152,7 @@ function TaskNode({ task, depth = 0 }: { task: MissionTask; depth?: number }) {
                   width: '6px',
                   height: '6px',
                   borderRadius: '50%',
-                  background: '#f97316',
+                  background: '#34d399',
                   animation: 'pulse 1.2s infinite',
                   flexShrink: 0,
                 }} />
@@ -215,10 +215,10 @@ export function MissionLog({ tasks, isThinking, thinkingTitle }: MissionLogProps
           width: '7px',
           height: '7px',
           borderRadius: '50%',
-          background: isThinking ? '#f97316' : tasks.some(x => x.status === 'error') ? '#ef4444' : '#22c55e',
+          background: isThinking ? '#34d399' : tasks.some(x => x.status === 'error') ? '#ef4444' : '#22c55e',
           animation: isThinking ? 'pulse 1s infinite' : 'none',
         }} />
-        <span style={{ color: '#f97316', fontSize: '9px', letterSpacing: '2px', fontWeight: 'bold', fontFamily: 'monospace' }}>{t('mission.title')}</span>
+        <span style={{ color: '#34d399', fontSize: '9px', letterSpacing: '2px', fontWeight: 'bold', fontFamily: 'monospace' }}>{t('mission.title')}</span>
         <span style={{ color: '#333', fontSize: '8px', marginLeft: 'auto', fontFamily: 'monospace' }}>
           {t('mission.complete', { done: tasks.filter(x => x.status === 'done').length, total: tasks.length })}
         </span>

@@ -81,7 +81,7 @@ export default function ColoradoFooter() {
             textShadow: '0 1px 8px rgba(0,0,0,0.9)',
           }}
         >
-          {t('footer.madeIn')} <span style={{ color: '#f97316' }}>{t('footer.love')}</span>
+          {t('footer.madeIn')} <span style={{ color: '#34d399' }}>{t('footer.love')}</span>
         </div>
         <div
           style={{

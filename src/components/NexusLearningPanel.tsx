@@ -18,11 +18,11 @@ import { describeTaste, loadTaste, MIN_TASTE_EVENTS, resetTaste } from '../lib/n
 import { HoldToConfirmButton } from './HoldToConfirmButton'
 import { NexusGrowthGraph } from './NexusGrowthGraph'
 
-const OUTCOME_COLOR: Record<Outcome, string> = { verified: '#22c55e', completed: '#39ff14', attempted: '#eab308', failed: '#ef4444', blocked: '#f97316', unmeasured: '#888' }
+const OUTCOME_COLOR: Record<Outcome, string> = { verified: '#22c55e', completed: '#39ff14', attempted: '#eab308', failed: '#ef4444', blocked: '#34d399', unmeasured: '#888' }
 const mono = "'Courier New', monospace"
 const card: React.CSSProperties = { background: '#0d0d0d', border: '1px solid #1e1e1e', borderRadius: '8px', padding: '12px 14px' }
 const purgeButton: React.CSSProperties = { background: 'none', border: '1px solid #3a1a1a', color: '#a55', borderRadius: '4px', padding: '4px 10px', cursor: 'pointer', fontSize: '10px', fontFamily: 'monospace', marginBottom: '8px' }
-const heading: React.CSSProperties = { fontSize: '10px', color: '#f97316', letterSpacing: '2px', fontFamily: 'monospace', fontWeight: 'bold', marginBottom: '10px', textTransform: 'uppercase' }
+const heading: React.CSSProperties = { fontSize: '10px', color: '#34d399', letterSpacing: '2px', fontFamily: 'monospace', fontWeight: 'bold', marginBottom: '10px', textTransform: 'uppercase' }
 
 /**
  * Every stored candidate, not the newest 1,000. listCandidates() defaults to 1,000, and this page read it with the default,
@@ -140,15 +140,15 @@ export function NexusLearningPanel() {
 
   return (
     <div style={{ flex: 1, overflowY: 'auto', background: '#080808', padding: '12px', display: 'flex', flexDirection: 'column', gap: '12px' }} data-testid="nexus-page">
-      <header style={{ ...card, borderColor: '#2a1a05' }}>
-        <div style={{ fontSize: '11px', color: '#f97316', letterSpacing: '3px', fontFamily: 'monospace', fontWeight: 'bold' }}>{t('nexus.title')}</div>
+      <header style={{ ...card, borderColor: '#0f2e22' }}>
+        <div style={{ fontSize: '11px', color: '#34d399', letterSpacing: '3px', fontFamily: 'monospace', fontWeight: 'bold' }}>{t('nexus.title')}</div>
         <h2 style={{ margin: '6px 0 10px', color: '#eee', fontFamily: mono, fontSize: '20px', letterSpacing: '1px' }}>{NEXUS_MOTTO}</h2>
         <ol style={{ margin: 0, paddingLeft: '18px', color: '#999', fontSize: '12px', lineHeight: 1.7 }}>
           {NEXUS_PRINCIPLES.map(p => <li key={p}>{p}</li>)}
         </ol>
       </header>
 
-      <section style={{ ...card, borderColor: '#2a1a05' }} aria-label="The Nexus model" data-testid="nexus-model">
+      <section style={{ ...card, borderColor: '#0f2e22' }} aria-label="The Nexus model" data-testid="nexus-model">
         <div style={heading}>THE MODEL · what ForgeClaw runs as Nexus Intelligence</div>
         <div style={{ color: '#eee', fontFamily: mono, fontSize: '13px', marginBottom: '6px', overflowWrap: 'anywhere' }}>{NEXUS_MODEL_STATE.label}</div>
         <div style={{ color: '#999', fontSize: '11px', fontFamily: 'monospace', lineHeight: 1.7, overflowWrap: 'anywhere' }}>
@@ -160,7 +160,7 @@ export function NexusLearningPanel() {
         <div style={{ color: '#555', fontSize: '10px', marginTop: '8px', lineHeight: 1.6 }}>From {NEXUS_MODEL_STATE.graded.source}. This is the checkpoint the app serves; later training runs are not shown until one replaces it. Apart from the live pipeline section directly below, the numbers on this page count the records in this browser. They are not the checkpoint's training set.</div>
       </section>
 
-      <section style={{ ...card, borderColor: '#2a1a05' }} aria-label="Training corpus — live pipeline" data-testid="nexus-corpus-live">
+      <section style={{ ...card, borderColor: '#0f2e22' }} aria-label="Training corpus — live pipeline" data-testid="nexus-corpus-live">
         <div style={heading}>TRAINING CORPUS · live from the training pipeline</div>
         {pipelineState === 'live' && pipeline ? (
           <>
@@ -180,7 +180,7 @@ export function NexusLearningPanel() {
         )}
       </section>
 
-      <section style={{ ...card, borderColor: '#2a1a05' }} aria-label="Corpus — every run" data-testid="nexus-corpus-runs">
+      <section style={{ ...card, borderColor: '#0f2e22' }} aria-label="Corpus — every run" data-testid="nexus-corpus-runs">
         {/* Owner directive 2026-12-09: "every run on ForgeClaw goes to Corpus, period" — and it must be visible here. Every run
             is recorded (this list) and sent to the training pipeline's capture inbox (section above). The KNOWLEDGE list further
             down is a different, narrower thing (what is put in every prompt as known), so it is not where runs show up. */}
@@ -200,7 +200,7 @@ export function NexusLearningPanel() {
         {candidates.length > 12 && <div style={{ color: '#555', fontSize: '10px', marginTop: '4px' }}>{(candidates.length - 12).toLocaleString()} more below under the full list, with filters.</div>}
       </section>
 
-      <section style={{ ...card, borderColor: '#2a1a05' }} aria-label="Evidence-backed knowledge" data-testid="nexus-llm-road">
+      <section style={{ ...card, borderColor: '#0f2e22' }} aria-label="Evidence-backed knowledge" data-testid="nexus-llm-road">
         <div style={heading}>EVIDENCE-BACKED KNOWLEDGE · in this browser</div>
         <div style={{ color: '#eee', fontFamily: mono, fontSize: '13px', marginBottom: '6px' }}>
           {training.toLocaleString()} evidence-backed knowledge record{training === 1 ? '' : 's'}
@@ -210,12 +210,12 @@ export function NexusLearningPanel() {
         </div>
       </section>
 
-      <section style={{ ...card, borderColor: '#2a1a05' }} aria-label="Five-phase learning loop" data-testid="nexus-phases">
+      <section style={{ ...card, borderColor: '#0f2e22' }} aria-label="Five-phase learning loop" data-testid="nexus-phases">
         <div style={heading}>THE LOOP · what NEXUS has learned, by phase · no approval needed</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '8px', marginTop: '6px' }}>
           {NEXUS_PHASES.map(p => (
             <div key={p.phase} style={{ border: '1px solid #1e1e1e', borderRadius: '6px', padding: '6px 8px', minWidth: 0 }}>
-              <div style={{ color: '#f97316', fontSize: '10px', fontFamily: 'monospace', overflowWrap: 'anywhere' }}>{p.icon} {p.label.toUpperCase()}</div>
+              <div style={{ color: '#34d399', fontSize: '10px', fontFamily: 'monospace', overflowWrap: 'anywhere' }}>{p.icon} {p.label.toUpperCase()}</div>
               <div style={{ color: '#eee', fontSize: '18px', fontFamily: mono }}>{phaseCounts[p.phase]}</div>
             </div>
           ))}
@@ -254,7 +254,7 @@ export function NexusLearningPanel() {
         <div style={{ color: '#666', fontSize: '11px', marginBottom: '8px' }}>React to any picture in the chat and NEXUS learns how you like things to look: brightness, contrast, color, warmth. It then steers the images it generates for you. Measured in this browser; nothing to set up or run.</div>
         <div style={{ color: '#eee', fontFamily: mono, fontSize: '13px', marginBottom: '6px' }}>{taste.liked.n} liked · {taste.disliked.n} disliked{taste.liked.n < MIN_TASTE_EVENTS ? ` · ${MIN_TASTE_EVENTS - taste.liked.n} more liked to start steering` : ''}</div>
         <div style={{ height: '6px', background: '#1a1a1a', borderRadius: '3px', overflow: 'hidden', marginBottom: '8px' }} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(tasteWords.confidence * 100)}>
-          <div style={{ width: `${Math.round(tasteWords.confidence * 100)}%`, height: '100%', background: '#f97316' }} />
+          <div style={{ width: `${Math.round(tasteWords.confidence * 100)}%`, height: '100%', background: '#34d399' }} />
         </div>
         {tasteWords.traits.length > 0 && <div style={{ color: '#22c55e', fontSize: '12px', marginBottom: '4px' }}>You like: {tasteWords.traits.join(', ')}</div>}
         {tasteWords.avoid.length > 0 && <div style={{ color: '#ef4444', fontSize: '12px', marginBottom: '4px' }}>You avoid: {tasteWords.avoid.join(', ')}</div>}
@@ -337,7 +337,7 @@ export function NexusLearningPanel() {
         {fedBack.length === 0
           ? <div style={{ color: '#555', fontSize: '12px' }}>{t('nexus.noLessons')}</div>
           : <ul style={{ margin: 0, paddingLeft: '18px', color: '#ccc', fontSize: '12px', lineHeight: 1.7 }}>
-              {fedBack.map(l => <li key={`${l.tool}${l.pattern}`}><b style={{ color: '#f97316' }}>{l.tool}</b> ×{l.ownerCount}: <span style={{ fontFamily: mono }}>{l.pattern}</span> <span style={{ color: '#555' }}>(last {l.lastSeen.slice(0, 10)})</span></li>)}
+              {fedBack.map(l => <li key={`${l.tool}${l.pattern}`}><b style={{ color: '#34d399' }}>{l.tool}</b> ×{l.ownerCount}: <span style={{ fontFamily: mono }}>{l.pattern}</span> <span style={{ color: '#555' }}>(last {l.lastSeen.slice(0, 10)})</span></li>)}
             </ul>}
         <div data-testid="nexus-lessons-note" style={{ color: '#666', fontSize: '10px', marginTop: '6px', lineHeight: 1.6 }}>Counted from your own runs in the newest {PROMPT_CANDIDATE_WINDOW} records, which is what a prompt reads. A model sees a lesson only when that tool is offered, at most {MAX_PROMPT_LESSONS} per turn.{otherRecurring > 0 ? ` ${otherRecurring} other recurring failure(s) are recorded but not fed back (visitors' runs, or older than that window).` : ''}</div>
       </section>

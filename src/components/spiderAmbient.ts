@@ -21,11 +21,12 @@ export const WEB_BUILD_MS = 4400
 export const DEFAULT_AMBIENT_SEED = 11
 
 /** Painted floor nodes the hoppers may use (backdrop pixels). The caller passes the ones that are on screen. */
+// The armrest tops of both thrones and bright lattice junctions (the owner-and-Layla painting, 2026-12-10).
 export const AMBIENT_NODES: Pt[] = [
-  NODES.browser.far, NODES.browser.near, { x: 680, y: 770 }, { x: 865, y: 768 }, NODES.sandbox.near, NODES.sandbox.far, NODES.network.far,
+  NODES.browser.far, { x: 150, y: 640 }, NODES.browser.near, { x: 770, y: 645 }, NODES.sandbox.near, { x: 1395, y: 655 }, NODES.sandbox.far, NODES.network.far,
 ]
-/** The chair's left frame rail, bottom to top, where the wall spider lives. */
-export const WALL: { bottom: Pt; top: Pt } = { bottom: { x: 653, y: 440 }, top: { x: 656, y: 176 } }
+/** The left frame rail of Layla's throne, bottom to top (in the gap between the two thrones), where the wall spider lives. */
+export const WALL: { bottom: Pt; top: Pt } = { bottom: { x: 846, y: 610 }, top: { x: 850, y: 270 } }
 
 /** Counter-based hash to [0, 1): no state, so any (seed, a, b) can be asked in any order. */
 export function rnd(seed: number, a: number, b = 0): number {

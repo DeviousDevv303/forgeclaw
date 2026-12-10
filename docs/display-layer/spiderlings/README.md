@@ -93,3 +93,16 @@ the far one. Return: up the thigh-light (580,548 / 955,548) to the chest circle 
 - Browser: `e2e.cjs` here, against the production build, desktop 1100×900 and phone 443×853, GitHub stubbed with the real runner result
   files; results in `e2e-results.json`, screenshots next to it (`1-idle` … `8-demo-final`, `9-ambient-*`, `-desktop` / `-phone`; close-ups `10-`, `11-` desktop).
   `node docs/display-layer/spiderlings/e2e.cjs docs/display-layer/spiderlings` after `vite build && vite preview --port 4173`.
+
+## The tab rider (owner, 2026-12-10: "climb that down and ride their little web down")
+The first spider on the app itself rather than the painting. `src/components/spiderUI.ts` (pure behaviour) and
+`SpiderRiderOverlay.tsx` (a `pointer-events: none` canvas in FRONT of the UI, z 25). Any element marked `data-spider-perch="<id>"`
+is a perch; the tab buttons are marked today, so a restored Nexus tab is a perch with no extra code.
+- **Moves:** walks the tabs' underline in stalking bursts when close, jumps with a dragline when far; perches facing the viewer;
+  rappels down its silk below the bar (drop with a silk-stretch bounce, pendulum sway, slow twist), then climbs back hand over hand.
+- **Reacts:** goes to the active tab most often; while the agent is busy (executing/streaming) rides more often and ~45% deeper;
+  a tab switch or a big event (tool failure, mission end, reset, new objective) is a startle: it reels straight up and freezes.
+- **Law:** ambient; claims nothing, counted nowhere, imports no ledger or event type (test-enforced). Pure in (seed, time, perches,
+  history, startles); `?spiderFreeze=MS` reproduces a frame; off with `?ambient=0` and reduced motion; hidden while a
+  `data-spider-hush` view (the picture lightbox) is open.
+- Screenshots: `13-rider-hang-phone.png` (seed 11, `?spiderFreeze=11150`, 443 px), `13-rider-perch-desktop.png` (`?spiderFreeze=300`).

@@ -19,7 +19,7 @@ interface Props {
 
 const STATUS_COLOR: Record<CodingAgentState['taskStatus'], string> = {
   idle: '#666',
-  in_progress: '#f97316',
+  in_progress: '#34d399',
   blocked: '#ef4444',
   complete: '#22c55e',
 }
@@ -96,7 +96,7 @@ export function CodingAgentStatePanel({ state, resumed, onChange }: Props) {
           <Row label={t('agentState.instr')} value={state.taskInstructions} />
           <Row label={t('agentState.updated')} value={state.updatedAt} />
           <ListRow label={t('agentState.completed')} items={state.completedSteps} color="#22c55e" />
-          <ListRow label={t('agentState.pending')} items={state.pendingSteps} color="#f97316" />
+          <ListRow label={t('agentState.pending')} items={state.pendingSteps} color="#34d399" />
           <ListRow label={t('agentState.filesModified')} items={state.filesModified} />
           <ListRow label={t('agentState.verification')} items={state.verificationResults} color="#22c55e" />
           <ListRow label={t('agentState.tests')} items={state.lastTestRuns.map(r => `${r.command} → ${r.conclusion}`)} />

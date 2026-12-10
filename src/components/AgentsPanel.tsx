@@ -233,8 +233,8 @@ export function AgentsPanel({ activeProvider, activeModel, apiKey, guardianPostu
     outline: 'none', width: '100%', boxSizing: 'border-box',
   }
   const btnStyle = (accent = false): React.CSSProperties => ({
-    background: accent ? '#f97316' : '#1a1a1a', color: accent ? '#000' : '#888',
-    border: `1px solid ${accent ? '#f97316' : '#333'}`, borderRadius: '4px',
+    background: accent ? '#34d399' : '#1a1a1a', color: accent ? '#000' : '#888',
+    border: `1px solid ${accent ? '#34d399' : '#333'}`, borderRadius: '4px',
     padding: '6px 12px', cursor: 'pointer', fontSize: '11px', fontWeight: 'bold',
     fontFamily: 'monospace',
   })
@@ -277,7 +277,7 @@ export function AgentsPanel({ activeProvider, activeModel, apiKey, guardianPostu
         <div style={{ maxWidth: '480px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <button onClick={() => setEditing(null)} style={{ ...btnStyle(), padding: '4px 10px' }}>{t('agents.back')}</button>
-            <span style={{ color: '#f97316', fontSize: '11px', fontFamily: 'monospace', letterSpacing: '2px', fontWeight: 'bold' }}>
+            <span style={{ color: '#34d399', fontSize: '11px', fontFamily: 'monospace', letterSpacing: '2px', fontWeight: 'bold' }}>
               {editing.id ? t('agents.editTitle') : t('agents.newTitle')}
             </span>
           </div>
@@ -324,7 +324,7 @@ export function AgentsPanel({ activeProvider, activeModel, apiKey, guardianPostu
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <div style={{ padding: '8px 16px', borderBottom: '1px solid #1a1a1a', display: 'flex', alignItems: 'center', gap: '10px', background: '#0a0a0a' }}>
           <button onClick={() => setActiveAgent(null)} style={{ ...btnStyle(), padding: '3px 10px', fontSize: '10px' }}>{t('agents.backToList')}</button>
-          <span style={{ color: '#f97316', fontSize: '11px', fontFamily: 'monospace', fontWeight: 'bold', letterSpacing: '1px' }}>{activeAgent.name}</span>
+          <span style={{ color: '#34d399', fontSize: '11px', fontFamily: 'monospace', fontWeight: 'bold', letterSpacing: '1px' }}>{activeAgent.name}</span>
         </div>
         <div style={{ padding: '8px 16px', borderBottom: '1px solid #1a1a1a', background: '#080808', display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', fontFamily: 'monospace', fontSize: '9px' }}>
@@ -366,7 +366,7 @@ export function AgentsPanel({ activeProvider, activeModel, apiKey, guardianPostu
             <div key={i} style={{ display: 'flex', justifyContent: m.role === 'user' ? 'flex-end' : 'flex-start' }}>
               <div style={{
                 maxWidth: '85%', padding: '8px 12px', borderRadius: '8px', fontSize: '13px', lineHeight: '1.5',
-                background: m.role === 'user' ? '#f97316' : '#111',
+                background: m.role === 'user' ? '#34d399' : '#111',
                 color: m.role === 'user' ? '#000' : '#ccc',
                 border: m.role === 'assistant' ? '1px solid #1a1a1a' : 'none',
                 fontFamily: 'system-ui, sans-serif',
@@ -402,7 +402,7 @@ export function AgentsPanel({ activeProvider, activeModel, apiKey, guardianPostu
     <div style={{ flex: 1, overflowY: 'auto', padding: '16px' }}>
       <div style={{ maxWidth: '480px', margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-          <span style={{ color: '#f97316', fontSize: '11px', fontFamily: 'monospace', letterSpacing: '2px', fontWeight: 'bold' }}>{t('tab.agents')}</span>
+          <span style={{ color: '#34d399', fontSize: '11px', fontFamily: 'monospace', letterSpacing: '2px', fontWeight: 'bold' }}>{t('tab.agents')}</span>
           <button onClick={openNew} style={btnStyle(true)}>{t('agents.newBtn')}</button>
         </div>
 

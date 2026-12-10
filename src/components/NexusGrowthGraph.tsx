@@ -75,7 +75,7 @@ export function NexusGrowthGraph({ candidates, knowledge }: { candidates: Learni
     }
     for (let i = 0; i < shownNodes; i++) {
       const n = nodePosition(i, w, h)
-      ctx.fillStyle = i % 10 === 9 ? 'rgba(249, 115, 22, 0.9)' : 'rgba(57, 255, 20, 0.75)'
+      ctx.fillStyle = i % 10 === 9 ? 'rgba(52, 211, 153, 0.9)' : 'rgba(57, 255, 20, 0.75)'
       ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2); ctx.fill()
     }
   }, [shownNodes])
