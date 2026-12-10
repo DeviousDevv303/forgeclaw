@@ -546,6 +546,27 @@ describe('relay worker family tier', () => {
     expect((await worker.fetch(none, famEnv())).status).toBe(401)
   })
 
+  // Regression (Layla, 2026-12-09): the proxy gate checked only the shared FAMILY_CODE, so a
+  // family member's own per-person code (FAMILY_CODES) got a 401 on the app surface — the app
+  // read it as a rejection, cleared the saved code, and every image query died at "No GitHub
+  // token configured". The capture and coding routes already honored per-person codes through
+  // familyMemberName; the Actions proxy must accept the same set.
+  it('accepts a per-person FAMILY_CODES code on the proxy routes, not just the shared code', async () => {
+    const calls = stubGithub(url => url.includes('/runs?') ? Response.json({ workflow_runs: [{ id: 7 }] }) : null)
+    const e = famEnv({ FAMILY_CODES: JSON.stringify({ layla: 'layla-own-code', jozae: 'jozae-own-code' }) })
+    const asLayla = (path: string, init: RequestInit = {}) =>
+      req(path, { ...init, headers: { Authorization: 'Bearer layla-own-code', ...(init.headers || {}) } })
+    // The app's own validation call: a runs read for the Qwen workflow.
+    expect((await worker.fetch(asLayla(`${FAM}/workflows/qwen3-8b.yml/runs?per_page=1`), e)).status).toBe(200)
+    // An image dispatch and its run read-back — the full shape of a family image query.
+    expect((await worker.fetch(asLayla(`${FAM}/workflows/generate-image.yml/dispatches`, { method: 'POST', body: '{}' }), e)).status).toBe(204)
+    expect((await worker.fetch(asLayla(`${FAM}/workflows/generate-image.yml/runs?per_page=3`), e)).status).toBe(200)
+    // A code in neither secret is still refused, and nothing was dispatched for it.
+    const stranger = req(`${FAM}/workflows/generate-image.yml/dispatches`, { method: 'POST', body: '{}', headers: { Authorization: 'Bearer not-a-family-code' } })
+    expect((await worker.fetch(stranger, e)).status).toBe(401)
+    expect(calls.filter(c => c.url.endsWith('/dispatches'))).toHaveLength(1)
+  })
+
   it('dispatches an allowlisted workflow with the relay token and passes the body through', async () => {
     const calls = stubGithub(() => null)
     const body = JSON.stringify({ ref: 'main', inputs: { prompt: 'a lighthouse', invocation_id: 'sd-1' } })
