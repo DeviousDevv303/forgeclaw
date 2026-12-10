@@ -5,7 +5,9 @@ name: Analyze Image
 # annotations. The result is uploaded as the artifact image-analysis-<invocation_id> (1 day).
 #
 # The picture comes from either a public https URL (image_url) or a picture the app attached to a chat
-# message (image_ref): the app commits it to the vision-inputs branch and passes its path here.
+# message (image_ref): the app commits it to the vision-inputs branch and passes its path here. A family
+# device cannot write to the repository, so it sends a downscaled picture inline (image_b64) and reads the
+# answer from the artifact through the relay's family tier.
 # The analyze job is read-only; the separate mirror job (no model code) publishes the answer to the
 # vision-results branch, where the browser reads it, and removes the picture from vision-inputs.
 on:
@@ -17,6 +19,10 @@ on:
         default: ''
       image_ref:
         description: 'Path of an attached picture on the vision-inputs branch, e.g. vision-inputs/<id>.jpg'
+        required: false
+        default: ''
+      image_b64:
+        description: 'A small attached picture inline as base64 JPEG (family devices, which cannot write to the repository); max 60000 characters'
         required: false
         default: ''
       prompt:
@@ -62,6 +68,16 @@ jobs:
           AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c "http.https://github.com/.extraheader=$AUTH" fetch --depth 1 origin vision-inputs
           git show "FETCH_HEAD:$IMAGE_REF" > "$RUNNER_TEMP/attached-image"
+          echo "IMAGE_FILE=$RUNNER_TEMP/attached-image" >> "$GITHUB_ENV"
+      - name: Decode the inline picture
+        if: ${{ inputs.image_b64 != '' }}
+        env:
+          IMAGE_B64: ${{ inputs.image_b64 }}
+        run: |
+          set -euo pipefail
+          [ "${#IMAGE_B64}" -le 60000 ] || { echo "::error title=analyze_image::image_b64 is over 60000 characters"; exit 1; }
+          printf '%s' "$IMAGE_B64" | grep -Eqx '[A-Za-z0-9+/]+={0,2}' || { echo "::error title=analyze_image::image_b64 is not base64"; exit 1; }
+          printf '%s' "$IMAGE_B64" | base64 -d > "$RUNNER_TEMP/attached-image"
           echo "IMAGE_FILE=$RUNNER_TEMP/attached-image" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with:

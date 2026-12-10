@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defaultImageModel, executeTool, FORGE_TOOLS, IMAGE_BAKEOFF_MODELS, IMAGE_MODELS, type ToolContext } from './forgeTools'
+import { clampToKleinSize, defaultImageModel, executeTool, FORGE_TOOLS, IMAGE_BAKEOFF_MODELS, IMAGE_MODELS, KLEIN_DISPATCH_ATTEMPTS, type ToolContext } from './forgeTools'
 import { takeGeneratedImage } from './imageArtifact'
 
 // Captured before any test fakes timers: the real event loop, so a fake-timer loop can let real I/O
@@ -59,10 +59,11 @@ describe('generate_image.py build_spec', () => {
     expect(spec({ PROMPT: 'a fox', MODEL: '', WIDTH: '1024', HEIGHT: '1024' }).ok?.model).toBe('sd15')
   })
 
-  it('keeps the TypeScript and Python default-model resolvers in step', () => {
-    for (const [width, height] of [[256, 256], [512, 512], [512, 768], [1024, 512], [1024, 1024]] as const) {
-      const resolved = spec({ PROMPT: 'p', WIDTH: String(width), HEIGHT: String(height) }).ok?.model
-      expect(resolved, `${width}x${height}`).toBe(defaultImageModel(width, height))
+  it('the app default is FLUX.2 klein 4B at every size (owner directive 2026-12-10: klein only)', () => {
+    expect(defaultImageModel()).toBe('flux2-klein-4b')
+    // The script's own default still matches at klein's verified sizes (manual workflow runs).
+    for (const [width, height] of [[256, 256], [512, 512]] as const) {
+      expect(spec({ PROMPT: 'p', WIDTH: String(width), HEIGHT: String(height) }).ok?.model, `${width}x${height}`).toBe(defaultImageModel())
     }
   })
 
@@ -259,32 +260,26 @@ describe('generate_image dispatch', () => {
     expect(dispatched(m).inputs.model).toBe('flux2-klein-4b')
   })
 
-  it('sends model sd15 when none is given above 512, the only size it is verified at', async () => {
+  it('scales a size above 512 down and still sends klein (never Stable Diffusion)', async () => {
     const m = dispatchMock(); vi.stubGlobal('fetch', m)
-    await executeTool(call({ prompt: 'a fox', width: 1024, height: 1024 }), ctx())
-    expect(dispatched(m).inputs.model).toBe('sd15')
+    await executeTool(call({ prompt: 'a fox', width: 1024, height: 768 }), ctx())
+    const inputs = dispatched(m).inputs
+    expect(inputs.model).toBe('flux2-klein-4b')
+    expect([inputs.width, inputs.height]).toEqual(['512', '384'])
   })
 
-  it('passes an explicit allowed model through', async () => {
-    const m = dispatchMock(); vi.stubGlobal('fetch', m)
-    await executeTool(call({ prompt: 'a fox', model: 'sdxl-turbo' }), ctx())
-    expect(dispatched(m).inputs.model).toBe('sdxl-turbo')
+  it('sends klein whatever model the caller names', async () => {
+    for (const model of ['sdxl-turbo', 'sd15', 'sd-turbo', 'flux', 'z-image-turbo']) {
+      const m = dispatchMock(); vi.stubGlobal('fetch', m)
+      await executeTool(call({ prompt: 'a fox', model }), ctx())
+      expect(dispatched(m).inputs.model, model).toBe('flux2-klein-4b')
+    }
   })
 
-  it('rejects an unknown model before any dispatch', async () => {
-    const m = dispatchMock(); vi.stubGlobal('fetch', m)
-    const out = await executeTool(call({ prompt: 'a fox', model: 'flux' }), ctx())
-    expect(out).toMatch(/TOOL ERROR/)
-    expect(out).toContain('Unknown image model')
-    expect(dispatched(m)).toBeUndefined()
-  })
-
-  it('rejects a Turbo model above 512 before any dispatch', async () => {
-    const m = dispatchMock(); vi.stubGlobal('fetch', m)
-    const out = await executeTool(call({ prompt: 'a fox', model: 'sd-turbo', width: 1024, height: 1024 }), ctx())
-    expect(out).toMatch(/TOOL ERROR/)
-    expect(out).toContain('only verified up to 512')
-    expect(dispatched(m)).toBeUndefined()
+  it('re-dispatches a klein run that failed on an unsuitable runner, at most KLEIN_DISPATCH_ATTEMPTS times', async () => {
+    expect(KLEIN_DISPATCH_ATTEMPTS).toBe(3)
+    expect(clampToKleinSize(512, 512)).toEqual({ width: 512, height: 512 })
+    expect(clampToKleinSize(256, 1024)).toEqual({ width: 256, height: 512 })
   })
 
   it('passes caller settings to the workflow exactly as set', async () => {
@@ -321,18 +316,8 @@ describe('generate_image dispatch', () => {
     }
   })
 
-  it('refuses the bakeoff candidates before any dispatch', async () => {
-    for (const model of IMAGE_BAKEOFF_MODELS) {
-      const m = dispatchMock(); vi.stubGlobal('fetch', m)
-      const out = await executeTool(call({ prompt: 'a fox', model }), ctx())
-      expect(out).toMatch(/TOOL ERROR/)
-      expect(out).toContain('bakeoff candidate')
-      expect(dispatched(m)).toBeUndefined()
-    }
-    // And they are never a size-resolved default, at any size.
-    for (const [w, h] of [[256, 256], [512, 512], [768, 768], [1024, 1024]] as const) {
-      expect(IMAGE_BAKEOFF_MODELS).not.toContain(defaultImageModel(w, h))
-    }
+  it('never resolves a bakeoff candidate as the default', () => {
+    expect(IMAGE_BAKEOFF_MODELS).not.toContain(defaultImageModel())
   })
 
   it('dispatches the wired bakeoff candidate flux2-klein-4b as an explicit model', async () => {

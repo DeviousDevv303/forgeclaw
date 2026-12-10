@@ -2957,8 +2957,13 @@ function App() {
       const repositoryEvidenceRequired = usesCodingAgentState
       const repositoryEvidenceObserved = hasSuccessfulRepositoryEvidence(allToolResults)
       const completionBlocked = repositoryEvidenceRequired && !repositoryEvidenceObserved
+      // Owner directive 2026-12-10 (answer only): when the turn delivered the image that was asked for, a side
+      // tool's failure (a reasoning or lookup step around it) does not append a BLOCKED notice under the picture.
+      // A failed image itself still blocks, and repository work keeps its evidence gate.
+      const imageDelivered = !repositoryEvidenceRequired && allToolResults.some(result => (result.name === 'generate_image' || result.name === 'generateimage') && !result.isError)
       const hasUnresolvedToolFailure = allToolResults.some((result, failedIndex) => {
         if (!result.isError) return false
+        if (imageDelivered && result.name !== 'generate_image' && result.name !== 'generateimage') return false
         const failedAttempt = toolAttempts[failedIndex]
         return !allToolResults.some((laterResult, laterIndex) =>
           laterIndex > failedIndex &&
@@ -3074,7 +3079,7 @@ function App() {
         } else setTimeout(retry, 0)
         return
       }
-      const msg = formatUserFacingError(rawMsg)
+      const msg = formatUserFacingError(rawMsg, { familyDevice: Boolean(getFamilyCode()) && !ghToken.trim() })
       setRequestStatus('error')
       setLastRequestError(msg)
       emitFailure({ source: 'forgemind', severity: 'error', message: rawMsg, context: { provider: activeProvider, promptLength: promptText.length } })

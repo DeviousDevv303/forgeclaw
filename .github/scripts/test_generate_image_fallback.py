@@ -53,24 +53,20 @@ class MainFallbackTests(unittest.TestCase):
                 os.chdir(cwd)
         return meta, text, png_text, klein, staged
 
-    def test_slow_cpu_skips_klein_and_labels_the_turbo_image(self):
-        meta, text, png_text, klein, staged = self.run_main(SLOW_CPU, AssertionError("klein must not run"))
-        klein.assert_not_called()
-        staged.assert_called_once()
-        self.assertEqual((meta["model"], meta["requested_model"]), ("sdxl-turbo", "flux2-klein-4b"))
-        self.assertIn("no native bfloat16", meta["fallback_reason"])
-        self.assertEqual(png_text["forgeclaw:model"], "sdxl-turbo")
-        self.assertEqual(png_text["forgeclaw:requested-model"], "flux2-klein-4b")
-        self.assertIn("Fallback: flux2-klein-4b was requested", text)
-        self.assertIn("Model: stabilityai/sdxl-turbo", text)
+    # Owner directive 2026-12-10: klein only. A runner that cannot run klein fails fast and the app
+    # re-dispatches; Stable Diffusion never draws in klein's place.
+    def test_slow_cpu_fails_fast_without_drawing_stable_diffusion(self):
+        with self.assertRaises(SystemExit) as stop:
+            self.run_main(SLOW_CPU, AssertionError("klein must not run"))
+        self.assertIn("KLEIN_RUNNER_UNSUITABLE", str(stop.exception))
+        self.assertIn("no native bfloat16", str(stop.exception))
 
-    def test_phase_timeout_falls_back_with_its_reason(self):
-        meta, _, png_text, klein, staged = self.run_main(FAST_CPU, subprocess.TimeoutExpired(cmd="encode", timeout=g.KLEIN_PHASE_TIMEOUT_S))
-        klein.assert_called_once()
-        self.assertEqual(klein.call_args.kwargs["phase_timeout_s"], g.KLEIN_PHASE_TIMEOUT_S)
-        self.assertEqual(meta["model"], "sdxl-turbo")
-        self.assertIn("exceeded", meta["fallback_reason"])
-        self.assertIn("exceeded", png_text["forgeclaw:fallback-reason"])
+    def test_phase_timeout_fails_fast_without_drawing_stable_diffusion(self):
+        with mock.patch.object(g, "_generate_staged") as staged:
+            with self.assertRaises(SystemExit) as stop:
+                self.run_main(FAST_CPU, subprocess.TimeoutExpired(cmd="encode", timeout=g.KLEIN_PHASE_TIMEOUT_S))
+        self.assertIn("exceeded", str(stop.exception))
+        staged.assert_not_called()
 
     def test_healthy_runner_keeps_klein_and_says_so(self):
         from PIL import Image

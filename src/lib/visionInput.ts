@@ -8,6 +8,7 @@
 
 import type { GithubRequest } from './githubPublish'
 import { parseImageDataUrl } from './imageInput'
+import JSZip from 'jszip'
 import { dispatchAndWait, newInvocationId } from './workflowRun'
 
 export const IMAGE_ANALYZE_WORKFLOW = 'image-analyze.yml'
@@ -62,6 +63,53 @@ export interface ImageAnalysisInput {
   signal?: AbortSignal
   sleep?: (ms: number) => Promise<void>
   now?: () => number
+  /** Family path only: shrinks an attached picture to inline base64 JPEG (defaults to the browser canvas). */
+  shrink?: (dataUrl: string, maxChars: number) => Promise<string>
+}
+
+/** Inline picture budget: workflow_dispatch inputs share a 65,535-character limit. */
+export const VISION_INLINE_MAX_CHARS = 45_000
+
+/**
+ * Downscale a picture in the browser to a JPEG whose base64 fits maxChars (family devices send it inline,
+ * because they cannot write to the repository). Steps the size and quality down until it fits.
+ */
+export async function shrinkImageForInline(dataUrl: string, maxChars: number): Promise<string> {
+  const blob = await (await fetch(dataUrl)).blob()
+  const bitmap = await createImageBitmap(blob)
+  try {
+    for (const side of [512, 448, 384, 320, 256]) {
+      const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+      const g = canvas.getContext('2d')
+      if (!g) throw new Error('this browser cannot resize the picture')
+      g.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      for (const quality of [0.8, 0.65, 0.5]) {
+        const b64 = canvas.toDataURL('image/jpeg', quality).split(',')[1] || ''
+        if (b64 && b64.length <= maxChars) return b64
+      }
+    }
+  } finally { bitmap.close?.() }
+  throw new Error('the picture could not be made small enough to send')
+}
+
+/** Read result.txt / result_meta.txt from the run's image-analysis artifact (Actions routes the family relay proxies). */
+async function readAnalysisArtifact(request: GithubRequest, input: { owner: string; repo: string; token: string }, runId: number, invocationId: string): Promise<{ answer: string; meta: string }> {
+  const base = `https://api.github.com/repos/${input.owner}/${input.repo}/actions`
+  const headers = { Authorization: `token ${input.token}`, Accept: 'application/vnd.github+json' }
+  const list = await request(`${base}/runs/${runId}/artifacts?per_page=20`, { headers, cache: 'no-store' })
+  if (!list.ok) throw new Error(`reading the analysis artifacts failed: GitHub ${list.status}`)
+  const artifact = ((await list.json()) as { artifacts?: { id: number; name: string; expired?: boolean }[] }).artifacts?.find(a => a.name === `image-analysis-${invocationId}` && !a.expired)
+  if (!artifact) return { answer: '', meta: '' }
+  const zipRes = await request(`${base}/artifacts/${artifact.id}/zip`, { headers })
+  if (!zipRes.ok) throw new Error(`downloading the analysis failed: GitHub ${zipRes.status}`)
+  const zip = await JSZip.loadAsync(await zipRes.arrayBuffer())
+  return {
+    answer: ((await zip.file('result.txt')?.async('string')) ?? '').trim(),
+    meta: (await zip.file('result_meta.txt')?.async('string')) ?? '',
+  }
 }
 
 export async function runImageAnalysis(request: GithubRequest, input: ImageAnalysisInput): Promise<{ answer: string; model: string; runUrl: string; invocationId: string }> {
@@ -69,6 +117,21 @@ export async function runImageAnalysis(request: GithubRequest, input: ImageAnaly
   const invocationId = newInvocationId('vision')
   const attached = parseImageDataUrl(input.image) !== null
   if (!attached && !/^https:\/\/\S+$/i.test(input.image)) throw new Error('analyze_image needs an attached picture or a public https image URL')
+  // A family device has no token: it cannot commit the picture or read the results branch (the relay's
+  // family tier proxies Actions routes only), so it sends a downscaled copy inline and reads the artifact.
+  const familyPath = !input.token.trim()
+  if (familyPath) {
+    const imageB64 = attached ? await (input.shrink ?? shrinkImageForInline)(input.image, VISION_INLINE_MAX_CHARS) : ''
+    const run = await dispatchAndWait(request, {
+      owner: input.owner, repo: input.repo, token: input.token, workflow: IMAGE_ANALYZE_WORKFLOW,
+      inputs: { image_url: attached ? '' : input.image, image_ref: '', image_b64: imageB64, prompt, invocation_id: invocationId },
+      invocationId, maxWaitMs: VISION_MAX_WAIT_MS, signal: input.signal, sleep: input.sleep, now: input.now,
+    })
+    const { answer, meta } = await readAnalysisArtifact(request, input, run.id, invocationId)
+    if (run.conclusion !== 'success' || !answer || /^ANALYSIS FAILED/.test(answer)) throw new Error(`image analysis run #${run.run_number} failed (${run.conclusion}). Logs: ${run.html_url}`)
+    const model = /^model=(.+)$/m.exec(meta)?.[1] || 'Qwen/Qwen2-VL-2B-Instruct'
+    return { answer, model, runUrl: run.html_url, invocationId }
+  }
   const imageRef = attached ? await uploadVisionInput(request, { owner: input.owner, repo: input.repo, token: input.token, invocationId, dataUrl: input.image }) : ''
   const run = await dispatchAndWait(request, {
     owner: input.owner, repo: input.repo, token: input.token, workflow: IMAGE_ANALYZE_WORKFLOW,
