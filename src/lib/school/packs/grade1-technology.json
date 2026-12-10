@@ -214,7 +214,7 @@
     },
     {
       "id": "g1-tech-17",
-      "level": 3,
+      "level": 2,
       "q": "When you press a key to type a letter, what is the key press?",
       "options": [
         "A sound",
@@ -227,7 +227,7 @@
     },
     {
       "id": "g1-tech-18",
-      "level": 3,
+      "level": 2,
       "q": "A tablet shows a picture after you tap a drawing tool; what is the picture on the screen?",
       "options": [
         "An output",
@@ -240,7 +240,7 @@
     },
     {
       "id": "g1-tech-19",
-      "level": 3,
+      "level": 2,
       "q": "Which action is an input to a computer?",
       "options": [
         "Hearing a song from its speaker",
@@ -253,7 +253,7 @@
     },
     {
       "id": "g1-tech-20",
-      "level": 3,
+      "level": 2,
       "q": "Which is an output from a computer?",
       "options": [
         "You pressing a key",
@@ -266,7 +266,7 @@
     },
     {
       "id": "g1-tech-21",
-      "level": 3,
+      "level": 2,
       "q": "What can help you take a clear photo with a tablet camera?",
       "options": [
         "Cover the camera lens",
@@ -279,7 +279,7 @@
     },
     {
       "id": "g1-tech-22",
-      "level": 3,
+      "level": 2,
       "q": "After drawing a picture in an app, which choice can keep it for later?",
       "options": [
         "Save the picture",
@@ -292,7 +292,7 @@
     },
     {
       "id": "g1-tech-23",
-      "level": 3,
+      "level": 2,
       "q": "What should you do before sharing a photo of yourself online?",
       "options": [
         "Ask a trusted adult first",
@@ -305,7 +305,7 @@
     },
     {
       "id": "g1-tech-24",
-      "level": 3,
+      "level": 2,
       "q": "Which information should you keep private online?",
       "options": [
         "A favorite color",
@@ -318,7 +318,7 @@
     },
     {
       "id": "g1-tech-25",
-      "level": 4,
+      "level": 3,
       "q": "A set of instructions says: tap the drawing app, choose a color, then draw a line. What should you do first?",
       "options": [
         "Draw a line",
@@ -331,7 +331,7 @@
     },
     {
       "id": "g1-tech-26",
-      "level": 4,
+      "level": 3,
       "q": "Which order makes sense for taking and viewing a photo?",
       "options": [
         "View it, take it, then point the camera",
@@ -344,7 +344,7 @@
     },
     {
       "id": "g1-tech-27",
-      "level": 4,
+      "level": 3,
       "q": "A pattern is tap, tap, pause, tap, tap, pause. What comes next?",
       "options": [
         "Pause",
@@ -357,7 +357,7 @@
     },
     {
       "id": "g1-tech-28",
-      "level": 4,
+      "level": 3,
       "q": "A picture-making instruction says to choose a color before drawing. What should you do after choosing the color?",
       "options": [
         "Take off the screen",
@@ -370,7 +370,7 @@
     },
     {
       "id": "g1-tech-29",
-      "level": 4,
+      "level": 3,
       "q": "What should you do if a pop-up asks for your home address while you are using a learning app?",
       "options": [
         "Type it quickly",
@@ -383,7 +383,7 @@
     },
     {
       "id": "g1-tech-30",
-      "level": 4,
+      "level": 3,
       "q": "Which step-by-step direction is clearest for opening a picture?",
       "options": [
         "Do something with it",
@@ -396,7 +396,7 @@
     },
     {
       "id": "g1-tech-31",
-      "level": 4,
+      "level": 3,
       "q": "A computer is showing a sound-wave picture and playing a tune. Which is something you hear?",
       "options": [
         "The tune from the speaker",
@@ -409,7 +409,7 @@
     },
     {
       "id": "g1-tech-32",
-      "level": 4,
+      "level": 3,
       "q": "What should you do if a tablet asks you to turn on its camera and you do not know why?",
       "options": [
         "Turn it on for everyone",
@@ -422,7 +422,7 @@
     },
     {
       "id": "g1-tech-33",
-      "level": 5,
+      "level": 3,
       "q": "A child taps a play button and then hears a story. Which describes what happened?",
       "options": [
         "The story was an input and the tap was output",
@@ -435,7 +435,7 @@
     },
     {
       "id": "g1-tech-34",
-      "level": 5,
+      "level": 3,
       "q": "A robot follows the steps: move forward, turn, move forward, turn. What kind of thing is this repeated set of steps?",
       "options": [
         "A camera",
@@ -448,7 +448,7 @@
     },
     {
       "id": "g1-tech-35",
-      "level": 5,
+      "level": 3,
       "q": "You want to record a short video for a class project. What should you do first?",
       "options": [
         "Ask your teacher or trusted adult if it is okay",
@@ -461,7 +461,7 @@
     },
     {
       "id": "g1-tech-36",
-      "level": 5,
+      "level": 3,
       "q": "A coding block says, “Repeat 3 times.” How many times will its command run?",
       "options": [
         "Three times",
@@ -474,7 +474,7 @@
     },
     {
       "id": "g1-tech-37",
-      "level": 5,
+      "level": 3,
       "q": "In a repeating pattern of keyboard keys: A, B, A, B, A, what comes next?",
       "options": [
         "A",
@@ -487,7 +487,7 @@
     },
     {
       "id": "g1-tech-38",
-      "level": 5,
+      "level": 3,
       "q": "An instruction says: take a photo, then show it to your teacher. What happens after you take the photo?",
       "options": [
         "Delete the camera",
@@ -500,7 +500,7 @@
     },
     {
       "id": "g1-tech-39",
-      "level": 5,
+      "level": 3,
       "q": "Which is a safe choice when using a shared classroom computer?",
       "options": [
         "Tell everyone your password",
@@ -513,7 +513,7 @@
     },
     {
       "id": "g1-tech-40",
-      "level": 5,
+      "level": 3,
       "q": "A set of directions says: open the learning app, listen to the sound, then tap the matching picture. What should you do after listening?",
       "options": [
         "Tap the matching picture",

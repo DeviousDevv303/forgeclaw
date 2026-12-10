@@ -214,7 +214,7 @@
     },
     {
       "id": "g1ss-017",
-      "level": 3,
+      "level": 2,
       "q": "What is one way a family can care for a shared home?",
       "options": [
         "Leave every room messy",
@@ -227,7 +227,7 @@
     },
     {
       "id": "g1ss-018",
-      "level": 3,
+      "level": 2,
       "q": "Which helper grows or cares for plants and crops?",
       "options": [
         "A dentist",
@@ -240,7 +240,7 @@
     },
     {
       "id": "g1ss-019",
-      "level": 3,
+      "level": 2,
       "q": "Why do people use a map of a neighborhood?",
       "options": [
         "To cook dinner",
@@ -253,7 +253,7 @@
     },
     {
       "id": "g1ss-020",
-      "level": 3,
+      "level": 2,
       "q": "What is a helpful reason for a rule to walk indoors?",
       "options": [
         "It helps people stay safe",
@@ -266,7 +266,7 @@
     },
     {
       "id": "g1ss-021",
-      "level": 3,
+      "level": 2,
       "q": "Which is a need that helps keep people warm in cold weather?",
       "options": [
         "A comic book",
@@ -279,7 +279,7 @@
     },
     {
       "id": "g1ss-022",
-      "level": 3,
+      "level": 2,
       "q": "Which is a respectful way to share classroom supplies?",
       "options": [
         "Keep every crayon for yourself",
@@ -292,7 +292,7 @@
     },
     {
       "id": "g1ss-023",
-      "level": 3,
+      "level": 2,
       "q": "Which tool helps a gardener water plants?",
       "options": [
         "A watering can",
@@ -305,7 +305,7 @@
     },
     {
       "id": "g1ss-024",
-      "level": 3,
+      "level": 2,
       "q": "What can neighbors do to care for a shared park?",
       "options": [
         "Drop litter on the grass",
@@ -318,7 +318,7 @@
     },
     {
       "id": "g1ss-025",
-      "level": 4,
+      "level": 3,
       "q": "Which object is more likely to help someone communicate today than long ago?",
       "options": [
         "A smartphone",
@@ -331,7 +331,7 @@
     },
     {
       "id": "g1ss-026",
-      "level": 4,
+      "level": 3,
       "q": "What can a firefighter wear to help protect the body from heat?",
       "options": [
         "A paper crown",
@@ -344,7 +344,7 @@
     },
     {
       "id": "g1ss-027",
-      "level": 4,
+      "level": 3,
       "q": "A family looks at an old photo of a grandparent as a child. What does the photo show?",
       "options": [
         "Only the future",
@@ -357,7 +357,7 @@
     },
     {
       "id": "g1ss-028",
-      "level": 4,
+      "level": 3,
       "q": "Why might a school have a rule to raise a hand before speaking?",
       "options": [
         "So nobody can talk",
@@ -370,7 +370,7 @@
     },
     {
       "id": "g1ss-029",
-      "level": 4,
+      "level": 3,
       "q": "Which place often has a fire truck ready to help put out fires?",
       "options": [
         "A library",
@@ -383,7 +383,7 @@
     },
     {
       "id": "g1ss-030",
-      "level": 4,
+      "level": 3,
       "q": "A class is choosing between two games. Which is a fair way for everyone to help decide?",
       "options": [
         "Let everyone vote",
@@ -396,7 +396,7 @@
     },
     {
       "id": "g1ss-031",
-      "level": 4,
+      "level": 3,
       "q": "What is one way children can show care for their neighborhood?",
       "options": [
         "Draw on a neighbor's door",
@@ -409,7 +409,7 @@
     },
     {
       "id": "g1ss-032",
-      "level": 4,
+      "level": 3,
       "q": "Which helper uses a bus to take students toward school?",
       "options": [
         "A baker",
@@ -422,7 +422,7 @@
     },
     {
       "id": "g1ss-033",
-      "level": 5,
+      "level": 3,
       "q": "A town adds a crosswalk near a school. What is one reason it can help?",
       "options": [
         "It makes cars disappear",
@@ -435,7 +435,7 @@
     },
     {
       "id": "g1ss-034",
-      "level": 5,
+      "level": 3,
       "q": "How can listening to a grandparent's story help a child learn about the past?",
       "options": [
         "It changes yesterday into tomorrow",
@@ -448,7 +448,7 @@
     },
     {
       "id": "g1ss-035",
-      "level": 5,
+      "level": 3,
       "q": "A class shares markers for an art activity. What helps the group use them fairly?",
       "options": [
         "Students take turns using them",
@@ -461,7 +461,7 @@
     },
     {
       "id": "g1ss-036",
-      "level": 5,
+      "level": 3,
       "q": "What is one way a town's people can help make a shared rule work?",
       "options": [
         "Ignore it whenever they want",
@@ -474,7 +474,7 @@
     },
     {
       "id": "g1ss-037",
-      "level": 5,
+      "level": 3,
       "q": "A neighborhood has a clinic. Which helper might work there to care for sick people?",
       "options": [
         "A mail carrier",
@@ -487,7 +487,7 @@
     },
     {
       "id": "g1ss-038",
-      "level": 5,
+      "level": 3,
       "q": "Which pair shows how communication tools changed over time?",
       "options": [
         "Old phone, new phone",
@@ -500,7 +500,7 @@
     },
     {
       "id": "g1ss-039",
-      "level": 5,
+      "level": 3,
       "q": "A neighbor has a different idea during a group talk. What is a respectful response?",
       "options": [
         "Tell the neighbor to go away",
@@ -513,7 +513,7 @@
     },
     {
       "id": "g1ss-040",
-      "level": 5,
+      "level": 3,
       "q": "A student wants a new toy but also needs lunch. Which should be cared for first as a basic need?",
       "options": [
         "Lunch",
