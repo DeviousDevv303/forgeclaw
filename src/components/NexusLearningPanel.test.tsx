@@ -62,6 +62,22 @@ describe('NexusLearningPanel phone layout', () => {
     expect(page.style.padding).toBe('12px')
   })
 
+  it('leads with a record-only illustration, a separate graph, and one flat corpus list', () => {
+    __setLangForTests('en')
+    render(<NexusLearningPanel />)
+    const page = screen.getByTestId('nexus-page')
+    const illustration = screen.getByTestId('nexus-record-illustration')
+    const graph = screen.getByTestId('nexus-growth')
+    const corpus = screen.getByTestId('nexus-corpus-runs')
+    expect([...page.children].slice(0, 3)).toEqual([illustration, graph, corpus])
+    expect(illustration.querySelectorAll('[data-testid="nexus-record-node"]')).toHaveLength(seeded.length + knowledgeSeed.length)
+    const list = screen.getByTestId('nexus-input-list')
+    expect(corpus.querySelectorAll('ul')).toHaveLength(1)
+    expect(list.querySelectorAll('[data-testid="nexus-corpus-record"]')).toHaveLength(seeded.length)
+    expect(list.textContent).toContain('some prompt text')
+    expect(list.textContent).toContain('another prompt')
+  })
+
   it('scrolls the tool-reliability table inside its card on narrow screens', () => {
     __setLangForTests('en')
     render(<NexusLearningPanel />)

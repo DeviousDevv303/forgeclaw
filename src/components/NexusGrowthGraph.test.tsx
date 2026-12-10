@@ -55,8 +55,12 @@ describe('NexusGrowthGraph', () => {
     render(<NexusGrowthGraph candidates={[]} knowledge={[]} />)
     expect(screen.getByRole('status').textContent).toContain('admitted 0 entries')
     expect(screen.getByRole('status').textContent).toContain('the graph grows as it learns')
-    expect(screen.queryByTestId('nexus-growth-chart')).toBeNull()
-    expect(screen.getByTestId('nexus-node-field')).toBeTruthy()
+    const chart = screen.getByTestId('nexus-growth-chart')
+    expect(chart).toBeTruthy()
+    expect(chart.getAttribute('style')).toContain('height: 220px')
+    expect(screen.getByText('Awaiting the first real corpus record')).toBeTruthy()
+    expect(screen.queryByTestId('nexus-growth-total-line')).toBeNull()
+    expect(screen.queryByTestId('nexus-node-field')).toBeNull()
   })
 
   it('names the real admitted / recorded counts and draws both cumulative lines', () => {
