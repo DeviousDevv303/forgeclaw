@@ -2829,6 +2829,20 @@ case 'spawn_agent': {
         throw new Error(`Unknown tool: ${name}`)
     }
   } catch (err) {
-    return `[TOOL ERROR] ${err instanceof Error ? err.message : String(err)}`
+    const message = err instanceof Error ? err.message : String(err)
+    return `[TOOL ERROR] ${withFamilyUnlockHint(message, ctx)}`
   }
+}
+
+/**
+ * A family member's browser that has lost (or never had) the family code is a plain visitor:
+ * family-capable tools (images, Nexus, workflows) then throw "No GitHub token configured.",
+ * which a family member cannot act on. Name the one fix that is theirs to make. Owner-only
+ * tools (their message says "Add gh_token") keep their exact text — a family code would not
+ * unlock them.
+ */
+export function withFamilyUnlockHint(message: string, ctx: Pick<ToolContext, 'ghToken' | 'familyCode' | 'publicRelayUrl'>): string {
+  if (!/^No GitHub token configured\b/.test(message) || /Add gh_token/.test(message)) return message
+  if ((ctx.ghToken ?? '').trim() || ctx.familyCode || !ctx.publicRelayUrl) return message
+  return `${message} This device is not unlocked for family access: tap "Enter the family code" at the top of the chat and type the code the owner shared, then try again.`
 }
