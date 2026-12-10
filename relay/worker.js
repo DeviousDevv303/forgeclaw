@@ -553,7 +553,8 @@ async function payloadKey(request, env, cors) {
  */
 const OIDC_ISSUER = 'https://token.actions.githubusercontent.com'
 const OIDC_AUDIENCE = 'forgeclaw-relay'
-const SEALING_WORKFLOWS = ['qwen3-8b.yml', 'nexus-intelligence.yml']
+// image-analyze.yml opens the sealed picture and seals its answer (payload_seal.get_key): without it here every picture analysis got HTTP 401.
+const SEALING_WORKFLOWS = ['qwen3-8b.yml', 'nexus-intelligence.yml', 'image-analyze.yml']
 let oidcJwks = null
 let oidcJwksAt = 0
 
