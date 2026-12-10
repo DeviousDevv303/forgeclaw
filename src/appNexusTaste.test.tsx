@@ -72,6 +72,6 @@ describe('taste reactions look like the reply thumbs', () => {
     const up = await screen.findByTitle('Taste: up')
     fireEvent.click(up)
     await waitFor(() => expect((screen.getByTitle('Taste: up') as HTMLElement).style.background).toBe('rgb(37, 99, 235)'))
-    expect((screen.getByTitle('Taste: up') as HTMLElement).outerHTML).not.toMatch(/f97316|249, 115, 22/i)
+    expect((screen.getByTitle('Taste: up') as HTMLElement).outerHTML).not.toMatch(/f97316|249, 115, 22|34d399|52, 211, 153/i)
   })
 })

@@ -13,7 +13,7 @@ interface FailureDashboardProps {
 const SEVERITY_COLOR: Record<string, string> = {
   info:     '#3b82f6',
   warning:  '#eab308',
-  error:    '#f97316',
+  error:    '#34d399',
   critical: '#ef4444',
 }
 
@@ -41,7 +41,7 @@ export function FailureDashboard({ ledger, onResolve, onClearResolved }: Failure
 
       {/* Toolbar */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-        <span style={{ color: '#f97316', fontSize: '10px', letterSpacing: '1px' }}>{t('fail.ledger')}</span>
+        <span style={{ color: '#34d399', fontSize: '10px', letterSpacing: '1px' }}>{t('fail.ledger')}</span>
         <span style={{ color: '#444', fontSize: '10px' }}>
           {t('fail.counts', { active: unresolved.length, resolved: resolved.length })}
         </span>

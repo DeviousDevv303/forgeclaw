@@ -5,6 +5,7 @@ import { FileUploadButton } from './components/FileUploadButton'
 import { NeuralNetworkBackground } from './components/NeuralNetworkBackground'
 import { ThroneBackdrop } from './components/ThroneBackdrop'
 import { ThroneRig } from './components/ThroneRig'
+import { SpiderRiderOverlay } from './components/SpiderRiderOverlay'
 import { parseAmbientParams } from './components/spiderAmbient'
 // import { SupabaseProvider } from './components/SupabaseProvider'
 import { useErrorBus } from './hooks/useErrorBus'
@@ -212,6 +213,7 @@ import { parseDirectQwenCommand, shouldDispatchComplexTaskToQwen } from './lib/q
 import { evaluateSimpleArithmetic } from './lib/simpleArithmetic'
 import { FOUNDER_PRINCIPLES, WHY_FORGECLAW_EXISTS } from './lib/founderPrinciples'
 import ColoradoFooter from './components/ColoradoFooter'
+import SchoolTab from './components/SchoolTab'
 import { describeScreen } from './lib/screenText'
 import { formatUserFacingError, isTransientNetworkError, sanitizeChatText } from './lib/userFacingErrors'
 import { useI18n, LOCALE_TAGS, type Lang } from './lib/i18n'
@@ -260,6 +262,7 @@ import { currentDateNote, needsCurrentInfo } from './lib/currentInfo'
 import { autoImageResearchQuery, imageResearchQuery } from './lib/imageResearch'
 import { isRedrawRequest } from './lib/imageRedraw'
 import { isImageGenerationRequest } from './lib/imageRequest'
+import { failedToolSummary } from './lib/toolFailureSummary'
 import { photoFollowUpImage } from './lib/photoFollowUp'
 import { baselineToolNames, BROWSER_GUIDANCE, continuesImageTurn, isFollowUp, mergeRequested, nexusDispatchToolNames, toolsForUrls, ERROR_PLAN_GUIDANCE, FUNDS_GUIDANCE, HOSTED_TOOL_PROVIDERS, isModelChosen, isRouterIssued, NO_TOOLS_NOTICE, repeatedCallLimit, RESEARCH_GUIDANCE, SELF_SCULPT_GUIDANCE, SHELL_EXEC_GUIDANCE, SITE_DEPLOY_GUIDANCE, toolCallRefusal, truncatedToolCallResult } from './lib/toolExposure'
 import { withForgeClawSignature } from './lib/signature'
@@ -586,7 +589,7 @@ function renderMessageContent(text: string, onCopy: (code: string) => void, copi
       return (
         <div key={i} style={{ margin: '10px 0', borderRadius: '6px', overflow: 'hidden', border: '1px solid #2a2a2a', background: '#0a0a0a' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '4px 10px', background: '#111', borderBottom: '1px solid #222' }}>
-            <span style={{ color: '#f97316', fontSize: '10px', fontFamily: 'monospace', letterSpacing: '1px' }}>{lang.toUpperCase()}</span>
+            <span style={{ color: '#34d399', fontSize: '10px', fontFamily: 'monospace', letterSpacing: '1px' }}>{lang.toUpperCase()}</span>
             <button
               onClick={() => { navigator.clipboard.writeText(code); onCopy(code) }}
               style={{ background: 'none', border: 'none', color: copiedCode === code ? '#22c55e' : '#555', cursor: 'pointer', fontSize: '10px', fontFamily: 'monospace' }}
@@ -604,7 +607,7 @@ function renderMessageContent(text: string, onCopy: (code: string) => void, copi
     return splitPipeTables(part).map((segment, j) => segment.kind === 'table' ? (
       <div key={`${i}-${j}`} style={{ overflowX: 'auto', margin: '6px 0' }}>
         <table style={{ borderCollapse: 'collapse', fontStyle: 'normal', fontSize: '13px', fontFamily: 'ui-monospace, Menlo, Consolas, monospace' }}>
-          <thead><tr>{segment.header.map((cell, k) => <th key={k} style={{ border: '1px solid #333', padding: '3px 8px', textAlign: 'left', color: '#f97316' }}>{cell}</th>)}</tr></thead>
+          <thead><tr>{segment.header.map((cell, k) => <th key={k} style={{ border: '1px solid #333', padding: '3px 8px', textAlign: 'left', color: '#34d399' }}>{cell}</th>)}</tr></thead>
           <tbody>{segment.rows.map((row, r) => <tr key={r}>{row.map((cell, k) => <td key={k} style={{ border: '1px solid #2a2a2a', padding: '3px 8px', verticalAlign: 'top' }}>{renderWithLinks(cell, attested)}</td>)}</tr>)}</tbody>
         </table>
       </div>
@@ -647,7 +650,7 @@ const CORPUS_MAX = 10_000
 
 // ─── App ──────────────────────────────────────────────────────────────────────
 
-type Tab = 'forgemind' | 'activity' | 'nexus' | 'agents' | 'settings'
+type Tab = 'forgemind' | 'school' | 'activity' | 'nexus' | 'agents' | 'settings'
 type ActivityView = 'log' | 'failures'
 
 function startRunJournal(): RunJournal {
@@ -668,7 +671,7 @@ function SettingsSection({ title, defaultOpen = false, children }: { title: stri
   return (
     <section style={{ marginBottom: '14px', border: '1px solid #1e1e1e', borderRadius: '8px', background: '#0d0d0d' }}>
       <button onClick={() => setOpen(o => !o)} aria-expanded={open} style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'none', border: 'none', padding: '12px 14px', cursor: 'pointer' }}>
-        <span style={{ color: '#f97316', fontSize: '11px', letterSpacing: '2px', fontWeight: 'bold', fontFamily: 'monospace', textTransform: 'uppercase' }}>{title}</span>
+        <span style={{ color: '#34d399', fontSize: '11px', letterSpacing: '2px', fontWeight: 'bold', fontFamily: 'monospace', textTransform: 'uppercase' }}>{title}</span>
         <span aria-hidden="true" style={{ color: '#666', fontSize: '12px' }}>{open ? '▾' : '▸'}</span>
       </button>
       <div style={{ display: open ? 'block' : 'none', padding: '0 14px 14px' }}>{children}</div>
@@ -3052,7 +3055,7 @@ function App() {
         // A reply that rendered no numbered section at all (prose for a numbered coding task) is kept above the ledger, never replaced by it.
         : settledLedger && !settledLedger.items.some(item => item.status === 'rendered') && cleanText
           ? `${cleanText}\n\n${settledLedger.text}`
-          : settledLedger?.text || authoritativeRepositoryAnswer || cleanText || cleanOutput(stripToolSyntax(finalText)) || '(empty response)'
+          : settledLedger?.text || authoritativeRepositoryAnswer || cleanText || cleanOutput(stripToolSyntax(finalText)) || (hasUnresolvedToolFailure ? failedToolSummary(allToolResults) : '') || '(empty response)'
       const messageContent = withForgeClawSignature([visibleText, completionSafetyNotice, secondarySynthesisNotice].filter(Boolean).join('\n\n'))
       const messageReasoning = chainSteps.length ? { id: `chain_${msgId}`, rootLabel: `Agentic execution via ${resolvedProvider}`, steps: chainSteps, startedAt: chainStartedAt, completedAt: new Date().toISOString() } : undefined
       const messageToolResults = allToolResults.length ? allToolResults : undefined
@@ -3642,6 +3645,8 @@ function App() {
 
   const TABS: { id: Tab; label: string; badge?: string }[] = [
     { id: 'forgemind',   label: t('tab.forge') },
+    // School practice for the kids (owner directive 2026-12-10); local to the device, so not shown to public visitors.
+    ...(isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) ? [] : [{ id: 'school' as Tab, label: t('tab.school') }]),
     { id: 'agents',      label: t('tab.agents') },
     // NEXUS is its own tab (owner directive 2026-12-10, restoring the standing rule);
     // the owner's private training data is never shown to free-mode visitors.
@@ -3657,20 +3662,20 @@ function App() {
       {newerBuild && (
         <button
           onClick={() => window.location.reload()}
-          style={{ background: '#7c2d12', color: '#fed7aa', border: 'none', borderBottom: '1px solid #f97316', padding: '8px 16px', fontFamily: 'monospace', fontSize: '11px', letterSpacing: '0.5px', cursor: 'pointer', textAlign: 'center' }}
+          style={{ background: '#064e3b', color: '#d1fae5', border: 'none', borderBottom: '1px solid #34d399', padding: '8px 16px', fontFamily: 'monospace', fontSize: '11px', letterSpacing: '0.5px', cursor: 'pointer', textAlign: 'center' }}
         >
           {t('banner.newBuild', { commit: newerBuild.commit.slice(0, 7), current: BUILD_COMMIT.slice(0, 7) })}
         </button>
       )}
       {/* Header */}
-      <header style={{ borderBottom: '1px solid #1a1a1a', padding: '10px clamp(10px, 3vw, 20px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px 12px', background: '#0a0a0a' }}>
+      <header className="fc-header" style={{ borderBottom: '1px solid #1a1a1a', padding: '10px clamp(10px, 3vw, 20px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px 12px', background: '#0a0a0a', position: 'relative', zIndex: 3 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          {!familyMode && <button onClick={() => setActiveTab('settings')} aria-label="Open settings" style={{ background: 'none', border: 'none', color: '#f97316', fontSize: '18px', cursor: 'pointer', padding: '6px', minWidth: '36px', minHeight: '36px' }}>⚙</button>}
-          <span style={{ color: '#f97316', fontWeight: 'bold', fontSize: '16px', letterSpacing: '1px' }}>FORGECLAW</span>
+          {!familyMode && <button onClick={() => setActiveTab('settings')} aria-label="Open settings" style={{ background: 'none', border: 'none', color: '#34d399', fontSize: '18px', cursor: 'pointer', padding: '6px', minWidth: '36px', minHeight: '36px' }}>⚙</button>}
+          <span style={{ color: '#34d399', fontWeight: 'bold', fontSize: '16px', letterSpacing: '1px' }}>FORGECLAW</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px 12px', flexWrap: 'wrap', justifyContent: 'flex-end', minWidth: 0, flex: '1 1 auto' }}>
           {/* Language selector */}
-          <select aria-label={t('lang.selectorLabel')} title={t('lang.selectorLabel')} value={selectedLanguage} onChange={e => setSelectedLanguage(e.target.value)} style={{ background: '#111', color: '#f97316', border: '1px solid #222', borderRadius: '4px', padding: '4px 8px', fontSize: '10px', fontFamily: 'monospace', outline: 'none' }}>
+          <select aria-label={t('lang.selectorLabel')} title={t('lang.selectorLabel')} value={selectedLanguage} onChange={e => setSelectedLanguage(e.target.value)} style={{ background: '#111', color: '#34d399', border: '1px solid #222', borderRadius: '4px', padding: '4px 8px', fontSize: '10px', fontFamily: 'monospace', outline: 'none' }}>
             {Object.entries(LANGUAGE_NAMES).map(([code, name]) => <option key={code} value={code} style={{ background: '#111' }}>{name}</option>)}
           </select>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -3710,20 +3715,22 @@ function App() {
       </header>
 
       {/* Tabs */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', borderBottom: '1px solid #222', background: '#0a0a0a', padding: '0 8px', gap: '0', overflowX: 'auto', scrollbarWidth: 'none' }}>
+      {/* Header and tab bar stack above the throne scene canvas (z 0): the cube and cables never paint over the tabs. The tab rider (z 25) still walks on them. */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', borderBottom: '1px solid #222', background: '#0a0a0a', padding: '0 8px', gap: '0', overflowX: 'auto', scrollbarWidth: 'none', position: 'relative', zIndex: 3 }}>
         {TABS.map((tab) => {
           const isActive = activeTab === tab.id
           const isAlert = tab.id === 'activity' && unresolvedCount > 0
           return (
             <button
               key={tab.id}
+              data-spider-perch={tab.id}
               onClick={() => handleTabClick(tab.id)}
               style={{
                 position: 'relative',
-                background: isActive ? 'rgba(249, 115, 22, 0.08)' : 'transparent',
+                background: isActive ? 'rgba(52, 211, 153, 0.08)' : 'transparent',
                 border: 'none',
-                borderBottom: isActive ? '2px solid #f97316' : '2px solid transparent',
-                color: isActive ? '#f97316' : (isAlert ? '#eab308' : '#555'),
+                borderBottom: isActive ? '2px solid #34d399' : '2px solid transparent',
+                color: isActive ? '#34d399' : (isAlert ? '#eab308' : '#555'),
                 padding: '10px clamp(9px, 2.6vw, 16px)',
                 flex: '0 1 auto',
                 minHeight: '40px',
@@ -3771,6 +3778,8 @@ function App() {
       <ThroneBackdrop opacity={0.35} />
       {/* The throne scene is the default (owner ruling 2026-11-03: painted onto the backdrop, one scene; the ?rig=1 preview flag was removed by owner order 2026-11-10). Live spiders, bound to the real event stream; ?spiders=demo stays as an explicit demo override. The spiders STAY (owner correction 2026-12-05: he never asked to remove them — only the SpiderPanel tab that covered the chat entry; that tab is removed inside ThroneRig). */}
       <ThroneRig state={neuralState} events={forgeOpsState.events} spiders={new URLSearchParams(window.location.search).get('spiders') === 'demo' ? 'demo' : 'live'} ambient={parseAmbientParams(window.location.search)} />
+      {/* The tab rider (owner, 2026-12-10): an ambient spider in FRONT of the UI that walks the tab bar and rides its silk down. Never takes a click; off with ?ambient=0 and reduced motion. */}
+      <SpiderRiderOverlay state={neuralState} activeTab={activeTab} events={forgeOpsState.events} ambient={parseAmbientParams(window.location.search)} />
       {/* Neural Network Background */}
       <NeuralNetworkBackground
         messageCount={messages.length}
@@ -3781,7 +3790,7 @@ function App() {
 
       {/* Main */}
       {/* Main Content */}
-      <main style={{ flex: 1, display: 'flex', flexDirection: 'column', maxWidth: '800px', margin: '0 auto', width: '100%', padding: '16px', position: 'relative', minHeight: 0, zIndex: 2, isolation: 'isolate', overflow: 'hidden' }}>
+      <main className="fc-main" style={{ flex: 1, display: 'flex', flexDirection: 'column', maxWidth: '800px', margin: '0 auto', width: '100%', padding: '16px', position: 'relative', minHeight: 0, zIndex: 2, isolation: 'isolate', overflow: 'hidden' }}>
 
         {/* ── Settings Tab ── */}
         {activeTab === 'settings' && !familyMode && (
@@ -3789,9 +3798,9 @@ function App() {
             <div style={{ maxWidth: '480px', margin: '0 auto' }}>
 
               {/* ── Foundational governance: read-only canonical projection ── */}
-              <section aria-labelledby="founder-principles-heading" style={{ marginBottom: '18px', background: '#101010', border: '1px solid #3b2415', borderRadius: '6px', padding: '14px' }}>
+              <section aria-labelledby="founder-principles-heading" style={{ marginBottom: '18px', background: '#101010', border: '1px solid #134e3a', borderRadius: '6px', padding: '14px' }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '10px', marginBottom: '6px' }}>
-                  <h2 id="founder-principles-heading" style={{ margin: 0, color: '#f97316', fontSize: '13px', letterSpacing: '1px', textTransform: 'uppercase' }}>Founder / Guardian Principles</h2>
+                  <h2 id="founder-principles-heading" style={{ margin: 0, color: '#34d399', fontSize: '13px', letterSpacing: '1px', textTransform: 'uppercase' }}>Founder / Guardian Principles</h2>
                   <span style={{ color: '#777', fontSize: '9px', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>READ-ONLY FOUNDATION</span>
                 </div>
                 <div style={{ color: '#999', fontSize: '10px', lineHeight: 1.5, marginBottom: '10px' }}>
@@ -3805,7 +3814,7 @@ function App() {
                 </div>
                 <div style={{ borderTop: '1px solid #292929', marginTop: '12px', paddingTop: '9px', color: '#777', fontSize: '10px', lineHeight: 1.5 }}>
                   Hierarchy: Founder’s principles → Codex Anima / Guardian foundation → ForgeClaw / Qwen behavior. CORPUS may supply learning candidates, never authority over these principles.
-                  <br />Canonical source: <a href="https://github.com/DeviousDevv303/forgeclaw/blob/main/docs/founder-principles.md" target="_blank" rel="noreferrer" style={{ color: '#f97316' }}>{FOUNDER_PRINCIPLES.sourcePath}</a>
+                  <br />Canonical source: <a href="https://github.com/DeviousDevv303/forgeclaw/blob/main/docs/founder-principles.md" target="_blank" rel="noreferrer" style={{ color: '#34d399' }}>{FOUNDER_PRINCIPLES.sourcePath}</a>
                 </div>
               </section>
 
@@ -3866,7 +3875,7 @@ function App() {
               )}
               {activeProvider === 'nexus-intelligence' && (
                 <div style={{ background: '#111', border: '1px solid #333', borderRadius: '4px', padding: '10px 12px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
-                  <span style={{ width: '10px', height: '10px', borderRadius: '2px', background: '#f97316', display: 'inline-block' }} />
+                  <span style={{ width: '10px', height: '10px', borderRadius: '2px', background: '#34d399', display: 'inline-block' }} />
                   <span style={{ color: '#ccc', fontSize: '12px', fontWeight: 'bold', fontFamily: 'monospace' }}>Nexus Intelligence · GitHub Actions</span>
                   <span style={{ color: '#555', fontSize: '10px', fontFamily: 'monospace' }}>Your trained Nexus model alone ({NEXUS_RUN_LABEL} checkpoint, {NEXUS_SEAT.parameters} params, {NEXUS_SEAT.context_tokens}-token window) — no Qwen, no walk. Answers take a few minutes; it is a tool-call specialist, not a general chat model.</span>
                 </div>
@@ -4085,7 +4094,7 @@ function App() {
               <SettingsSection title="Accounts & Connections">
               {/* GitHub Token */}              <div style={{ marginTop: '8px', borderTop: '1px solid #1a1a1a', paddingTop: '14px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                  <label style={{ color: '#f97316', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 'bold', fontFamily: 'monospace' }}>
+                  <label style={{ color: '#34d399', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 'bold', fontFamily: 'monospace' }}>
                     {t('settings.githubToken')}
                   </label>
                   {ghToken && <span style={{ color: '#22c55e', fontSize: '10px', fontFamily: 'monospace' }}>{t('settings.tokenSet')}</span>}
@@ -4114,14 +4123,14 @@ function App() {
                 </div>
                 <div style={{ color: '#444', fontSize: '10px', marginBottom: '10px' }}>
                   {t('settings.githubTokenHelp')}{' '}
-                  <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noreferrer" style={{ color: '#f97316' }}>{t('settings.manageTokens')}</a>.
+                  <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noreferrer" style={{ color: '#34d399' }}>{t('settings.manageTokens')}</a>.
                 </div>
                 {/* Family code: one simple shared code the owner gives family. Entering it on a
                     device unlocks the full app there (chat, Nexus, tools, images) through the
                     relay's family tier — no token needed on that device. */}
                 <div style={{ borderTop: '1px solid #1a1a1a', paddingTop: '10px', marginBottom: '10px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                    <label style={{ color: '#f97316', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 'bold', fontFamily: 'monospace' }}>
+                    <label style={{ color: '#34d399', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 'bold', fontFamily: 'monospace' }}>
                       Family code
                     </label>
                     {familyCode && familyCode === familyCodeSettingsDraft.trim()
@@ -4277,7 +4286,7 @@ function App() {
               <SettingsSection title="Diagnostics & Health">
               {/* Operator diagnostics */}
               <div style={{ marginTop: '8px', marginBottom: '14px', border: '1px solid #222', borderRadius: '6px', padding: '10px', background: '#080808' }}>
-                <div style={{ color: '#f97316', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 'bold', marginBottom: '8px' }}>{t('settings.operatorDiagnostics')}</div>
+                <div style={{ color: '#34d399', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 'bold', marginBottom: '8px' }}>{t('settings.operatorDiagnostics')}</div>
                 {[
                   [t('diag.rowRuntimeProvider'), isQwenProvider(activeProvider) ? 'Qwen/Qwen3-8B GitHub Actions' : activeProvider === 'moonshot' ? 'Moonshot (Kimi)' : activeProvider === 'local' ? 'Local Inference' : activeProvider === 'muse' ? 'Muse · Meta' : activeProvider === 'openrouter' ? 'OpenRouter' : 'Anthropic'],
                   [t('diag.rowRuntimeModel'), activeModelLabel],
@@ -4298,7 +4307,7 @@ function App() {
 
               {/* Operator Health / Diagnostics */}
               <div style={{ marginTop: '8px', borderTop: '1px solid #1a1a1a', paddingTop: '14px' }}>
-                <div style={{ color: '#f97316', fontSize: '10px', letterSpacing: '3px', fontWeight: 'bold', marginBottom: '12px' }}>{t('diag.title')}</div>
+                <div style={{ color: '#34d399', fontSize: '10px', letterSpacing: '3px', fontWeight: 'bold', marginBottom: '12px' }}>{t('diag.title')}</div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   {/* Provider */}
                   <div style={{ background: '#111', border: '1px solid #1a1a1a', borderRadius: '6px', padding: '12px' }}>
@@ -4407,12 +4416,12 @@ function App() {
               <div style={{ marginTop: '8px', borderTop: '1px solid #1a1a1a', paddingTop: '14px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                   <label style={{ color: '#888', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('settings.trainingCorpus')}</label>
-                  <span style={{ color: corpus.length >= CORPUS_MAX ? '#f97316' : '#22c55e', fontSize: '10px', fontFamily: 'monospace' }}>
+                  <span style={{ color: corpus.length >= CORPUS_MAX ? '#34d399' : '#22c55e', fontSize: '10px', fontFamily: 'monospace' }}>
                     {corpus.length.toLocaleString()} / {CORPUS_MAX.toLocaleString()}
                   </span>
                 </div>
                 <div style={{ background: '#0a0a0a', borderRadius: '4px', height: '6px', overflow: 'hidden', border: '1px solid #1a1a1a' }}>
-                  <div style={{ height: '100%', width: `${Math.min(100, (corpus.length / CORPUS_MAX) * 100).toFixed(1)}%`, background: corpus.length >= CORPUS_MAX ? '#f97316' : '#22c55e', transition: 'width 0.3s' }} />
+                  <div style={{ height: '100%', width: `${Math.min(100, (corpus.length / CORPUS_MAX) * 100).toFixed(1)}%`, background: corpus.length >= CORPUS_MAX ? '#34d399' : '#22c55e', transition: 'width 0.3s' }} />
                 </div>
                 <div style={{ color: '#333', fontSize: '10px', marginTop: '6px' }}>
                   {t('settings.trainingCorpusHelp', { max: CORPUS_MAX.toLocaleString() })}
@@ -4565,7 +4574,7 @@ function App() {
                         </div>
                       )}
                       {/* Message bubble — clean response only */}
-                      <div data-report-ledger={rawMsg.reportLedger ? JSON.stringify(rawMsg.reportLedger) : undefined} data-agent-phase={rawMsg.role === 'assistant' && !rawMsg.streaming ? rawMsg.agentPhase : undefined} style={{ maxWidth: '90%', padding: '12px 16px', borderRadius: '10px', background: msg.role === 'user' ? 'rgba(249, 115, 22, 0.9)' : 'rgba(18, 18, 18, 0.85)', color: msg.role === 'user' ? '#000' : '#ddd8cc', fontSize: msg.role === 'assistant' ? '15px' : '13px', lineHeight: '1.7', fontFamily: msg.role === 'assistant' ? "'Georgia', 'Times New Roman', serif" : 'inherit', fontStyle: msg.role === 'assistant' ? 'italic' : 'normal', border: msg.role === 'assistant' ? '1px solid rgba(40, 40, 40, 0.6)' : 'none', boxShadow: '0 2px 12px rgba(0,0,0,0.4)', width: msg.role === 'assistant' ? '100%' : undefined, minWidth: 0, boxSizing: 'border-box', overflowWrap: 'anywhere' }}>
+                      <div data-report-ledger={rawMsg.reportLedger ? JSON.stringify(rawMsg.reportLedger) : undefined} data-agent-phase={rawMsg.role === 'assistant' && !rawMsg.streaming ? rawMsg.agentPhase : undefined} style={{ maxWidth: '90%', padding: '12px 16px', borderRadius: '10px', background: msg.role === 'user' ? 'rgba(52, 211, 153, 0.9)' : 'rgba(18, 18, 18, 0.85)', color: msg.role === 'user' ? '#000' : '#ddd8cc', fontSize: msg.role === 'assistant' ? '15px' : '13px', lineHeight: '1.7', fontFamily: msg.role === 'assistant' ? "'Georgia', 'Times New Roman', serif" : 'inherit', fontStyle: msg.role === 'assistant' ? 'italic' : 'normal', border: msg.role === 'assistant' ? '1px solid rgba(40, 40, 40, 0.6)' : 'none', boxShadow: '0 2px 12px rgba(0,0,0,0.4)', width: msg.role === 'assistant' ? '100%' : undefined, minWidth: 0, boxSizing: 'border-box', overflowWrap: 'anywhere' }}>
                         {renderedImage && (msg.role === 'assistant' ? (
                           <div style={{ position: 'relative', display: 'block' }}>
                             <div
@@ -4602,7 +4611,14 @@ function App() {
                         {msg.role === 'assistant' && (
                           <div style={{ marginTop: '10px', display: 'flex', gap: '8px', borderTop: '1px solid #222', paddingTop: '8px', alignItems: 'center' }}>
                             <button onClick={() => handleCopy(msg.id, msg.content)} style={actionButtonStyle}>{copiedId === msg.id ? '✓' : t('chat.copy')}</button>
-                            <button onClick={() => handleSpeak(msg.id, msg.content)} style={{ ...actionButtonStyle, fontSize: '13px' }}>{speakingId === msg.id ? '⏸' : '▶'}</button>
+                            {speakingId === msg.id ? (
+                              // Stopping a read-aloud takes a deliberate 5-second hold (owner, 2026-12-10):
+                              // Layla kept killing her stories with one accidental tap on the stop. Play stays
+                              // one tap; only the stop is guarded, and the button's fill shows the hold filling.
+                              <HoldToConfirmButton onConfirm={() => handleSpeak(msg.id, msg.content)} holdMs={5000} title="Hold to stop" style={{ ...actionButtonStyle, fontSize: '13px', WebkitTouchCallout: 'none', userSelect: 'none' }}>⏸</HoldToConfirmButton>
+                            ) : (
+                              <button onClick={() => handleSpeak(msg.id, msg.content)} style={{ ...actionButtonStyle, fontSize: '13px' }}>▶</button>
+                            )}
                             <button onClick={() => handleFeedback(msg.id, 'up')} title={t('chat.helpful')} style={{ background: msg.feedback === 'up' ? '#2563eb' : 'transparent', border: msg.feedback === 'up' ? '1px solid #2563eb' : '1px solid #333', borderRadius: '5px', padding: '3px 6px', cursor: 'pointer', lineHeight: 1, transition: 'all 0.15s', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
                               <svg width="13" height="13" viewBox="0 0 24 24" fill={msg.feedback === 'up' ? '#fff' : '#aaa'}><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>
                             </button>
@@ -4627,7 +4643,7 @@ function App() {
                         )}
                         {msg.role === 'user' && (
                           <div style={{ marginTop: '8px', display: 'flex', gap: '8px', justifyContent: 'flex-end', alignItems: 'center' }}>
-                            {msg.resumedAfterInterrupt && <span style={{ fontSize: '10px', color: '#3b1d05', fontFamily: 'monospace' }}>{t('chat.resumedLabel')}</span>}
+                            {msg.resumedAfterInterrupt && <span style={{ fontSize: '10px', color: '#1f5f45', fontFamily: 'monospace' }}>{t('chat.resumedLabel')}</span>}
                             <button onClick={() => handleCopy(msg.id, msg.content)} style={{ ...actionButtonStyle, color: '#000', border: '1px solid rgba(0,0,0,0.3)' }}>{copiedId === msg.id ? '✓' : t('chat.copy')}</button>
                             {renderTasteButtons(msg, '#333', 'rgba(0,0,0,0.3)')}
                           </div>
@@ -4664,6 +4680,7 @@ function App() {
                 role="dialog"
                 aria-modal="true"
                 onClick={() => setViewerImage(null)}
+                data-spider-hush=""
                 style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 90, background: 'rgba(0, 0, 0, 0.94)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '12px', boxSizing: 'border-box', cursor: 'zoom-out' }}
               >
                 <img src={viewerImage.url} alt={t('chat.viewImage')} style={{ display: 'block', maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: '4px' }} />
@@ -4715,7 +4732,7 @@ function App() {
                 >
                   {guardianPosture === 'full-cosign' ? t('guardian.fullCosign') : guardianPosture === 'operator-shell' ? t('guardian.operatorShell') : t('guardian.autonomous')}
                 </button>
-                <span style={{ color: '#3a5c3a', fontSize: '9px', fontFamily: 'monospace', letterSpacing: '0.5px', minWidth: 0, flex: '1 1 140px' }}>
+                <span className="fc-guardian-desc" style={{ color: '#3a5c3a', fontSize: '9px', fontFamily: 'monospace', letterSpacing: '0.5px', minWidth: 0, flex: '1 1 140px' }}>
                   {guardianPosture === 'full-cosign'
                     ? t('guardian.fullCosignDesc')
                     : guardianPosture === 'operator-shell'
@@ -4778,7 +4795,7 @@ function App() {
 
               <div data-composer-bar style={{ position: 'sticky', bottom: 0, background: '#0a0a0a', borderTop: '1px solid #202024', padding: '10px 0 12px', zIndex: 20 }}>
                 {attachedFile && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '0 12px 8px', color: '#f97316', fontSize: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '0 12px 8px', color: '#34d399', fontSize: '12px' }}>
                     <span>📎 {attachedFile.name}</span>
                     <button onClick={() => setAttachedFile(null)} style={{ background: 'none', border: 'none', color: '#666', cursor: 'pointer', fontSize: '14px' }}>×</button>
                   </div>
@@ -4795,7 +4812,7 @@ function App() {
                     {activityLog.length > 0 && (
                       <span style={{
                         position: 'absolute', top: '2px', right: '2px',
-                        background: '#f97316', color: '#000', fontSize: '9px',
+                        background: '#34d399', color: '#000', fontSize: '9px',
                         fontWeight: 'bold', padding: '1px 4px', borderRadius: '6px',
                         fontFamily: 'monospace', letterSpacing: '0.5px',
                       }}>
@@ -4840,7 +4857,7 @@ function App() {
                   {loading ? (
                     <button style={{ background: '#7f1d1d', color: '#fecaca', padding: '7px 16px', borderRadius: '10px', border: '1px solid #ef4444', fontWeight: 'bold', cursor: 'pointer', fontSize: '11px', textTransform: 'uppercase', flexShrink: 0 }} onClick={stopGeneration} aria-label={t('chat.stopAria')}>{t('chat.stop')}</button>
                   ) : (
-                    <button style={{ background: '#f97316', color: '#000', padding: '7px 16px', borderRadius: '10px', border: 'none', fontWeight: 'bold', cursor: 'pointer', fontSize: '11px', textTransform: 'uppercase', flexShrink: 0 }} onClick={handleSendMessage}>{t('chat.send')}</button>
+                    <button style={{ background: '#34d399', color: '#000', padding: '7px 16px', borderRadius: '10px', border: 'none', fontWeight: 'bold', cursor: 'pointer', fontSize: '11px', textTransform: 'uppercase', flexShrink: 0 }} onClick={handleSendMessage}>{t('chat.send')}</button>
                   )}
                 </div>
                 {screenTextFallback && (
@@ -4895,7 +4912,7 @@ function App() {
                     boxShadow: '0 -4px 20px rgba(0,0,0,0.6)',
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                      <span style={{ color: '#f97316', fontSize: '10px', letterSpacing: '2px', fontWeight: 'bold', fontFamily: 'monospace' }}>{t('connectors.title')}</span>
+                      <span style={{ color: '#34d399', fontSize: '10px', letterSpacing: '2px', fontWeight: 'bold', fontFamily: 'monospace' }}>{t('connectors.title')}</span>
                       <button onClick={() => setShowConnectors(false)} style={{ background: 'none', border: 'none', color: '#555', cursor: 'pointer', fontSize: '16px' }}>×</button>
                     </div>
                     {[
@@ -4943,6 +4960,9 @@ function App() {
 
 
 
+        {/* ── School Tab ── */}
+        {activeTab === 'school' && !isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && <SchoolTab />}
+
         {/* ── Agents Tab ── */}
         {activeTab === 'agents' && (
           <AgentsPanel
@@ -4965,10 +4985,10 @@ function App() {
           <div style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', padding: '16px 20px', fontFamily: "'Courier New', Courier, monospace", display: 'flex', flexDirection: 'column', gap: '2px' }}>
             {/* Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', borderBottom: '1px solid #1a1a1a', paddingBottom: '8px' }}>
-              <span style={{ color: '#f97316', fontSize: '10px', letterSpacing: '3px', fontWeight: 'bold' }}>{activityView === 'failures' ? t('activity.failures') : t('activity.executionLog')}</span>
+              <span style={{ color: '#34d399', fontSize: '10px', letterSpacing: '3px', fontWeight: 'bold' }}>{activityView === 'failures' ? t('activity.failures') : t('activity.executionLog')}</span>
               <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                <button onClick={() => setActivityView('log')} style={{ background: activityView === 'log' ? '#1a1a1a' : 'none', border: '1px solid #222', color: activityView === 'log' ? '#f97316' : '#555', fontSize: '9px', padding: '6px 10px', minHeight: '32px', borderRadius: '3px', cursor: 'pointer', letterSpacing: '1px', touchAction: 'manipulation' }}>{t('activity.log')}</button>
-                <button onClick={() => setActivityView('failures')} style={{ background: activityView === 'failures' ? '#1a1a1a' : 'none', border: unresolvedCount > 0 ? '1px solid #7f1d1d' : '1px solid #222', color: unresolvedCount > 0 ? '#ef4444' : activityView === 'failures' ? '#f97316' : '#555', fontSize: '9px', padding: '6px 10px', minHeight: '32px', borderRadius: '3px', cursor: 'pointer', letterSpacing: '1px', touchAction: 'manipulation' }}>{t('activity.failures')}{unresolvedCount > 0 ? ` ${unresolvedCount}` : ''}</button>
+                <button onClick={() => setActivityView('log')} style={{ background: activityView === 'log' ? '#1a1a1a' : 'none', border: '1px solid #222', color: activityView === 'log' ? '#34d399' : '#555', fontSize: '9px', padding: '6px 10px', minHeight: '32px', borderRadius: '3px', cursor: 'pointer', letterSpacing: '1px', touchAction: 'manipulation' }}>{t('activity.log')}</button>
+                <button onClick={() => setActivityView('failures')} style={{ background: activityView === 'failures' ? '#1a1a1a' : 'none', border: unresolvedCount > 0 ? '1px solid #7f1d1d' : '1px solid #222', color: unresolvedCount > 0 ? '#ef4444' : activityView === 'failures' ? '#34d399' : '#555', fontSize: '9px', padding: '6px 10px', minHeight: '32px', borderRadius: '3px', cursor: 'pointer', letterSpacing: '1px', touchAction: 'manipulation' }}>{t('activity.failures')}{unresolvedCount > 0 ? ` ${unresolvedCount}` : ''}</button>
                 {activityView === 'log' && activityLog.length > 0 && (
                   <button onClick={() => setActivityLog([])} style={{ background: 'none', border: '1px solid #222', color: '#444', fontSize: '9px', padding: '6px 10px', minHeight: '32px', borderRadius: '3px', cursor: 'pointer', letterSpacing: '1px', touchAction: 'manipulation' }}>{t('activity.clear')}</button>
                 )}
@@ -4985,14 +5005,14 @@ function App() {
             {/* ── Channel calls — work the Channel Watch @'d this app with (issue #235) ── */}
             {activityView === 'log' && channelCalls.length > 0 && (
               <div style={{ marginBottom: '16px', border: '1px solid #1a1a1a', borderRadius: '4px', padding: '10px 12px' }}>
-                <div style={{ color: '#f97316', fontSize: '9px', letterSpacing: '2px', fontWeight: 'bold', marginBottom: '4px' }}>{t('activity.channelCalls')}</div>
+                <div style={{ color: '#34d399', fontSize: '9px', letterSpacing: '2px', fontWeight: 'bold', marginBottom: '4px' }}>{t('activity.channelCalls')}</div>
                 {channelCalls.map(call => {
                   const ts = new Date(call.createdAt)
                   const timeStr = Number.isNaN(ts.getTime()) ? '' : `${ts.toLocaleDateString(locale, { month: 'short', day: 'numeric' })} ${ts.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}`
                   return (
                     <div key={call.callId} style={{ padding: '6px 0', borderTop: '1px solid #0f0f0f' }}>
                       <div style={{ display: 'flex', gap: '10px', alignItems: 'baseline' }}>
-                        <span style={{ color: '#f9731644', fontSize: '8px', letterSpacing: '1px', flexShrink: 0 }}>{t('activity.channelCall')}</span>
+                        <span style={{ color: '#34d39944', fontSize: '8px', letterSpacing: '1px', flexShrink: 0 }}>{t('activity.channelCall')}</span>
                         {timeStr && <span style={{ color: '#333', fontSize: '8px', flexShrink: 0 }}>{timeStr}</span>}
                       </div>
                       <div style={{ color: '#999', fontSize: '10px', whiteSpace: 'pre-wrap', marginTop: '3px' }}>{call.taskText}</div>
@@ -5068,7 +5088,7 @@ function App() {
                 return (
                   <div key={msg.id} style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', padding: '5px 0', borderBottom: '1px solid #0f0f0f', opacity: hoveredStepId ? 0.3 : 1, transition: 'opacity 0.15s' }}>
                     <span style={{ color: '#333', fontSize: '8px', flexShrink: 0, marginTop: '2px', width: '90px' }}>{dateStr} {timeStr}</span>
-                    <span style={{ color: '#f9731644', fontSize: '8px', letterSpacing: '1px', flexShrink: 0, marginTop: '2px' }}>{t('activity.user')}</span>
+                    <span style={{ color: '#34d39944', fontSize: '8px', letterSpacing: '1px', flexShrink: 0, marginTop: '2px' }}>{t('activity.user')}</span>
                     <span style={{ color: '#555', fontSize: '10px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>{msg.content.slice(0, 120)}</span>
                   </div>
                 )
@@ -5110,7 +5130,7 @@ function App() {
                         key={ti}
                         onMouseEnter={() => setHoveredStepId(tr.reasoningStepId ?? null)}
                         onMouseLeave={() => setHoveredStepId(null)}
-                        style={{ display: 'flex', gap: '10px', alignItems: 'center', padding: '3px 0 3px 100px', opacity: isDimmed ? 0.2 : 0.85, background: isHovered ? 'rgba(249,115,22,0.06)' : 'transparent', borderLeft: isHovered ? '2px solid rgba(249,115,22,0.4)' : '2px solid transparent', cursor: 'default', transition: 'opacity 0.15s, background 0.15s' }}>
+                        style={{ display: 'flex', gap: '10px', alignItems: 'center', padding: '3px 0 3px 100px', opacity: isDimmed ? 0.2 : 0.85, background: isHovered ? 'rgba(52,211,153,0.06)' : 'transparent', borderLeft: isHovered ? '2px solid rgba(52,211,153,0.4)' : '2px solid transparent', cursor: 'default', transition: 'opacity 0.15s, background 0.15s' }}>
                         <span style={{ color: tr.isError ? '#cc3333' : '#3a5c2a', fontSize: '8px', flexShrink: 0 }}>⬡</span>
                         <span style={{ color: tr.isError ? '#cc3333' : '#4a7c3f', fontSize: '8px', flexShrink: 0, textTransform: 'uppercase', letterSpacing: '1px' }}>{tr.name}</span>
                         <span style={{ color: '#2a3a2a', fontSize: '8px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
@@ -5152,8 +5172,8 @@ function App() {
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
 const headerBtnStyle: React.CSSProperties = {
-  background: 'transparent', color: '#f97316', padding: '4px 10px', borderRadius: '4px',
-  border: '1px solid #f97316', fontWeight: 'bold', cursor: 'pointer', fontSize: '10px', textTransform: 'uppercase',
+  background: 'transparent', color: '#34d399', padding: '4px 10px', borderRadius: '4px',
+  border: '1px solid #34d399', fontWeight: 'bold', cursor: 'pointer', fontSize: '10px', textTransform: 'uppercase',
 }
 
 const actionButtonStyle: React.CSSProperties = {

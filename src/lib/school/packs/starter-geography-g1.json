@@ -1,0 +1,120 @@
+{
+  "id": "starter-geo-g1",
+  "subject": "geography",
+  "grade": 1,
+  "title": "Geography, grade 1 (starter)",
+  "author": "Claude (starter set)",
+  "questions": [
+    {
+      "id": "starter-geo-g1-01",
+      "level": 1,
+      "q": "Which one is a body of water?",
+      "options": [
+        "ocean",
+        "mountain",
+        "desert",
+        "hill"
+      ],
+      "answer": "ocean"
+    },
+    {
+      "id": "starter-geo-g1-02",
+      "level": 1,
+      "q": "Which one is very tall land?",
+      "options": [
+        "mountain",
+        "lake",
+        "river"
+      ],
+      "answer": "mountain"
+    },
+    {
+      "id": "starter-geo-g1-03",
+      "level": 1,
+      "q": "What is a globe?",
+      "options": [
+        "a model of Earth",
+        "a kind of ball game",
+        "a hat"
+      ],
+      "answer": "a model of Earth"
+    },
+    {
+      "id": "starter-geo-g1-04",
+      "level": 1,
+      "q": "We live on planet…",
+      "options": [
+        "Earth",
+        "Mars",
+        "the Sun"
+      ],
+      "answer": "Earth"
+    },
+    {
+      "id": "starter-geo-g1-05",
+      "level": 2,
+      "q": "On a map, what does the color blue usually show?",
+      "options": [
+        "water",
+        "sand",
+        "snow"
+      ],
+      "answer": "water"
+    },
+    {
+      "id": "starter-geo-g1-06",
+      "level": 2,
+      "q": "Which place is very hot and dry with lots of sand?",
+      "options": [
+        "desert",
+        "ocean",
+        "lake"
+      ],
+      "answer": "desert"
+    },
+    {
+      "id": "starter-geo-g1-07",
+      "level": 2,
+      "q": "What is a map used for?",
+      "options": [
+        "finding places",
+        "cooking dinner",
+        "brushing teeth"
+      ],
+      "answer": "finding places"
+    },
+    {
+      "id": "starter-geo-g1-08",
+      "level": 3,
+      "q": "What is the opposite of north?",
+      "options": [
+        "south",
+        "east",
+        "up"
+      ],
+      "answer": "south"
+    },
+    {
+      "id": "starter-geo-g1-09",
+      "level": 3,
+      "q": "Colorado is in which country?",
+      "options": [
+        "the United States",
+        "Mexico",
+        "Canada"
+      ],
+      "answer": "the United States"
+    },
+    {
+      "id": "starter-geo-g1-10",
+      "level": 3,
+      "q": "In the morning, the Sun comes up in the…",
+      "options": [
+        "east",
+        "west",
+        "south"
+      ],
+      "answer": "east"
+    }
+  ]
+}

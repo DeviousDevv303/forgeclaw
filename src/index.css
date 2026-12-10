@@ -91,6 +91,19 @@ html[data-platform="android"] {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #f97316;
+  background: #34d399;
   border-radius: 2px;
+}
+
+/* Short phone screens (iPhone SE in Safari: ~375x548 CSS px once Safari's bars take their
+   share). Header, guardian line and the Colorado footer were eating ~60% of the height and
+   left a ~1-inch chat window (2026-12-10, Giselle's SE). Tighten the chrome around the
+   chat; the footer keeps its "Made in Colorado with love" line, only the subtitle hides. */
+@media (max-width: 430px) and (max-height: 720px) {
+  .fc-header { padding: 4px 10px !important; gap: 4px 8px !important; }
+  .fc-main { padding: 6px 8px !important; }
+  .fc-guardian-desc { display: none !important; }
+  .fc-footer-text { padding: 5px 12px !important; }
+  .fc-footer-text > div:first-child { font-size: 10px !important; letter-spacing: 2px !important; }
+  .fc-footer-sub { display: none !important; }
 }

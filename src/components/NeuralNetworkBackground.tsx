@@ -2,6 +2,14 @@
 // Proprietary source-available license. Commercial use requires written permission. See LICENSE.
 import React, { useEffect, useRef, useCallback } from 'react';
 import { drawCube3D, drawRubik3D, cubeFacesVariant, MIN_CUBE_PX } from './cube3d';
+import { faceZonesOnScreen, keepOutOfZones } from './backdropFit';
+/**
+ * A rotated cube's silhouette reaches up to 0.961 × its size from the centre (measured over 4000 rotations of projectCube; 1.0 leaves room for the outline
+ * stroke). The face zones are padded by that, so no corner can clip a face, not just the centre.
+ */
+const CUBE_EXTENT_PER_SIZE = 1.0;
+/** Before a cube has been drawn: the smallest cube's reach. */
+const CUBE_FACE_MARGIN = MIN_CUBE_PX * CUBE_EXTENT_PER_SIZE;
 import { newRubikRunner, rubikTurning, stepRubik, type RubikRunner } from './rubikTurns';
 import { CALM_SOUL, cubeJitter, cubeLook, cubeScale, cubeShake, cubeSpinRate, nextCubeAngle, solveProgress, turnMode, type SoulSignal } from './cubeMotion';
 import { STATE_EVENT_NAME, type ForgeClawStateEvent } from '../core/forgeclawReactiveCore';
@@ -19,7 +27,7 @@ interface NeuralNetworkBackgroundProps {
   activeTab: string;
   /** 'low' = 38 nodes (recommended for 8GB), 'medium' = 56, 'high' = 72. Treated as a maximum; auto-density may step down. */
   density?: 'low' | 'medium' | 'high';
-  /** Override the default orange accent. Takes priority over palettes. */
+  /** Override the default accent. Takes priority over palettes. */
   baseColor?: string;
 }
 
@@ -36,6 +44,8 @@ interface Node {
   toolLit?: boolean;
   /** Current cube spin (Y) in radians (layer 2 only). */
   cubeAngle?: number;
+  /** How far the cube's drawn silhouette reaches from its centre, from the last frame (px; layer 2 only). */
+  cubeExtent?: number;
   /** Real Rubik's state (layer 2 only): cubies plus the turn machine. */
   rubik?: RubikRunner;
 }
@@ -78,7 +88,7 @@ const TAB_PALETTE: Record<string, { primary: string; accent: string }> = {
 
 /** Provider accent colors. Merged with tab palette: tab sets hue family, provider sets accent. */
 const PROVIDER_PALETTE: Record<string, string> = {
-  corpus:    '#f97316', // orange
+  corpus:    '#34d399', // emerald (theme accent)
   local:     '#22c55e', // green
   moonshot:  '#a855f7', // purple
   anthropic: '#d4a017', // gold
@@ -224,6 +234,9 @@ export const NeuralNetworkBackground: React.FC<NeuralNetworkBackgroundProps> = (
         nodeId++;
       }
     }
+
+    // Cubes start off the painting's faces too (with reduced motion they never move, so this is where they stay)
+    { const zones = faceZonesOnScreen(width, height); nodes.forEach(n => { if (n.layer === 2) keepOutOfZones(n, zones, CUBE_FACE_MARGIN) }) }
 
     // Create connections between adjacent layers
     for (let layer = 0; layer < layers - 1; layer++) {
@@ -654,6 +667,8 @@ export const NeuralNetworkBackground: React.FC<NeuralNetworkBackgroundProps> = (
             const safeBottom = height * 0.75;
             if (node.y < safeTop) { node.y = safeTop; node.vy = Math.abs(node.vy); }
             if (node.y > safeBottom) { node.y = safeBottom; node.vy = -Math.abs(node.vy); }
+            // ...and off the painting's two faces (checked last, so it wins over the band clamp)
+            keepOutOfZones(node, faceZonesOnScreen(width, height), node.cubeExtent ?? CUBE_FACE_MARGIN);
           }
 
           // Mouse interaction — guard against exact-zero only
@@ -723,6 +738,7 @@ export const NeuralNetworkBackground: React.FC<NeuralNetworkBackgroundProps> = (
           const shake = cubeShake(st.errorLevel, nowTs, node.id);
           const jit = cubeJitter(look.jitterPx, nowTs, node.id);
           const size = Math.max(radius * toolBoost * 2, MIN_CUBE_PX) * cubeScale(lit, st.phase) * look.scale;
+          node.cubeExtent = size * CUBE_EXTENT_PER_SIZE + 6; // + shake and jitter (a few px); the next frame keeps this whole silhouette off the faces
           const blockedTint = st.phase === 'blocked' ? { r: 239, g: 68, b: 68 } : null;
 
           // Real layer turns (rubikTurns): while ForgeClaw works the cube scrambles itself with genuine
@@ -757,6 +773,14 @@ export const NeuralNetworkBackground: React.FC<NeuralNetworkBackgroundProps> = (
         ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
         ctx.fill();
       });
+
+      // Observable: the smallest gap (px) this frame between any cube's silhouette and a face zone; never negative when it works.
+      {
+        const zones = faceZonesOnScreen(width, height);
+        let clear = Infinity;
+        nodes.forEach(n => { if (n.layer === 2) for (const z of zones) clear = Math.min(clear, Math.hypot(n.x - z.x, n.y - z.y) - z.r - (n.cubeExtent ?? CUBE_FACE_MARGIN)) });
+        canvas.dataset.cubeFaceClearance = Number.isFinite(clear) ? clear.toFixed(1) : '';
+      }
 
       // Tab-specific accent particles
       if (activeTab === 'forgemind' || activeTab === 'orchestrator') {

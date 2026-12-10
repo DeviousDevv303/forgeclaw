@@ -1,0 +1,156 @@
+{
+  "id": "starter-science-g4",
+  "subject": "science",
+  "grade": 4,
+  "title": "Science, grade 4 (starter)",
+  "author": "Claude (starter set)",
+  "questions": [
+    {
+      "id": "starter-science-g4-01",
+      "level": 1,
+      "q": "What is at the center of our solar system?",
+      "options": [
+        "the Sun",
+        "the Moon",
+        "Earth",
+        "Mars"
+      ],
+      "answer": "the Sun"
+    },
+    {
+      "id": "starter-science-g4-02",
+      "level": 1,
+      "q": "What do we call water when it is a gas?",
+      "options": [
+        "water vapor",
+        "ice",
+        "snow"
+      ],
+      "answer": "water vapor"
+    },
+    {
+      "id": "starter-science-g4-03",
+      "level": 1,
+      "q": "Which of these is a planet?",
+      "options": [
+        "Mars",
+        "the Sun",
+        "the Moon"
+      ],
+      "answer": "Mars"
+    },
+    {
+      "id": "starter-science-g4-04",
+      "level": 2,
+      "q": "Which planet is closest to the Sun?",
+      "options": [
+        "Mercury",
+        "Earth",
+        "Jupiter",
+        "Neptune"
+      ],
+      "answer": "Mercury"
+    },
+    {
+      "id": "starter-science-g4-05",
+      "level": 2,
+      "q": "Which force pulls things toward Earth?",
+      "options": [
+        "gravity",
+        "magnetism",
+        "friction"
+      ],
+      "answer": "gravity"
+    },
+    {
+      "id": "starter-science-g4-06",
+      "level": 2,
+      "q": "Which part of a plant takes in water from the soil?",
+      "options": [
+        "roots",
+        "leaves",
+        "flowers"
+      ],
+      "answer": "roots"
+    },
+    {
+      "id": "starter-science-g4-07",
+      "level": 2,
+      "q": "What are the three common states of matter?",
+      "options": [
+        "solid, liquid, gas",
+        "hot, cold, warm",
+        "big, small, medium"
+      ],
+      "answer": "solid, liquid, gas"
+    },
+    {
+      "id": "starter-science-g4-08",
+      "level": 3,
+      "q": "What is the process plants use to make food from sunlight?",
+      "options": [
+        "photosynthesis",
+        "evaporation",
+        "erosion"
+      ],
+      "answer": "photosynthesis"
+    },
+    {
+      "id": "starter-science-g4-09",
+      "level": 3,
+      "q": "Which one is a renewable energy source?",
+      "options": [
+        "wind",
+        "coal",
+        "oil"
+      ],
+      "answer": "wind",
+      "explain": "Wind keeps blowing, so we do not run out of it."
+    },
+    {
+      "id": "starter-science-g4-10",
+      "level": 3,
+      "q": "An animal that eats only plants is called a…",
+      "options": [
+        "herbivore",
+        "carnivore",
+        "predator"
+      ],
+      "answer": "herbivore"
+    },
+    {
+      "id": "starter-science-g4-11",
+      "level": 4,
+      "q": "Most food chains begin with energy from the…",
+      "options": [
+        "Sun",
+        "soil",
+        "wind",
+        "rocks"
+      ],
+      "answer": "Sun"
+    },
+    {
+      "id": "starter-science-g4-12",
+      "level": 4,
+      "q": "Rocks that form from cooled lava or magma are called…",
+      "options": [
+        "igneous rocks",
+        "sedimentary rocks",
+        "metamorphic rocks"
+      ],
+      "answer": "igneous rocks"
+    },
+    {
+      "id": "starter-science-g4-13",
+      "level": 4,
+      "q": "Which force slows down things that rub against each other?",
+      "options": [
+        "friction",
+        "gravity",
+        "light"
+      ],
+      "answer": "friction"
+    }
+  ]
+}

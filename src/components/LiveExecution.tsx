@@ -64,7 +64,7 @@ function eventLabel(event: AgentEvent, t: TFn): string {
 
 function statusColor(status: StepStatus): string {
   if (status === 'done') return '#22c55e'
-  if (status === 'active') return '#f97316'
+  if (status === 'active') return '#34d399'
   if (status === 'error') return '#ef4444'
   return '#555'
 }
@@ -142,7 +142,7 @@ export function LiveExecution({ state, currentPlan, isActive }: LiveExecutionPro
         background: 'rgba(17, 24, 39, 0.72)',
       }}>
         <div>
-          <div style={{ color: '#f97316', fontSize: '10px', letterSpacing: '2px', fontWeight: 800 }}>
+          <div style={{ color: '#34d399', fontSize: '10px', letterSpacing: '2px', fontWeight: 800 }}>
             {t('live.title')}
           </div>
           <div style={{ color: '#94a3b8', fontSize: '10px', marginTop: '4px', lineHeight: 1.4 }}>
@@ -150,8 +150,8 @@ export function LiveExecution({ state, currentPlan, isActive }: LiveExecutionPro
           </div>
         </div>
         <span style={{
-          color: state.phase === 'BLOCKED' ? '#ef4444' : isActive ? '#f97316' : '#22c55e',
-          border: `1px solid ${state.phase === 'BLOCKED' ? '#7f1d1d' : isActive ? '#7c2d12' : '#14532d'}`,
+          color: state.phase === 'BLOCKED' ? '#ef4444' : isActive ? '#34d399' : '#22c55e',
+          border: `1px solid ${state.phase === 'BLOCKED' ? '#7f1d1d' : isActive ? '#064e3b' : '#14532d'}`,
           background: state.phase === 'BLOCKED' ? 'rgba(127,29,29,0.18)' : isActive ? 'rgba(124,45,18,0.18)' : 'rgba(20,83,45,0.18)',
           borderRadius: '999px',
           padding: '4px 8px',
@@ -167,7 +167,7 @@ export function LiveExecution({ state, currentPlan, isActive }: LiveExecutionPro
         <div style={{
           width: `${progress}%`,
           height: '100%',
-          background: state.phase === 'BLOCKED' ? '#ef4444' : '#f97316',
+          background: state.phase === 'BLOCKED' ? '#ef4444' : '#34d399',
           transition: 'width 0.25s ease',
         }} />
       </div>
@@ -182,7 +182,7 @@ export function LiveExecution({ state, currentPlan, isActive }: LiveExecutionPro
                 borderRadius: '50%',
                 background: step.status === 'pending' ? 'transparent' : statusColor(step.status),
                 border: `1px solid ${statusColor(step.status)}`,
-                boxShadow: step.status === 'active' ? '0 0 10px rgba(249,115,22,0.55)' : 'none',
+                boxShadow: step.status === 'active' ? '0 0 10px rgba(52,211,153,0.55)' : 'none',
                 flexShrink: 0,
               }} />
               <span style={{
