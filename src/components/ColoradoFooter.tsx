@@ -10,6 +10,7 @@ export default function ColoradoFooter() {
   const { t } = useI18n()
   return (
     <footer
+      className="fc-footer"
       style={{
         position: 'relative',
         overflow: 'hidden',
@@ -70,7 +71,7 @@ export default function ColoradoFooter() {
       </svg>
 
       {/* Text — sits above the artwork */}
-      <div style={{ position: 'relative', zIndex: 1, textAlign: 'center', padding: '22px 16px 14px' }}>
+      <div className="fc-footer-text" style={{ position: 'relative', zIndex: 1, textAlign: 'center', padding: '22px 16px 14px' }}>
         <div
           style={{
             color: '#e8dcc8',
@@ -84,6 +85,7 @@ export default function ColoradoFooter() {
           {t('footer.madeIn')} <span style={{ color: '#34d399' }}>{t('footer.love')}</span>
         </div>
         <div
+          className="fc-footer-sub"
           style={{
             marginTop: '6px',
             color: '#3a3a3a',
