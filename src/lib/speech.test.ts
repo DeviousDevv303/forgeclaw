@@ -6,6 +6,8 @@ function harness() {
   const events: string[] = []
   const timers: Array<{ fn: () => void; ms: number; done: boolean }> = []
   let cancels = 0
+  let pauses = 0
+  let resumes = 0
   let failSpeak = false
   const synth = {
     speak: (u: SpeechUtteranceLike) => {
@@ -13,7 +15,8 @@ function harness() {
       spoken.push({ text: (u as { text?: string }).text ?? '', u })
     },
     cancel: () => { cancels += 1 },
-    resume: () => {},
+    pause: () => { pauses += 1 },
+    resume: () => { resumes += 1 },
   }
   const controller = createSpeechController({
     synth,
@@ -28,7 +31,7 @@ function harness() {
       if (!t.done && t.ms <= upToMs) { t.done = true; t.fn() }
     }
   }
-  return { controller, spoken, events, timers, flush, cancels: () => cancels, failNextSpeaks: () => { failSpeak = true } }
+  return { controller, spoken, events, timers, flush, cancels: () => cancels, pauses: () => pauses, resumes: () => resumes, failNextSpeaks: () => { failSpeak = true } }
 }
 
 describe('splitForSpeech', () => {
@@ -124,6 +127,22 @@ describe('speech controller', () => {
     h.flush(150)
     expect(h.spoken.map(s => s.text)).toEqual(['Message A.', 'Message B.'])
     expect(h.controller.current()).toBe('b')
+  })
+
+  it('pauses and resumes the same utterance without cancelling or enqueueing it again', () => {
+    const h = harness()
+    h.controller.speak('a', 'A long message that should keep its place.')
+    expect(h.spoken).toHaveLength(1)
+    const resumesBeforePause = h.resumes()
+    h.controller.pause()
+    expect(h.controller.isPaused()).toBe(true)
+    expect(h.controller.current()).toBe('a')
+    expect(h.pauses()).toBe(1)
+    expect(h.cancels()).toBe(0)
+    h.controller.resume()
+    expect(h.controller.isPaused()).toBe(false)
+    expect(h.resumes()).toBe(resumesBeforePause + 1)
+    expect(h.spoken).toHaveLength(1)
   })
 
   it('stop() (used when the mic starts) cancels speech and clears the id', () => {

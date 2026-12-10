@@ -28,6 +28,7 @@
 export interface SpeechSynthLike {
   speak(utterance: SpeechUtteranceLike): void
   cancel(): void
+  pause(): void
   resume(): void
 }
 
@@ -44,6 +45,8 @@ export interface SpeechControllerDeps {
   createUtterance: (text: string) => SpeechUtteranceLike
   /** Called with the active message id, or null when nothing is speaking. */
   onChange?: (id: string | null) => void
+  /** Called when native speech pauses/resumes; native pause preserves the exact character offset. */
+  onPausedChange?: (paused: boolean) => void
   /** Timer seam for tests. */
   schedule?: (fn: () => void, ms: number) => unknown
 }
@@ -147,6 +150,7 @@ const JAM_GIVE_UP_MS = 5_000
 export function createSpeechController(deps: SpeechControllerDeps) {
   const schedule = deps.schedule ?? ((fn: () => void, ms: number) => setTimeout(fn, ms))
   let currentId: string | null = null
+  let paused = false
   let token = 0
   // Holding references stops browsers garbage-collecting in-flight utterances.
   const inflight = new Set<SpeechUtteranceLike>()
@@ -154,6 +158,10 @@ export function createSpeechController(deps: SpeechControllerDeps) {
   const setCurrent = (id: string | null) => {
     if (currentId === id) return
     currentId = id
+    if (id === null && paused) {
+      paused = false
+      deps.onPausedChange?.(false)
+    }
     deps.onChange?.(id)
   }
 
@@ -163,6 +171,22 @@ export function createSpeechController(deps: SpeechControllerDeps) {
     deps.synth.cancel()
     inflight.clear()
     setCurrent(null)
+  }
+
+  /** Pause without cancelling: SpeechSynthesis retains the current utterance and character offset. */
+  function pause(): void {
+    if (currentId === null || paused) return
+    deps.synth.pause()
+    paused = true
+    deps.onPausedChange?.(true)
+  }
+
+  /** Resume the same utterance at the browser's retained position. */
+  function resume(): void {
+    if (currentId === null || !paused) return
+    deps.synth.resume()
+    paused = false
+    deps.onPausedChange?.(false)
   }
 
   /** Speak `text` for message `id`, stopping anything already speaking. Returns false when there is nothing to say. */
@@ -178,6 +202,8 @@ export function createSpeechController(deps: SpeechControllerDeps) {
     const replacing = currentId !== null || inflight.size > 0
     token += 1
     const mine = token
+    paused = false
+    deps.onPausedChange?.(false)
     inflight.clear()
     if (replacing) deps.synth.cancel()
     setCurrent(null)
@@ -257,7 +283,7 @@ export function createSpeechController(deps: SpeechControllerDeps) {
     return true
   }
 
-  return { speak, stop, current: () => currentId }
+  return { speak, stop, pause, resume, current: () => currentId, isPaused: () => paused }
 }
 
 export type SpeechController = ReturnType<typeof createSpeechController>
