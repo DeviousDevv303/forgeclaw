@@ -4561,8 +4561,15 @@ function App() {
                   const renderedImage = msg.imageUrl ? (
                     <img src={msg.imageUrl} alt={msg.imageKind === 'sim-world' ? t('chat.simWorldAlt') : t('chat.uploadedAlt')} style={{ display: 'block', maxWidth: '100%', maxHeight: msg.imageKind === 'sim-world' ? 'none' : '260px', width: msg.imageKind === 'sim-world' ? '100%' : undefined, borderRadius: '6px', marginBottom: displayContent.trim() ? '8px' : 0, objectFit: 'contain' }} />
                   ) : null
+                  // Text arrives as inline fragments (plain text, links, code/table blocks). Give those
+                  // fragments one explicit content box so flex sizing and default line breaking cannot
+                  // produce an unstable measure across phone widths.
+                  const messageBodyStyle: React.CSSProperties = {
+                    display: 'block', width: '100%', minWidth: 0, maxWidth: '100%',
+                    overflowWrap: 'anywhere', wordBreak: 'normal', textWrap: 'balance', textAlign: 'left',
+                  }
                   return (
-                    <div key={msg.id} style={{ display: 'flex', flexDirection: 'column', alignItems: msg.role === 'user' ? 'flex-end' : 'flex-start', gap: '4px' }}>
+                    <div key={msg.id} style={{ display: 'flex', flexDirection: 'column', alignItems: msg.role === 'user' ? 'flex-end' : 'flex-start', gap: '4px', width: '100%', minWidth: 0, boxSizing: 'border-box' }}>
                       {msg.role === 'assistant' && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
                           <span style={{ fontSize: '12px' }}>🧠</span>
@@ -4596,17 +4603,17 @@ function App() {
                         ) : renderedImage)}
                         {msg.streaming ? (
                           <>
-                            <span style={{ whiteSpace: 'pre-wrap' }}>{msg.content}<span style={{ animation: 'pulse 1s infinite', opacity: 0.7 }}>▋</span></span>
+                            <div data-testid="chat-message-body" style={{ ...messageBodyStyle, whiteSpace: 'pre-wrap' }}>{msg.content}<span style={{ animation: 'pulse 1s infinite', opacity: 0.7 }}>▋</span></div>
                             {msg.role === 'assistant' && <ElapsedNote since={msg.timestamp} qwen={isQwenProvider(activeProvider)} />}
                           </>
                         ) : msg.role === 'assistant' ? (
-                          <div>{renderMessageContent(withForgeClawSignature(msg.content), (code) => { setCopiedCode(code); setTimeout(() => setCopiedCode(null), 2000) }, copiedCode, attestedUrls)}</div>
+                          <div data-testid="chat-message-body" style={messageBodyStyle}>{renderMessageContent(withForgeClawSignature(msg.content), (code) => { setCopiedCode(code); setTimeout(() => setCopiedCode(null), 2000) }, copiedCode, attestedUrls)}</div>
                         ) : (
-                          <span style={{ whiteSpace: 'pre-wrap' }}>
+                          <div data-testid="chat-message-body" style={{ ...messageBodyStyle, whiteSpace: 'pre-wrap' }}>
                             {msg.content.split('\n').map((line, i, arr) => (
                               <span key={i}>{renderWithLinks(line, attestedUrls)}{i < arr.length - 1 ? '\n' : ''}</span>
                             ))}
-                          </span>
+                          </div>
                         )}
                         {msg.role === 'assistant' && (
                           <div style={{ marginTop: '10px', display: 'flex', gap: '8px', borderTop: '1px solid #222', paddingTop: '8px', alignItems: 'center' }}>
