@@ -1,0 +1,108 @@
+{
+  "id": "starter-tech-g1",
+  "subject": "technology",
+  "grade": 1,
+  "title": "Technology, grade 1 (starter)",
+  "author": "Claude (starter set)",
+  "questions": [
+    {
+      "id": "starter-tech-g1-01",
+      "level": 1,
+      "q": "What do you use to type words on a computer?",
+      "options": [
+        "a keyboard",
+        "a spoon",
+        "a shoe"
+      ],
+      "answer": "a keyboard"
+    },
+    {
+      "id": "starter-tech-g1-02",
+      "level": 1,
+      "q": "What do you move to point on a computer screen?",
+      "options": [
+        "a mouse",
+        "a cup",
+        "a book"
+      ],
+      "answer": "a mouse"
+    },
+    {
+      "id": "starter-tech-g1-03",
+      "level": 1,
+      "q": "Which one can take a picture?",
+      "options": [
+        "a camera",
+        "a pencil",
+        "a sock"
+      ],
+      "answer": "a camera"
+    },
+    {
+      "id": "starter-tech-g1-04",
+      "level": 1,
+      "q": "Which one can you use to call a friend?",
+      "options": [
+        "a phone",
+        "a rock",
+        "a ball"
+      ],
+      "answer": "a phone"
+    },
+    {
+      "id": "starter-tech-g1-05",
+      "level": 2,
+      "q": "What does a printer do?",
+      "options": [
+        "puts words and pictures on paper",
+        "plays music",
+        "makes snacks"
+      ],
+      "answer": "puts words and pictures on paper"
+    },
+    {
+      "id": "starter-tech-g1-06",
+      "level": 2,
+      "q": "Which one should you NEVER share online?",
+      "options": [
+        "your password",
+        "your favorite color",
+        "a joke"
+      ],
+      "answer": "your password"
+    },
+    {
+      "id": "starter-tech-g1-07",
+      "level": 2,
+      "q": "Before you click on something you do not know, you should…",
+      "options": [
+        "ask a grown-up",
+        "click it fast",
+        "hide"
+      ],
+      "answer": "ask a grown-up"
+    },
+    {
+      "id": "starter-tech-g1-08",
+      "level": 3,
+      "q": "A robot is a machine that…",
+      "options": [
+        "follows instructions",
+        "eats lunch",
+        "sleeps in a bed"
+      ],
+      "answer": "follows instructions"
+    },
+    {
+      "id": "starter-tech-g1-09",
+      "level": 3,
+      "q": "The Internet is…",
+      "options": [
+        "a big network that connects computers around the world",
+        "a kind of toy",
+        "a kind of food"
+      ],
+      "answer": "a big network that connects computers around the world"
+    }
+  ]
+}

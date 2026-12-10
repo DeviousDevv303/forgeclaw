@@ -32,6 +32,7 @@ export const EN = {
 
   'tab.forge': 'FORGE',
   'tab.agents': 'AGENTS',
+  'tab.school': 'SCHOOL',
   'tab.nexus': 'NEXUS',
   'tab.activity': 'ACTIVITY',
   'tab.settings': 'SETTINGS',
@@ -537,6 +538,7 @@ const ES: Record<Key, string> = {
 
   'tab.forge': 'FORJA',
   'tab.agents': 'AGENTES',
+  'tab.school': 'ESCUELA',
   'tab.nexus': 'NEXUS',
   'tab.activity': 'ACTIVIDAD',
   'tab.settings': 'AJUSTES',
@@ -1028,6 +1030,7 @@ const RU: Partial<Record<Key, string>> = {
   'header.export': 'ЭКСПОРТ',
   'tab.forge': 'КУЗНЯ',
   'tab.agents': 'АГЕНТЫ',
+  'tab.school': 'ШКОЛА',
   'tab.activity': 'АКТИВНОСТЬ',
   'tab.settings': 'НАСТРОЙКИ',
   'chat.empty': 'Система запущена. Ожидание ввода...',
@@ -1058,6 +1061,7 @@ const ZH: Partial<Record<Key, string>> = {
   'header.export': '导出',
   'tab.forge': '锻造',
   'tab.agents': '智能体',
+  'tab.school': '学校',
   'tab.activity': '活动',
   'tab.settings': '设置',
   'chat.empty': '系统已启动。等待输入...',

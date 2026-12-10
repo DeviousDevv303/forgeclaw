@@ -1,0 +1,121 @@
+{
+  "id": "starter-ss-g1",
+  "subject": "social-studies",
+  "grade": 1,
+  "title": "Social Studies, grade 1 (starter)",
+  "author": "Claude (starter set)",
+  "questions": [
+    {
+      "id": "starter-ss-g1-01",
+      "level": 1,
+      "q": "Who helps us when we are sick?",
+      "options": [
+        "a doctor",
+        "a firefighter",
+        "a baker"
+      ],
+      "answer": "a doctor"
+    },
+    {
+      "id": "starter-ss-g1-02",
+      "level": 1,
+      "q": "Who helps put out fires?",
+      "options": [
+        "a firefighter",
+        "a teacher",
+        "a farmer"
+      ],
+      "answer": "a firefighter"
+    },
+    {
+      "id": "starter-ss-g1-03",
+      "level": 1,
+      "q": "Where do kids go to learn?",
+      "options": [
+        "school",
+        "a bakery",
+        "a gas station"
+      ],
+      "answer": "school"
+    },
+    {
+      "id": "starter-ss-g1-04",
+      "level": 1,
+      "q": "Who brings our mail?",
+      "options": [
+        "a mail carrier",
+        "a doctor",
+        "a pilot"
+      ],
+      "answer": "a mail carrier"
+    },
+    {
+      "id": "starter-ss-g1-05",
+      "level": 2,
+      "q": "What should you do when the traffic light is red?",
+      "options": [
+        "stop",
+        "go fast",
+        "jump"
+      ],
+      "answer": "stop"
+    },
+    {
+      "id": "starter-ss-g1-06",
+      "level": 2,
+      "q": "What keeps you safe in a car?",
+      "options": [
+        "a seat belt",
+        "a hat",
+        "a toy"
+      ],
+      "answer": "a seat belt"
+    },
+    {
+      "id": "starter-ss-g1-07",
+      "level": 2,
+      "q": "What is a family?",
+      "options": [
+        "people who care for each other",
+        "only your toys",
+        "a kind of weather"
+      ],
+      "answer": "people who care for each other"
+    },
+    {
+      "id": "starter-ss-g1-08",
+      "level": 3,
+      "q": "Which one is a NEED, not just a want?",
+      "options": [
+        "food",
+        "a video game",
+        "candy",
+        "a new toy"
+      ],
+      "answer": "food",
+      "explain": "We need food, water, clothes and a home to live."
+    },
+    {
+      "id": "starter-ss-g1-09",
+      "level": 3,
+      "q": "What is a rule for?",
+      "options": [
+        "to help everyone stay safe and fair",
+        "to make things messy",
+        "to be mean"
+      ],
+      "answer": "to help everyone stay safe and fair"
+    },
+    {
+      "id": "starter-ss-g1-10",
+      "level": 3,
+      "q": "The people who live near you are your…",
+      "options": [
+        "neighbors",
+        "pets",
+        "teachers"
+      ],
+      "answer": "neighbors"
+    }
+  ]
+}

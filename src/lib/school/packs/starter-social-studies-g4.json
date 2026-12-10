@@ -1,0 +1,145 @@
+{
+  "id": "starter-ss-g4",
+  "subject": "social-studies",
+  "grade": 4,
+  "title": "Social Studies, grade 4 (starter)",
+  "author": "Claude (starter set)",
+  "questions": [
+    {
+      "id": "starter-ss-g4-01",
+      "level": 1,
+      "q": "How many branches does the U.S. government have?",
+      "options": [
+        "3",
+        "2",
+        "4",
+        "5"
+      ],
+      "answer": "3",
+      "explain": "Legislative, executive and judicial."
+    },
+    {
+      "id": "starter-ss-g4-02",
+      "level": 1,
+      "q": "Who leads the executive branch?",
+      "options": [
+        "the President",
+        "a judge",
+        "a senator"
+      ],
+      "answer": "the President"
+    },
+    {
+      "id": "starter-ss-g4-03",
+      "level": 1,
+      "q": "A person who belongs to a country and has rights there is a…",
+      "options": [
+        "citizen",
+        "tourist",
+        "visitor"
+      ],
+      "answer": "citizen"
+    },
+    {
+      "id": "starter-ss-g4-04",
+      "level": 2,
+      "q": "Which document begins with “We the People”?",
+      "options": [
+        "the Constitution",
+        "a menu",
+        "a map"
+      ],
+      "answer": "the Constitution"
+    },
+    {
+      "id": "starter-ss-g4-05",
+      "level": 2,
+      "q": "Which branch makes the laws?",
+      "options": [
+        "legislative (Congress)",
+        "executive",
+        "judicial"
+      ],
+      "answer": "legislative (Congress)"
+    },
+    {
+      "id": "starter-ss-g4-06",
+      "level": 2,
+      "q": "What are the two parts of Congress?",
+      "options": [
+        "the Senate and the House of Representatives",
+        "the Army and the Navy",
+        "the North and the South"
+      ],
+      "answer": "the Senate and the House of Representatives"
+    },
+    {
+      "id": "starter-ss-g4-07",
+      "level": 3,
+      "q": "Which branch decides if laws follow the Constitution?",
+      "options": [
+        "judicial",
+        "legislative",
+        "executive"
+      ],
+      "answer": "judicial"
+    },
+    {
+      "id": "starter-ss-g4-08",
+      "level": 3,
+      "q": "The first ten amendments to the Constitution are called the…",
+      "options": [
+        "Bill of Rights",
+        "Declaration",
+        "Pledge"
+      ],
+      "answer": "Bill of Rights"
+    },
+    {
+      "id": "starter-ss-g4-09",
+      "level": 3,
+      "q": "The Declaration of Independence was adopted in which year?",
+      "options": [
+        "1776",
+        "1492",
+        "1865",
+        "1950"
+      ],
+      "answer": "1776"
+    },
+    {
+      "id": "starter-ss-g4-10",
+      "level": 4,
+      "q": "Which people were living in North America long before European explorers arrived?",
+      "options": [
+        "Native Americans",
+        "Astronauts",
+        "Pilgrims"
+      ],
+      "answer": "Native Americans"
+    },
+    {
+      "id": "starter-ss-g4-11",
+      "level": 4,
+      "q": "What is a tax?",
+      "options": [
+        "money people pay to the government",
+        "a kind of tree",
+        "a type of map"
+      ],
+      "answer": "money people pay to the government"
+    },
+    {
+      "id": "starter-ss-g4-12",
+      "level": 4,
+      "q": "Which amendment ended slavery in the United States?",
+      "options": [
+        "the 13th",
+        "the 1st",
+        "the 2nd",
+        "the 21st"
+      ],
+      "answer": "the 13th"
+    }
+  ]
+}
