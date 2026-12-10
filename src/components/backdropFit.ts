@@ -42,3 +42,32 @@ export function fitBackdrop(w: number, h: number): Fit {
   }
   return { k, ox, oy }
 }
+
+/**
+ * The faces are no-fly zones (owner, 2026-12-10: a drifting cube had parked over the owner's eyes and at Layla's forehead).
+ * Circles in painting px around each face, hair and cap included; anything that drifts across the screen keeps out of them.
+ */
+export const FACE_ZONES = [{ ...FACE_OWNER, y: FACE_OWNER.y - 10, r: 125 }, { ...FACE_LAYLA, y: FACE_LAYLA.y - 15, r: 115 }]
+export interface Zone { x: number; y: number; r: number }
+/** The face zones in screen px for a w×h screen (the same placement as the picture). */
+export function faceZonesOnScreen(w: number, h: number): Zone[] {
+  const f = fitBackdrop(w, h)
+  return FACE_ZONES.map(z => ({ x: f.ox + z.x * f.k, y: f.oy + z.y * f.k, r: z.r * f.k }))
+}
+/**
+ * Push a moving thing of half-size `half` out of every zone: onto the zone's edge, with the inward part of its velocity reflected
+ * (a soft bounce, like the screen edges). Returns true when it moved it. Mutates `p`.
+ */
+export function keepOutOfZones(p: { x: number; y: number; vx: number; vy: number }, zones: readonly Zone[], half: number): boolean {
+  let moved = false
+  for (const z of zones) {
+    const dx = p.x - z.x, dy = p.y - z.y, d = Math.hypot(dx, dy), min = z.r + half
+    if (d >= min) continue
+    const nx = d > 0.01 ? dx / d : 0, ny = d > 0.01 ? dy / d : 1 // dead centre: out downward
+    p.x = z.x + nx * min; p.y = z.y + ny * min
+    const vin = p.vx * nx + p.vy * ny
+    if (vin < 0) { p.vx -= 1.8 * vin * nx; p.vy -= 1.8 * vin * ny }
+    moved = true
+  }
+  return moved
+}
