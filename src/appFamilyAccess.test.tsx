@@ -40,7 +40,7 @@ describe('family access (locked phone)', () => {
     expect(screen.getAllByRole('textbox')).toHaveLength(1)
     // Still locked: the free-mode notice is up and the owner's NEXUS tab is nowhere.
     expect(screen.getByRole('note').textContent).toMatch(/^Free mode:/)
-    expect(screen.queryByRole('button', { name: /^NEXUS$/ })).toBeNull()
+    expect(screen.queryByTestId('family-access-active')).toBeNull()
   })
 
   it('unlocks from that entry only after successful relay validation', async () => {
@@ -51,7 +51,7 @@ describe('family access (locked phone)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Unlock$/ }))
     await waitFor(() => expect(screen.queryByTestId('family-code-entry')).toBeNull())
     expect(screen.queryByRole('note')).toBeNull()
-    expect(screen.getByRole('button', { name: /^NEXUS$/ })).toBeTruthy()
+    expect(screen.getByTestId('family-access-active')).toBeTruthy()
     expect(localStorage.getItem('forgeclaw_family_code')).toBe('lighthouse-test')
   })
 
@@ -64,7 +64,7 @@ describe('family access (locked phone)', () => {
     const alerts = await screen.findAllByRole('alert')
     expect(alerts.some(alert => alert.textContent === 'That family code was not accepted.')).toBe(true)
     expect(screen.getByRole('note').textContent).toMatch(/^Free mode:/)
-    expect(screen.queryByRole('button', { name: /^NEXUS$/ })).toBeNull()
+    expect(screen.queryByTestId('family-access-active')).toBeNull()
     expect(localStorage.getItem('forgeclaw_family_code')).toBeNull()
   })
 
@@ -91,20 +91,54 @@ describe('family access (locked phone)', () => {
     localStorage.setItem('forgeclaw_family_code', 'lighthouse-test')
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
     await renderApp()
-    expect(await screen.findByRole('button', { name: /^NEXUS$/ })).toBeTruthy()
+    expect(await screen.findByTestId('family-access-active')).toBeTruthy()
     expect(screen.queryByTestId('family-code-entry')).toBeNull()
     // Owner directive 2026-12-07: a family device gets everything except Settings.
     expect(screen.queryByRole('button', { name: /^SETTINGS$/i })).toBeNull()
   })
 
-  it('does not auto-trust an invalid previously stored code', async () => {
+  it('does not auto-trust a stored code the relay rejects, but never wipes it (owner directive 2026-12-10)', async () => {
     localStorage.setItem('forgeclaw_family_code', 'stale-code')
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })))
     await renderApp()
     expect((await screen.findByRole('alert')).textContent).toContain('saved family code could not be verified')
     expect(screen.getByRole('note').textContent).toMatch(/^Free mode:/)
-    expect(screen.queryByRole('button', { name: /^NEXUS$/ })).toBeNull()
-    expect(localStorage.getItem('forgeclaw_family_code')).toBeNull()
+    expect(screen.queryByTestId('family-access-active')).toBeNull()
+    expect(localStorage.getItem('forgeclaw_family_code')).toBe('stale-code')
+  })
+
+  it('a verified device stays unlocked for good: starts unlocked and survives a relay outage', async () => {
+    localStorage.setItem('forgeclaw_family_code', 'lighthouse-test')
+    localStorage.setItem('forgeclaw_family_code_verified', '1')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })))
+    await renderApp()
+    expect(screen.getByTestId('family-access-active').textContent).toContain('✓')
+    expect(screen.queryByTestId('family-code-entry')).toBeNull()
+    await new Promise(r => setTimeout(r, 20))
+    expect(screen.getByTestId('family-access-active')).toBeTruthy()
+    expect(localStorage.getItem('forgeclaw_family_code')).toBe('lighthouse-test')
+    expect(localStorage.getItem('forgeclaw_family_code_verified')).toBe('1')
+  })
+
+  it('a successful unlock marks the device verified', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })))
+    await renderApp()
+    fireEvent.click(screen.getByRole('button', { name: /^Enter the family code$/ }))
+    fireEvent.change(screen.getByPlaceholderText('Enter the family code'), { target: { value: 'lighthouse-test' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Unlock$/ }))
+    expect(await screen.findByTestId('family-access-active')).toBeTruthy()
+    expect(localStorage.getItem('forgeclaw_family_code_verified')).toBe('1')
+  })
+
+  it('Settings shows a green check next to a verified family code on an owner device', async () => {
+    localStorage.setItem('gh_token', 'ghp_owner')
+    localStorage.setItem('forgeclaw_family_code', 'lighthouse-test')
+    localStorage.setItem('forgeclaw_family_code_verified', '1')
+    await renderApp()
+    fireEvent.click(screen.getByRole('button', { name: /^SETTINGS$/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Accounts & Connections/i }))
+    expect((await screen.findByTestId('family-code-verified')).textContent).toContain('✓')
+    expect((screen.getByLabelText('Family code (settings)') as HTMLInputElement).type).toBe('password')
   })
 
   // Layla's device, 2026-12-06: every verify ran while the relay 503'd (no GITHUB_TOKEN yet),
@@ -118,7 +152,7 @@ describe('family access (locked phone)', () => {
     expect(localStorage.getItem('forgeclaw_family_code')).toBe('lighthouse-test')
     status = 200
     fireEvent.focus(window)
-    expect(await screen.findByRole('button', { name: /^NEXUS$/ })).toBeTruthy()
+    expect(await screen.findByTestId('family-access-active')).toBeTruthy()
     expect(localStorage.getItem('forgeclaw_family_code')).toBe('lighthouse-test')
   })
 
@@ -143,7 +177,7 @@ describe('family access (locked phone)', () => {
       : new Response('{}', { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
     await renderApp()
-    expect(await screen.findByRole('button', { name: /^NEXUS$/ })).toBeTruthy()
+    expect(await screen.findByTestId('family-access-active')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /^SETTINGS$/i })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Open settings' })).toBeNull()
     await waitFor(() => expect(localStorage.getItem('fc_owner_scaffold_v1')).toBe('owner scaffold text'))
@@ -184,7 +218,7 @@ describe('family access (locked phone)', () => {
     const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response('{}', { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
     await renderApp()
-    expect(await screen.findByRole('button', { name: /^NEXUS$/ })).toBeTruthy()
+    expect(await screen.findByTestId('family-access-active')).toBeTruthy()
     const { recordLearningEvent } = await import('./lib/learningEvents')
     await recordLearningEvent({ channel: 'chat', input: 'make me a game', result: 'here', outcome: 'completed', actor: 'user', lineage: 'qwen', runtime: 'qwen', model: 'qwen3-8b' }, { appendInteraction: async () => undefined })
     const cap = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/v1/capture'))
@@ -197,6 +231,7 @@ describe('family access (locked phone)', () => {
     localStorage.setItem('gh_token', 'ghp_owner_token_for_test_only_000000000000')
     await renderApp()
     expect(screen.queryByTestId('family-code-entry')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^ACTIVITY$/i }))
     expect(screen.getByRole('button', { name: /^NEXUS$/ })).toBeTruthy()
   })
 })

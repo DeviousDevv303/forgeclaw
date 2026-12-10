@@ -33,6 +33,7 @@ describe('NEXUS taste is built in', () => {
     render(<App />)
     fireEvent.click(await screen.findByTitle('Taste: fire'))
     await waitFor(() => expect(JSON.parse(localStorage.getItem('nexus_taste_v1') || '{}').liked?.n).toBe(2))
+    fireEvent.click(screen.getByRole('button', { name: /^ACTIVITY$/ }))
     fireEvent.click(screen.getByRole('button', { name: /^NEXUS$/ }))
     expect(await screen.findByLabelText('Your taste')).toBeTruthy()
     expect(screen.getByLabelText('Your taste').textContent).toMatch(/2 liked · 0 disliked · 1 more liked to start steering/)

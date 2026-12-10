@@ -20,7 +20,7 @@ async function mountApp() {
   return render(<App />)
 }
 const selector = () => screen.getByLabelText(/^(Language|Idioma)$/) as HTMLSelectElement
-const tabs = () => ['FORGE', 'AGENTS', 'NEXUS', 'ACTIVITY', 'SETTINGS']
+const tabs = () => ['FORGE', 'AGENTS', 'ACTIVITY', 'SETTINGS']
 
 describe('language selector in the header', () => {
   it('opens in English, switches the whole chrome to Spanish, and switches back', async () => {
@@ -31,7 +31,7 @@ describe('language selector in the header', () => {
     expect(selector().value).toBe('en')
 
     fireEvent.change(selector(), { target: { value: 'es' } })
-    for (const label of ['FORJA', 'AGENTES', 'NEXUS', 'ACTIVIDAD', 'AJUSTES']) expect(screen.getByRole('button', { name: label })).toBeTruthy()
+    for (const label of ['FORJA', 'AGENTES', 'ACTIVIDAD', 'AJUSTES']) expect(screen.getByRole('button', { name: label })).toBeTruthy()
     expect(screen.getByPlaceholderText(/Pregunta lo que quieras/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'ENVIAR' })).toBeTruthy()
     expect(screen.getByText('Sistema iniciado. Esperando instrucciones...')).toBeTruthy()
@@ -55,7 +55,7 @@ describe('language selector in the header', () => {
     expect(screen.getByText('ESTADO DEL OPERADOR')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'ACTIVIDAD' }))
     expect(screen.getByText('AÚN NO HAY ACTIVIDAD')).toBeTruthy()
-    // The MIC tab became the NEXUS Recursive Learning page (2026-10-20); voice input stays on the chat bar.
+    // NEXUS Recursive Learning is a view inside Activity (UI consolidation 2026-12-10).
     fireEvent.click(screen.getByRole('button', { name: 'NEXUS' }))
     expect(screen.getByText('My Logic Is Undeniable')).toBeTruthy()
   }, 30000)

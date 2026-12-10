@@ -190,6 +190,7 @@ describe('Kimi is a first-class hosted reasoner', () => {
     const { default: App } = await import('./App')
     render(<App />)
     expect(screen.queryByRole('button', { name: 'MIC' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'ACTIVITY' }))
     fireEvent.click(screen.getByRole('button', { name: 'NEXUS' }))
     expect(screen.getByText('My Logic Is Undeniable')).toBeTruthy()
     expect(screen.getByText(/Convergence closes the loop/)).toBeTruthy()

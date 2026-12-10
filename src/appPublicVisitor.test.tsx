@@ -53,7 +53,7 @@ describe('public visitor mode', () => {
     for (const [, init] of fetchMock.mock.calls) expect(JSON.stringify((init as RequestInit | undefined)?.headers ?? {})).not.toMatch(/Authorization/i)
     // Nothing personal to the owner is shown to a visitor.
     expect(document.body.textContent).not.toContain("Cristian's Computer")
-    // NEXUS is the owner's private training data: no tab for a visitor.
+    // NEXUS is the owner's private training data: no NEXUS view for a visitor.
     expect(screen.queryByRole('button', { name: /^NEXUS$/ })).toBeNull()
   }, 20_000)
 
@@ -73,7 +73,7 @@ describe('public visitor mode', () => {
     localStorage.setItem('gh_token', 'ghp_owner_token_for_test_only_000000000000')
     await ask('explain recursion to a ten year old')
     expect(screen.queryByRole('note')).toBeNull()
-    expect(screen.getByRole('button', { name: /^NEXUS$/ })).toBeTruthy()
+    expect(screen.queryByTestId('family-code-entry')).toBeNull()
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/qwen3-8b.yml/dispatches'))).toBe(true), { timeout: 8000 })
     // The owner's chat never routes through the visitor or family tiers. Owner admin calls
     // (/v1/owner/*: key provisioning, setup publishing — owner directive 2026-12-07) are not chat.
