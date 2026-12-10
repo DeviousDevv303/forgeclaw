@@ -1,0 +1,528 @@
+{
+  "id": "manus-grade1-technology",
+  "subject": "technology",
+  "grade": 1,
+  "title": "Technology (grade 1)",
+  "questions": [
+    {
+      "id": "g1-tech-01",
+      "level": 1,
+      "q": "What can you use to see words and pictures on a tablet?",
+      "options": [
+        "A shoe",
+        "A spoon",
+        "A pillow",
+        "The screen"
+      ],
+      "answer": "The screen",
+      "explain": "The screen shows words, pictures, and other things a tablet displays."
+    },
+    {
+      "id": "g1-tech-02",
+      "level": 1,
+      "q": "Which part has keys you can press to type letters on many computers?",
+      "options": [
+        "The screen",
+        "The speaker",
+        "The camera",
+        "The keyboard"
+      ],
+      "answer": "The keyboard",
+      "explain": "A keyboard has keys that you can press to type letters and numbers."
+    },
+    {
+      "id": "g1-tech-03",
+      "level": 1,
+      "q": "What can a speaker do on a computer?",
+      "options": [
+        "Take a photo",
+        "Hold the computer",
+        "Type a word",
+        "Play sound"
+      ],
+      "answer": "Play sound",
+      "explain": "A speaker lets you hear sounds from a computer."
+    },
+    {
+      "id": "g1-tech-04",
+      "level": 1,
+      "q": "What can you do by touching an icon on a touch screen?",
+      "options": [
+        "Wash the tablet",
+        "Turn it into a camera",
+        "Make a paper copy",
+        "Choose or open it"
+      ],
+      "answer": "Choose or open it",
+      "explain": "Touching an icon can tell a touch screen what you want to choose."
+    },
+    {
+      "id": "g1-tech-05",
+      "level": 1,
+      "q": "Which tool can take a picture?",
+      "options": [
+        "A keyboard",
+        "A mouse pad",
+        "A speaker",
+        "A camera"
+      ],
+      "answer": "A camera",
+      "explain": "A camera can take pictures."
+    },
+    {
+      "id": "g1-tech-06",
+      "level": 1,
+      "q": "What is a computer useful for doing?",
+      "options": [
+        "Growing carrots by itself",
+        "Making a bed",
+        "Helping with tasks like drawing or learning",
+        "Cooking soup without help"
+      ],
+      "answer": "Helping with tasks like drawing or learning",
+      "explain": "A computer can help people learn, draw, write, and do many other tasks."
+    },
+    {
+      "id": "g1-tech-07",
+      "level": 1,
+      "q": "What do you press to type the letter B on a keyboard?",
+      "options": [
+        "The B key",
+        "The speaker",
+        "The camera lens",
+        "The screen corner"
+      ],
+      "answer": "The B key",
+      "explain": "Pressing the B key can type the letter B."
+    },
+    {
+      "id": "g1-tech-08",
+      "level": 1,
+      "q": "What can you hear from a tablet's speaker?",
+      "options": [
+        "A printed page",
+        "A keyboard key",
+        "A photo",
+        "A song"
+      ],
+      "answer": "A song",
+      "explain": "A tablet speaker can play a song for you to hear."
+    },
+    {
+      "id": "g1-tech-09",
+      "level": 2,
+      "q": "What is one way to give a tablet a direction?",
+      "options": [
+        "Put it under a blanket",
+        "Tap a button on its screen",
+        "Point a shoe at it",
+        "Close your eyes"
+      ],
+      "answer": "Tap a button on its screen",
+      "explain": "Tapping a screen button is one way to give a tablet a direction."
+    },
+    {
+      "id": "g1-tech-10",
+      "level": 2,
+      "q": "If you want to type your name, what can help you enter the letters?",
+      "options": [
+        "A speaker",
+        "A camera",
+        "A keyboard",
+        "A screen stand"
+      ],
+      "answer": "A keyboard",
+      "explain": "A keyboard lets you enter the letters in your name."
+    },
+    {
+      "id": "g1-tech-11",
+      "level": 2,
+      "q": "Which part can show a photo after it is taken?",
+      "options": [
+        "The screen",
+        "The keyboard",
+        "The speaker",
+        "A charger cord"
+      ],
+      "answer": "The screen",
+      "explain": "A screen can show a photo that a device has saved."
+    },
+    {
+      "id": "g1-tech-12",
+      "level": 2,
+      "q": "What can a microphone help a tablet do?",
+      "options": [
+        "Pick up or record sounds",
+        "Show a picture",
+        "Type a letter",
+        "Charge its battery"
+      ],
+      "answer": "Pick up or record sounds",
+      "explain": "A microphone can pick up sounds, such as a person speaking."
+    },
+    {
+      "id": "g1-tech-13",
+      "level": 2,
+      "q": "Which part of a computer can you move to control the pointer on the screen?",
+      "options": [
+        "A mouse",
+        "A speaker",
+        "A camera",
+        "A printer"
+      ],
+      "answer": "A mouse",
+      "explain": "Moving a computer mouse can move the pointer on the screen."
+    },
+    {
+      "id": "g1-tech-14",
+      "level": 2,
+      "q": "What is a touch screen?",
+      "options": [
+        "A screen you can control by touching it",
+        "A screen made of paper",
+        "A keyboard with no keys",
+        "A camera that prints photos"
+      ],
+      "answer": "A screen you can control by touching it",
+      "explain": "A touch screen responds when you touch it in the right way."
+    },
+    {
+      "id": "g1-tech-15",
+      "level": 2,
+      "q": "Which is an example of using a tablet to make something?",
+      "options": [
+        "Drawing a picture with an art app",
+        "Putting it in a sink",
+        "Using it as a pillow",
+        "Leaving it in the rain"
+      ],
+      "answer": "Drawing a picture with an art app",
+      "explain": "A drawing app can help you make a picture on a tablet."
+    },
+    {
+      "id": "g1-tech-16",
+      "level": 2,
+      "q": "What should you do if you are unsure whether a website or message is safe?",
+      "options": [
+        "Ask a trusted adult",
+        "Send your name to everyone",
+        "Click every button",
+        "Share your password"
+      ],
+      "answer": "Ask a trusted adult",
+      "explain": "A trusted adult can help you decide what is safe online."
+    },
+    {
+      "id": "g1-tech-17",
+      "level": 2,
+      "q": "When you press a key to type a letter, what is the key press?",
+      "options": [
+        "A sound",
+        "An output",
+        "An input",
+        "A picture"
+      ],
+      "answer": "An input",
+      "explain": "A key press is an input because it gives the computer information."
+    },
+    {
+      "id": "g1-tech-18",
+      "level": 2,
+      "q": "A tablet shows a picture after you tap a drawing tool; what is the picture on the screen?",
+      "options": [
+        "An output",
+        "A password",
+        "A keyboard",
+        "An instruction"
+      ],
+      "answer": "An output",
+      "explain": "A picture shown on the screen is an output from the tablet."
+    },
+    {
+      "id": "g1-tech-19",
+      "level": 2,
+      "q": "Which action is an input to a computer?",
+      "options": [
+        "Hearing a song from its speaker",
+        "Looking at a picture",
+        "Seeing words on the screen",
+        "Tapping a button on its touch screen"
+      ],
+      "answer": "Tapping a button on its touch screen",
+      "explain": "Tapping a touch-screen button gives the computer an input."
+    },
+    {
+      "id": "g1-tech-20",
+      "level": 2,
+      "q": "Which is an output from a computer?",
+      "options": [
+        "You pressing a key",
+        "A sound played by its speaker",
+        "You touching the screen",
+        "You moving a mouse"
+      ],
+      "answer": "A sound played by its speaker",
+      "explain": "A sound played by a computer is an output you can hear."
+    },
+    {
+      "id": "g1-tech-21",
+      "level": 2,
+      "q": "What can help you take a clear photo with a tablet camera?",
+      "options": [
+        "Cover the camera lens",
+        "Hold the tablet still",
+        "Point it at the floor every time",
+        "Turn off the screen and guess"
+      ],
+      "answer": "Hold the tablet still",
+      "explain": "Holding a tablet still can help keep a photo from looking blurry."
+    },
+    {
+      "id": "g1-tech-22",
+      "level": 2,
+      "q": "After drawing a picture in an app, which choice can keep it for later?",
+      "options": [
+        "Save the picture",
+        "Delete the picture",
+        "Close without saving",
+        "Turn off the screen"
+      ],
+      "answer": "Save the picture",
+      "explain": "Saving keeps your work so you can open it again later."
+    },
+    {
+      "id": "g1-tech-23",
+      "level": 2,
+      "q": "What should you do before sharing a photo of yourself online?",
+      "options": [
+        "Ask a trusted adult first",
+        "Post it to every site",
+        "Add your home address",
+        "Share it with strangers"
+      ],
+      "answer": "Ask a trusted adult first",
+      "explain": "Ask a trusted adult before sharing a photo of yourself online."
+    },
+    {
+      "id": "g1-tech-24",
+      "level": 2,
+      "q": "Which information should you keep private online?",
+      "options": [
+        "A favorite color",
+        "A made-up story",
+        "A drawing of a tree",
+        "Your password"
+      ],
+      "answer": "Your password",
+      "explain": "Keep your password private and do not share it with others."
+    },
+    {
+      "id": "g1-tech-25",
+      "level": 3,
+      "q": "A set of instructions says: tap the drawing app, choose a color, then draw a line. What should you do first?",
+      "options": [
+        "Draw a line",
+        "Choose a color",
+        "Tap the drawing app",
+        "Turn off the tablet"
+      ],
+      "answer": "Tap the drawing app",
+      "explain": "Following steps in order means tapping the drawing app first."
+    },
+    {
+      "id": "g1-tech-26",
+      "level": 3,
+      "q": "Which order makes sense for taking and viewing a photo?",
+      "options": [
+        "View it, take it, then point the camera",
+        "Point the camera, take the photo, then view it",
+        "Take the photo, close your eyes, then point the camera",
+        "Play a song, type a key, then take a photo"
+      ],
+      "answer": "Point the camera, take the photo, then view it",
+      "explain": "Pointing the camera, taking a photo, and then viewing it is a sensible order."
+    },
+    {
+      "id": "g1-tech-27",
+      "level": 3,
+      "q": "A pattern is tap, tap, pause, tap, tap, pause. What comes next?",
+      "options": [
+        "Pause",
+        "Tap",
+        "A keyboard",
+        "A photo"
+      ],
+      "answer": "Tap",
+      "explain": "The pattern repeats two taps followed by a pause, so a tap comes next."
+    },
+    {
+      "id": "g1-tech-28",
+      "level": 3,
+      "q": "A picture-making instruction says to choose a color before drawing. What should you do after choosing the color?",
+      "options": [
+        "Take off the screen",
+        "Ask the speaker to type",
+        "Draw with that color",
+        "Put the tablet away before starting"
+      ],
+      "answer": "Draw with that color",
+      "explain": "After choosing a color, you can draw with that color."
+    },
+    {
+      "id": "g1-tech-29",
+      "level": 3,
+      "q": "What should you do if a pop-up asks for your home address while you are using a learning app?",
+      "options": [
+        "Type it quickly",
+        "Ask a trusted adult before doing anything",
+        "Send it to a stranger",
+        "Post it with your password"
+      ],
+      "answer": "Ask a trusted adult before doing anything",
+      "explain": "A trusted adult can help you handle requests for private information."
+    },
+    {
+      "id": "g1-tech-30",
+      "level": 3,
+      "q": "Which step-by-step direction is clearest for opening a picture?",
+      "options": [
+        "Do something with it",
+        "Make it happen",
+        "Open the pictures app, then tap the picture",
+        "Look around and guess"
+      ],
+      "answer": "Open the pictures app, then tap the picture",
+      "explain": "Clear steps tell you what to do and in what order."
+    },
+    {
+      "id": "g1-tech-31",
+      "level": 3,
+      "q": "A computer is showing a sound-wave picture and playing a tune. Which is something you hear?",
+      "options": [
+        "The tune from the speaker",
+        "The keys on the keyboard",
+        "The camera lens",
+        "The screen's shape"
+      ],
+      "answer": "The tune from the speaker",
+      "explain": "You hear the tune as sound from the computer's speaker."
+    },
+    {
+      "id": "g1-tech-32",
+      "level": 3,
+      "q": "What should you do if a tablet asks you to turn on its camera and you do not know why?",
+      "options": [
+        "Turn it on for everyone",
+        "Share your password",
+        "Cover the screen with a book",
+        "Ask a trusted adult"
+      ],
+      "answer": "Ask a trusted adult",
+      "explain": "A trusted adult can explain whether an app needs the camera."
+    },
+    {
+      "id": "g1-tech-33",
+      "level": 3,
+      "q": "A child taps a play button and then hears a story. Which describes what happened?",
+      "options": [
+        "The story was an input and the tap was output",
+        "The tap was an input and the spoken story was output",
+        "Both were keyboard keys",
+        "The speaker took a photo"
+      ],
+      "answer": "The tap was an input and the spoken story was output",
+      "explain": "The tap gives the device an input, and the story sound is an output."
+    },
+    {
+      "id": "g1-tech-34",
+      "level": 3,
+      "q": "A robot follows the steps: move forward, turn, move forward, turn. What kind of thing is this repeated set of steps?",
+      "options": [
+        "A camera",
+        "A password",
+        "A pattern of instructions",
+        "A speaker"
+      ],
+      "answer": "A pattern of instructions",
+      "explain": "Repeating steps in an order makes a pattern of instructions."
+    },
+    {
+      "id": "g1-tech-35",
+      "level": 3,
+      "q": "You want to record a short video for a class project. What should you do first?",
+      "options": [
+        "Ask your teacher or trusted adult if it is okay",
+        "Record someone without asking",
+        "Post your password with the video",
+        "Aim the camera at a stranger"
+      ],
+      "answer": "Ask your teacher or trusted adult if it is okay",
+      "explain": "Ask a teacher or trusted adult before recording for a class project."
+    },
+    {
+      "id": "g1-tech-36",
+      "level": 3,
+      "q": "A coding block says, “Repeat 3 times.” How many times will its command run?",
+      "options": [
+        "Three times",
+        "One time",
+        "Two times",
+        "Five times"
+      ],
+      "answer": "Three times",
+      "explain": "A repeat instruction runs the command the number of times it says."
+    },
+    {
+      "id": "g1-tech-37",
+      "level": 3,
+      "q": "In a repeating pattern of keyboard keys: A, B, A, B, A, what comes next?",
+      "options": [
+        "A",
+        "B",
+        "C",
+        "A photo"
+      ],
+      "answer": "B",
+      "explain": "The A, B pattern repeats, so B comes next."
+    },
+    {
+      "id": "g1-tech-38",
+      "level": 3,
+      "q": "An instruction says: take a photo, then show it to your teacher. What happens after you take the photo?",
+      "options": [
+        "Delete the camera",
+        "Type your password",
+        "Turn off every computer",
+        "Show the photo to your teacher"
+      ],
+      "answer": "Show the photo to your teacher",
+      "explain": "The next step after taking the photo is to show it to your teacher."
+    },
+    {
+      "id": "g1-tech-39",
+      "level": 3,
+      "q": "Which is a safe choice when using a shared classroom computer?",
+      "options": [
+        "Tell everyone your password",
+        "Ask the teacher before entering personal details",
+        "Click a strange link without asking",
+        "Save your password where anyone can see it"
+      ],
+      "answer": "Ask the teacher before entering personal details",
+      "explain": "Ask your teacher before entering personal details on a shared computer."
+    },
+    {
+      "id": "g1-tech-40",
+      "level": 3,
+      "q": "A set of directions says: open the learning app, listen to the sound, then tap the matching picture. What should you do after listening?",
+      "options": [
+        "Tap the matching picture",
+        "Close your eyes",
+        "Share a password",
+        "Turn the keyboard into a speaker"
+      ],
+      "answer": "Tap the matching picture",
+      "explain": "After listening, follow the next step and tap the matching picture."
+    }
+  ]
+}

@@ -1,0 +1,528 @@
+{
+  "id": "manus-grade4-science",
+  "subject": "science",
+  "grade": 4,
+  "title": "Science (grade 4)",
+  "questions": [
+    {
+      "id": "g4s-01",
+      "level": 1,
+      "q": "Which organism makes its own food using energy from sunlight?",
+      "options": [
+        "A fox",
+        "A green plant",
+        "A mushroom",
+        "A rabbit"
+      ],
+      "answer": "A green plant",
+      "explain": "Green plants are producers that use sunlight to make their own food."
+    },
+    {
+      "id": "g4s-02",
+      "level": 1,
+      "q": "What is a habitat?",
+      "options": [
+        "A kind of weather",
+        "A group of planets",
+        "An animal's body covering",
+        "The place where an organism lives"
+      ],
+      "answer": "The place where an organism lives",
+      "explain": "A habitat is the place where an organism finds what it needs to live."
+    },
+    {
+      "id": "g4s-03",
+      "level": 1,
+      "q": "What is the name for liquid water changing into water vapor?",
+      "options": [
+        "Evaporation",
+        "Freezing",
+        "Melting",
+        "Condensation"
+      ],
+      "answer": "Evaporation",
+      "explain": "Evaporation happens when liquid water changes into water vapor."
+    },
+    {
+      "id": "g4s-04",
+      "level": 1,
+      "q": "Which state of matter has a definite shape and a definite volume?",
+      "options": [
+        "Gas",
+        "Liquid",
+        "Solid",
+        "Water vapor"
+      ],
+      "answer": "Solid",
+      "explain": "A solid keeps its own shape and has a definite volume."
+    },
+    {
+      "id": "g4s-05",
+      "level": 1,
+      "q": "What can a force do to an object?",
+      "options": [
+        "Make it disappear",
+        "Turn it into a different material",
+        "Always make it hotter",
+        "Push or pull it"
+      ],
+      "answer": "Push or pull it",
+      "explain": "A force is a push or a pull that can change an object's motion."
+    },
+    {
+      "id": "g4s-06",
+      "level": 1,
+      "q": "Which organism is a consumer in a food chain?",
+      "options": [
+        "A blade of grass",
+        "A deer that eats plants",
+        "Sunlight",
+        "A rock"
+      ],
+      "answer": "A deer that eats plants",
+      "explain": "A deer is a consumer because it gets energy by eating other organisms."
+    },
+    {
+      "id": "g4s-07",
+      "level": 1,
+      "q": "What is water changing from a gas into tiny liquid droplets called?",
+      "options": [
+        "Condensation",
+        "Evaporation",
+        "Melting",
+        "Freezing"
+      ],
+      "answer": "Condensation",
+      "explain": "Condensation occurs when water vapor cools and changes into liquid water."
+    },
+    {
+      "id": "g4s-08",
+      "level": 1,
+      "q": "Where does most of the energy in a simple food chain begin?",
+      "options": [
+        "The Moon",
+        "The soil",
+        "The Sun",
+        "The wind"
+      ],
+      "answer": "The Sun",
+      "explain": "The Sun supplies energy that plants capture and pass along through food chains."
+    },
+    {
+      "id": "g4s-09",
+      "level": 2,
+      "q": "What role does a decomposer, such as a mushroom, play in an ecosystem?",
+      "options": [
+        "It breaks down dead organisms and waste",
+        "It makes sunlight",
+        "It turns rocks into animals",
+        "It stops all plants from growing"
+      ],
+      "answer": "It breaks down dead organisms and waste",
+      "explain": "Decomposers break down dead matter and help return materials to the environment."
+    },
+    {
+      "id": "g4s-10",
+      "level": 2,
+      "q": "In the food chain grass → grasshopper → frog, what does the arrow show?",
+      "options": [
+        "The direction energy moves when one organism is eaten",
+        "The direction water flows",
+        "Which animal is largest",
+        "Where each organism lives"
+      ],
+      "answer": "The direction energy moves when one organism is eaten",
+      "explain": "Food-chain arrows point from the food organism toward the organism that gets energy by eating it."
+    },
+    {
+      "id": "g4s-11",
+      "level": 2,
+      "q": "What happens when ice warms enough to become liquid water?",
+      "options": [
+        "It evaporates",
+        "It melts",
+        "It condenses",
+        "It freezes"
+      ],
+      "answer": "It melts",
+      "explain": "Melting is the change from a solid, such as ice, into a liquid."
+    },
+    {
+      "id": "g4s-12",
+      "level": 2,
+      "q": "What change happens when liquid water becomes solid ice as it cools?",
+      "options": [
+        "Evaporation",
+        "Condensation",
+        "Melting",
+        "Freezing"
+      ],
+      "answer": "Freezing",
+      "explain": "Freezing is the change from liquid water to solid ice as water cools."
+    },
+    {
+      "id": "g4s-13",
+      "level": 2,
+      "q": "A duck has webbed feet that help it paddle. What is this useful feature called?",
+      "options": [
+        "A habitat",
+        "An adaptation",
+        "A food web",
+        "A state of matter"
+      ],
+      "answer": "An adaptation",
+      "explain": "An adaptation is a feature or behavior that helps an organism survive in its environment."
+    },
+    {
+      "id": "g4s-14",
+      "level": 2,
+      "q": "Which statement best describes a liquid?",
+      "options": [
+        "It keeps its own shape and cannot flow",
+        "It has no volume",
+        "It has a definite volume but takes the shape of its container",
+        "It always spreads out to fill every space"
+      ],
+      "answer": "It has a definite volume but takes the shape of its container",
+      "explain": "A liquid has a definite volume and flows to take the shape of its container."
+    },
+    {
+      "id": "g4s-15",
+      "level": 2,
+      "q": "In the water cycle, what is precipitation?",
+      "options": [
+        "Water vapor rising from a puddle",
+        "Cloud droplets turning into vapor",
+        "Water soaking into a rock",
+        "Water falling from clouds as rain, snow, sleet, or hail"
+      ],
+      "answer": "Water falling from clouds as rain, snow, sleet, or hail",
+      "explain": "Precipitation is water that falls from clouds to Earth's surface, such as rain or snow."
+    },
+    {
+      "id": "g4s-16",
+      "level": 2,
+      "q": "Which surface is most likely to create more friction when a toy car rolls over it?",
+      "options": [
+        "A smooth glass table",
+        "A polished tile floor",
+        "A rough, bumpy mat",
+        "A still puddle"
+      ],
+      "answer": "A rough, bumpy mat",
+      "explain": "A rough surface usually creates more friction against a moving object than a smooth surface."
+    },
+    {
+      "id": "g4s-17",
+      "level": 3,
+      "q": "What is a food web?",
+      "options": [
+        "Several connected food chains in an ecosystem",
+        "A list of animals arranged by size",
+        "A shelter made by a spider",
+        "A chart showing only the weather"
+      ],
+      "answer": "Several connected food chains in an ecosystem",
+      "explain": "A food web shows how several food chains connect within an ecosystem."
+    },
+    {
+      "id": "g4s-18",
+      "level": 3,
+      "q": "Why are green plants called producers in many ecosystems?",
+      "options": [
+        "They eat every other organism",
+        "They make their own food, usually using sunlight",
+        "They break down all dead animals",
+        "They turn water into soil"
+      ],
+      "answer": "They make their own food, usually using sunlight",
+      "explain": "Plants are producers because they make their own food, using sunlight in most ecosystems."
+    },
+    {
+      "id": "g4s-19",
+      "level": 3,
+      "q": "A puddle gets smaller on a warm, sunny day. Which process mostly explains water leaving the puddle as vapor?",
+      "options": [
+        "Condensation",
+        "Freezing",
+        "Melting",
+        "Evaporation"
+      ],
+      "answer": "Evaporation",
+      "explain": "Heat from the surroundings can cause liquid water in a puddle to evaporate into water vapor."
+    },
+    {
+      "id": "g4s-20",
+      "level": 3,
+      "q": "A cold drink can form water droplets on the outside of its cup. Where does that liquid water come from?",
+      "options": [
+        "The cup melting",
+        "The drink passing through the cup",
+        "Water vapor in the air cooling and condensing",
+        "Ice evaporating directly into the cup"
+      ],
+      "answer": "Water vapor in the air cooling and condensing",
+      "explain": "Water vapor in the surrounding air can cool on a cold cup and condense into liquid droplets."
+    },
+    {
+      "id": "g4s-21",
+      "level": 3,
+      "q": "Which example shows stored energy changing into motion energy?",
+      "options": [
+        "A stretched rubber band is released and flies forward",
+        "A rock rests on the ground",
+        "A book stays closed on a shelf",
+        "A puddle freezes overnight"
+      ],
+      "answer": "A stretched rubber band is released and flies forward",
+      "explain": "When a stretched rubber band is released, stored energy can make it move."
+    },
+    {
+      "id": "g4s-22",
+      "level": 3,
+      "q": "How does a thick layer of fur help many mammals in cold habitats?",
+      "options": [
+        "It helps them make sunlight",
+        "It helps trap warmth near the body",
+        "It lets them breathe underwater",
+        "It changes food into water"
+      ],
+      "answer": "It helps trap warmth near the body",
+      "explain": "Thick fur can help mammals retain body heat in cold environments."
+    },
+    {
+      "id": "g4s-23",
+      "level": 3,
+      "q": "Which organism is most likely to be a decomposer in a forest ecosystem?",
+      "options": [
+        "A hawk",
+        "A maple tree",
+        "A deer",
+        "A fungus growing on a fallen log"
+      ],
+      "answer": "A fungus growing on a fallen log",
+      "explain": "Many fungi are decomposers that break down dead material such as a fallen log."
+    },
+    {
+      "id": "g4s-24",
+      "level": 3,
+      "q": "What is one important result of water evaporating from oceans, lakes, and rivers?",
+      "options": [
+        "It makes the water disappear forever",
+        "It turns clouds into rocks",
+        "It moves water vapor into the atmosphere",
+        "It freezes all nearby water"
+      ],
+      "answer": "It moves water vapor into the atmosphere",
+      "explain": "Evaporation moves water from Earth's surface into the atmosphere as water vapor."
+    },
+    {
+      "id": "g4s-25",
+      "level": 4,
+      "q": "In a pond food web, what could happen if the number of small fish that eat insect larvae greatly decreases?",
+      "options": [
+        "The insect larvae may have fewer predators",
+        "All pond plants must disappear",
+        "The Sun will provide less energy",
+        "The water will turn into a solid"
+      ],
+      "answer": "The insect larvae may have fewer predators",
+      "explain": "If fewer small fish eat the insect larvae, those larvae may face less predation."
+    },
+    {
+      "id": "g4s-26",
+      "level": 4,
+      "q": "Why does water vapor often condense into droplets when it cools?",
+      "options": [
+        "Cooling makes it change directly into soil",
+        "Cooling can change the gas into liquid water",
+        "Cooling always makes water evaporate faster",
+        "Cooling changes water into a different element"
+      ],
+      "answer": "Cooling can change the gas into liquid water",
+      "explain": "When water vapor cools enough, it can condense from a gas into liquid water."
+    },
+    {
+      "id": "g4s-27",
+      "level": 4,
+      "q": "A soccer ball is kicked and begins moving across the grass. What caused its motion to change?",
+      "options": [
+        "Its color",
+        "The grass making its own energy",
+        "A force from the kick",
+        "The ball changing into a liquid"
+      ],
+      "answer": "A force from the kick",
+      "explain": "The kick applies a force that changes the soccer ball's motion."
+    },
+    {
+      "id": "g4s-28",
+      "level": 4,
+      "q": "How can a cactus's spines help it survive in a dry habitat?",
+      "options": [
+        "They allow it to live without sunlight",
+        "They make its roots disappear",
+        "They turn sand into water",
+        "They can help protect the cactus from animals"
+      ],
+      "answer": "They can help protect the cactus from animals",
+      "explain": "Cactus spines can help protect the plant from animals that might eat it."
+    },
+    {
+      "id": "g4s-29",
+      "level": 4,
+      "q": "When a solid puddle of ice warms and becomes liquid water, which change of state occurs?",
+      "options": [
+        "Melting",
+        "Freezing",
+        "Condensation",
+        "Evaporation"
+      ],
+      "answer": "Melting",
+      "explain": "Warming can cause ice to melt, changing from a solid into liquid water."
+    },
+    {
+      "id": "g4s-30",
+      "level": 4,
+      "q": "Which example best shows a consumer getting energy from a producer?",
+      "options": [
+        "A mushroom breaking down a fallen leaf",
+        "A rabbit eating clover",
+        "A rock warming in sunlight",
+        "A cloud forming over a lake"
+      ],
+      "answer": "A rabbit eating clover",
+      "explain": "A rabbit gets energy by eating clover, a plant producer."
+    },
+    {
+      "id": "g4s-31",
+      "level": 4,
+      "q": "Which statement about a gas is correct?",
+      "options": [
+        "It always has a definite shape",
+        "It cannot move",
+        "It has a definite shape and volume",
+        "It spreads out to fill the space available to it"
+      ],
+      "answer": "It spreads out to fill the space available to it",
+      "explain": "A gas spreads out and fills the space available in its container or surroundings."
+    },
+    {
+      "id": "g4s-32",
+      "level": 4,
+      "q": "What is one way energy from the Sun can reach Earth?",
+      "options": [
+        "It travels only through soil",
+        "It moves only when carried by plants",
+        "It travels through space as light",
+        "It travels as liquid water"
+      ],
+      "answer": "It travels through space as light",
+      "explain": "Energy from the Sun travels through space to Earth as light and other forms of radiation."
+    },
+    {
+      "id": "g4s-33",
+      "level": 5,
+      "q": "In a garden food chain, grass → rabbit → fox, which organism is the primary consumer?",
+      "options": [
+        "The rabbit",
+        "The grass",
+        "The fox",
+        "The decomposer"
+      ],
+      "answer": "The rabbit",
+      "explain": "The rabbit is the primary consumer because it eats the producer, grass."
+    },
+    {
+      "id": "g4s-34",
+      "level": 5,
+      "q": "In a simple circuit with a working battery and bulb, what must happen for the bulb to light?",
+      "options": [
+        "The circuit forms a closed path",
+        "The battery is removed",
+        "The wires are all disconnected",
+        "The bulb has no connection"
+      ],
+      "answer": "The circuit forms a closed path",
+      "explain": "The circuit needs a closed path so electric current can travel through the bulb."
+    },
+    {
+      "id": "g4s-35",
+      "level": 5,
+      "q": "A bird's beak shape helps it reach seeds in narrow spaces. How does this example relate to adaptations?",
+      "options": [
+        "The beak is a decomposer",
+        "The beak changes the bird into a producer",
+        "The beak is a trait that can help the bird get food",
+        "The beak is the bird's habitat"
+      ],
+      "answer": "The beak is a trait that can help the bird get food",
+      "explain": "A beak suited to reaching food is an adaptation that can help a bird survive."
+    },
+    {
+      "id": "g4s-36",
+      "level": 5,
+      "q": "What happens to liquid water when it is cooled enough to freeze?",
+      "options": [
+        "It becomes water vapor",
+        "It condenses into a gas",
+        "It evaporates into ice",
+        "It changes into solid ice"
+      ],
+      "answer": "It changes into solid ice",
+      "explain": "Freezing changes liquid water into solid ice when it is cooled enough."
+    },
+    {
+      "id": "g4s-37",
+      "level": 5,
+      "q": "How does a food web help describe an ecosystem better than a single food chain?",
+      "options": [
+        "It shows many connected feeding relationships",
+        "It shows only the tallest plants",
+        "It explains how rocks are made",
+        "It lists organisms without showing connections"
+      ],
+      "answer": "It shows many connected feeding relationships",
+      "explain": "A food web shows many connected feeding relationships among organisms in an ecosystem."
+    },
+    {
+      "id": "g4s-38",
+      "level": 5,
+      "q": "A student pushes two identical toy cars with equal force, but one rolls farther on a smooth floor than on a rough rug. What best explains the difference?",
+      "options": [
+        "The smooth floor has more friction",
+        "The rough rug usually creates more friction",
+        "The rug removes the cars' mass",
+        "The floor changes the cars into gases"
+      ],
+      "answer": "The rough rug usually creates more friction",
+      "explain": "A rough rug usually creates more friction, which opposes a toy car's motion more than a smooth floor does."
+    },
+    {
+      "id": "g4s-39",
+      "level": 5,
+      "q": "What usually happens to water vapor as it rises, cools, and forms tiny liquid droplets in clouds?",
+      "options": [
+        "It freezes into soil",
+        "It evaporates into a solid",
+        "It condenses",
+        "It melts"
+      ],
+      "answer": "It condenses",
+      "explain": "Cooling water vapor can condense into the tiny liquid droplets that form many clouds."
+    },
+    {
+      "id": "g4s-40",
+      "level": 5,
+      "q": "In a meadow, which sequence correctly shows energy moving from a producer to consumers?",
+      "options": [
+        "Hawk → grass → mouse",
+        "Mouse → Sun → grass",
+        "Grass → Sun → hawk",
+        "Grass → mouse → hawk"
+      ],
+      "answer": "Grass → mouse → hawk",
+      "explain": "Energy can pass from grass to a mouse that eats it and then to a hawk that eats the mouse."
+    }
+  ]
+}

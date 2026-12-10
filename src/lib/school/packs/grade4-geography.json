@@ -1,0 +1,528 @@
+{
+  "id": "manus-grade4-geography",
+  "subject": "geography",
+  "grade": 4,
+  "title": "Geography (grade 4)",
+  "questions": [
+    {
+      "id": "g4geo-01",
+      "level": 1,
+      "q": "On most maps, which direction is at the top?",
+      "options": [
+        "North",
+        "South",
+        "East",
+        "West"
+      ],
+      "answer": "North",
+      "explain": "North is usually shown at the top of a map."
+    },
+    {
+      "id": "g4geo-02",
+      "level": 1,
+      "q": "Which ocean lies along the western coast of the United States?",
+      "options": [
+        "Atlantic Ocean",
+        "Pacific Ocean",
+        "Arctic Ocean",
+        "Indian Ocean"
+      ],
+      "answer": "Pacific Ocean",
+      "explain": "The Pacific Ocean borders the western coast of the United States."
+    },
+    {
+      "id": "g4geo-03",
+      "level": 1,
+      "q": "What is the capital of California?",
+      "options": [
+        "Los Angeles",
+        "San Francisco",
+        "Sacramento",
+        "San Diego"
+      ],
+      "answer": "Sacramento",
+      "explain": "Sacramento is the capital of California."
+    },
+    {
+      "id": "g4geo-04",
+      "level": 1,
+      "q": "Which group of lakes lies along part of the U.S.–Canada border?",
+      "options": [
+        "Finger Lakes",
+        "Great Salt Lake",
+        "Lake Okeechobee",
+        "Great Lakes"
+      ],
+      "answer": "Great Lakes",
+      "explain": "The Great Lakes form part of the border between the United States and Canada."
+    },
+    {
+      "id": "g4geo-05",
+      "level": 1,
+      "q": "What part of a map explains the symbols used on it?",
+      "options": [
+        "Compass rose",
+        "Legend",
+        "Scale bar",
+        "Border"
+      ],
+      "answer": "Legend",
+      "explain": "A map legend explains what the map's symbols mean."
+    },
+    {
+      "id": "g4geo-06",
+      "level": 1,
+      "q": "Into which body of water does the Mississippi River flow?",
+      "options": [
+        "Pacific Ocean",
+        "Great Salt Lake",
+        "Gulf of Mexico",
+        "Lake Superior"
+      ],
+      "answer": "Gulf of Mexico",
+      "explain": "The Mississippi River flows south and empties into the Gulf of Mexico."
+    },
+    {
+      "id": "g4geo-07",
+      "level": 1,
+      "q": "Which state shares a land border with Florida?",
+      "options": [
+        "Virginia",
+        "Louisiana",
+        "South Carolina",
+        "Alabama"
+      ],
+      "answer": "Alabama",
+      "explain": "Alabama shares Florida's western land border."
+    },
+    {
+      "id": "g4geo-08",
+      "level": 1,
+      "q": "Which major mountain range runs through the western United States?",
+      "options": [
+        "Appalachian Mountains",
+        "Ozark Mountains",
+        "Rocky Mountains",
+        "Adirondack Mountains"
+      ],
+      "answer": "Rocky Mountains",
+      "explain": "The Rocky Mountains stretch through the western part of the United States."
+    },
+    {
+      "id": "g4geo-09",
+      "level": 2,
+      "q": "What is the capital of Texas?",
+      "options": [
+        "Austin",
+        "Houston",
+        "Dallas",
+        "San Antonio"
+      ],
+      "answer": "Austin",
+      "explain": "Austin is the capital of Texas."
+    },
+    {
+      "id": "g4geo-10",
+      "level": 2,
+      "q": "Which state is north of Georgia and west of North Carolina?",
+      "options": [
+        "Florida",
+        "Alabama",
+        "North Carolina",
+        "Tennessee"
+      ],
+      "answer": "Tennessee",
+      "explain": "Tennessee lies directly north of Georgia along much of their shared border."
+    },
+    {
+      "id": "g4geo-11",
+      "level": 2,
+      "q": "Which U.S. region includes Maine, Vermont, and New Hampshire?",
+      "options": [
+        "Southwest",
+        "Midwest",
+        "New England",
+        "Pacific Coast"
+      ],
+      "answer": "New England",
+      "explain": "Maine, Vermont, and New Hampshire are all part of New England."
+    },
+    {
+      "id": "g4geo-12",
+      "level": 2,
+      "q": "Which Great Lake is entirely within the United States?",
+      "options": [
+        "Lake Superior",
+        "Lake Michigan",
+        "Lake Huron",
+        "Lake Erie"
+      ],
+      "answer": "Lake Michigan",
+      "explain": "Lake Michigan is the only Great Lake located entirely within the United States."
+    },
+    {
+      "id": "g4geo-13",
+      "level": 2,
+      "q": "What does a map scale help a reader find?",
+      "options": [
+        "The real-world distance between places",
+        "The direction of north",
+        "The names of state capitals",
+        "The meaning of a symbol"
+      ],
+      "answer": "The real-world distance between places",
+      "explain": "A map scale helps you estimate real-world distances from map distances."
+    },
+    {
+      "id": "g4geo-14",
+      "level": 2,
+      "q": "What is the capital of New York State?",
+      "options": [
+        "New York City",
+        "Buffalo",
+        "Albany",
+        "Rochester"
+      ],
+      "answer": "Albany",
+      "explain": "Albany, not New York City, is the capital of New York State."
+    },
+    {
+      "id": "g4geo-15",
+      "level": 2,
+      "q": "What is the capital of Idaho?",
+      "options": [
+        "Boise",
+        "Salem",
+        "Reno",
+        "Helena"
+      ],
+      "answer": "Boise",
+      "explain": "Boise is the capital city of Idaho."
+    },
+    {
+      "id": "g4geo-16",
+      "level": 2,
+      "q": "Which ocean is east of the United States?",
+      "options": [
+        "Atlantic Ocean",
+        "Pacific Ocean",
+        "Arctic Ocean",
+        "Southern Ocean"
+      ],
+      "answer": "Atlantic Ocean",
+      "explain": "The Atlantic Ocean lies east of the contiguous United States."
+    },
+    {
+      "id": "g4geo-17",
+      "level": 3,
+      "q": "What is the capital of Colorado?",
+      "options": [
+        "Colorado Springs",
+        "Denver",
+        "Boulder",
+        "Fort Collins"
+      ],
+      "answer": "Denver",
+      "explain": "Denver is the capital of Colorado."
+    },
+    {
+      "id": "g4geo-18",
+      "level": 3,
+      "q": "Which state borders both Oregon and Nevada?",
+      "options": [
+        "Arizona",
+        "Oregon",
+        "Idaho",
+        "New Mexico"
+      ],
+      "answer": "Idaho",
+      "explain": "Idaho shares borders with both Oregon and Nevada."
+    },
+    {
+      "id": "g4geo-19",
+      "level": 3,
+      "q": "Which mountain range runs through the eastern United States?",
+      "options": [
+        "Cascade Range",
+        "Sierra Nevada",
+        "Rocky Mountains",
+        "Appalachian Mountains"
+      ],
+      "answer": "Appalachian Mountains",
+      "explain": "The Appalachian Mountains run through the eastern United States."
+    },
+    {
+      "id": "g4geo-20",
+      "level": 3,
+      "q": "Which river forms much of the boundary between Texas and Mexico?",
+      "options": [
+        "Rio Grande",
+        "Missouri River",
+        "Ohio River",
+        "Colorado River"
+      ],
+      "answer": "Rio Grande",
+      "explain": "The Rio Grande forms much of the boundary between Texas and Mexico."
+    },
+    {
+      "id": "g4geo-21",
+      "level": 3,
+      "q": "Which Great Lake is farthest east?",
+      "options": [
+        "Lake Superior",
+        "Lake Ontario",
+        "Lake Erie",
+        "Lake Michigan"
+      ],
+      "answer": "Lake Ontario",
+      "explain": "Lake Ontario is the easternmost of the five Great Lakes."
+    },
+    {
+      "id": "g4geo-22",
+      "level": 3,
+      "q": "Which state is south of Washington and north of California on the Pacific Coast?",
+      "options": [
+        "Nevada",
+        "Oregon",
+        "Idaho",
+        "Montana"
+      ],
+      "answer": "Oregon",
+      "explain": "Oregon is on the Pacific Coast between Washington and California."
+    },
+    {
+      "id": "g4geo-23",
+      "level": 3,
+      "q": "On a standard compass rose, which direction is opposite east?",
+      "options": [
+        "North",
+        "South",
+        "Northeast",
+        "West"
+      ],
+      "answer": "West",
+      "explain": "West is the direction opposite east on a compass rose."
+    },
+    {
+      "id": "g4geo-24",
+      "level": 3,
+      "q": "The Missouri River joins the Mississippi River near which Missouri city?",
+      "options": [
+        "Springfield",
+        "Kansas City",
+        "St. Louis",
+        "Jefferson City"
+      ],
+      "answer": "St. Louis",
+      "explain": "The Missouri River meets the Mississippi River near St. Louis, Missouri."
+    },
+    {
+      "id": "g4geo-25",
+      "level": 4,
+      "q": "What is the capital of Alaska?",
+      "options": [
+        "Juneau",
+        "Anchorage",
+        "Fairbanks",
+        "Nome"
+      ],
+      "answer": "Juneau",
+      "explain": "Juneau is the capital of Alaska."
+    },
+    {
+      "id": "g4geo-26",
+      "level": 4,
+      "q": "Which state borders both Arizona and Colorado?",
+      "options": [
+        "Oklahoma",
+        "Nevada",
+        "New Mexico",
+        "California"
+      ],
+      "answer": "New Mexico",
+      "explain": "New Mexico shares borders with both Arizona and Colorado."
+    },
+    {
+      "id": "g4geo-27",
+      "level": 4,
+      "q": "Which river carries water from Lake Ontario toward the Atlantic Ocean?",
+      "options": [
+        "St. Lawrence River",
+        "Mississippi River",
+        "Ohio River",
+        "Colorado River"
+      ],
+      "answer": "St. Lawrence River",
+      "explain": "The St. Lawrence River flows out of Lake Ontario toward the Atlantic Ocean."
+    },
+    {
+      "id": "g4geo-28",
+      "level": 4,
+      "q": "If a town is northwest of a lake, where is the lake relative to the town?",
+      "options": [
+        "Northwest",
+        "Southeast",
+        "Northeast",
+        "Southwest"
+      ],
+      "answer": "Southeast",
+      "explain": "If the town is northwest of the lake, the lake is southeast of the town."
+    },
+    {
+      "id": "g4geo-29",
+      "level": 4,
+      "q": "Which river flows through the Grand Canyon in Arizona?",
+      "options": [
+        "Columbia River",
+        "Colorado River",
+        "Hudson River",
+        "Tennessee River"
+      ],
+      "answer": "Colorado River",
+      "explain": "The Colorado River flows through the Grand Canyon."
+    },
+    {
+      "id": "g4geo-30",
+      "level": 4,
+      "q": "Which state is directly west of Vermont?",
+      "options": [
+        "Maine",
+        "New Hampshire",
+        "Massachusetts",
+        "New York"
+      ],
+      "answer": "New York",
+      "explain": "New York lies west of Vermont, with Lake Champlain between much of the two states."
+    },
+    {
+      "id": "g4geo-31",
+      "level": 4,
+      "q": "On a map with a scale of 1 inch = 50 miles, about how far apart are places 3 inches apart?",
+      "options": [
+        "150 miles",
+        "50 miles",
+        "100 miles",
+        "200 miles"
+      ],
+      "answer": "150 miles",
+      "explain": "At 50 miles per inch, 3 inches on the map represents about 150 miles."
+    },
+    {
+      "id": "g4geo-32",
+      "level": 4,
+      "q": "Which region of the United States includes states such as Ohio, Michigan, and Wisconsin?",
+      "options": [
+        "New England",
+        "Southwest",
+        "Midwest",
+        "Southeast"
+      ],
+      "answer": "Midwest",
+      "explain": "Ohio, Michigan, and Wisconsin are commonly grouped in the Midwest region."
+    },
+    {
+      "id": "g4geo-33",
+      "level": 5,
+      "q": "What is the capital of Hawaii?",
+      "options": [
+        "Hilo",
+        "Kailua",
+        "Lahaina",
+        "Honolulu"
+      ],
+      "answer": "Honolulu",
+      "explain": "Honolulu is the capital of Hawaii, on the island of Oahu."
+    },
+    {
+      "id": "g4geo-34",
+      "level": 5,
+      "q": "Which state lies directly east of Mississippi and directly west of Georgia?",
+      "options": [
+        "Alabama",
+        "Arkansas",
+        "Louisiana",
+        "South Carolina"
+      ],
+      "answer": "Alabama",
+      "explain": "Alabama is east of Mississippi and west of Georgia."
+    },
+    {
+      "id": "g4geo-35",
+      "level": 5,
+      "q": "Which river forms a large part of the boundary between Iowa and Illinois?",
+      "options": [
+        "Arkansas River",
+        "Snake River",
+        "Mississippi River",
+        "Hudson River"
+      ],
+      "answer": "Mississippi River",
+      "explain": "The Mississippi River forms much of the boundary between Iowa and Illinois."
+    },
+    {
+      "id": "g4geo-36",
+      "level": 5,
+      "q": "Which Great Lake is the largest by surface area?",
+      "options": [
+        "Lake Erie",
+        "Lake Superior",
+        "Lake Ontario",
+        "Lake Huron"
+      ],
+      "answer": "Lake Superior",
+      "explain": "Lake Superior is the largest Great Lake by surface area."
+    },
+    {
+      "id": "g4geo-37",
+      "level": 5,
+      "q": "A map's compass rose shows that a park is northeast of a school; in which direction is the school from the park?",
+      "options": [
+        "Northeast",
+        "Northwest",
+        "Southeast",
+        "Southwest"
+      ],
+      "answer": "Southwest",
+      "explain": "The school is southwest of the park when the park is northeast of the school."
+    },
+    {
+      "id": "g4geo-38",
+      "level": 5,
+      "q": "Which state is bordered by the Pacific Ocean and shares a border with Washington?",
+      "options": [
+        "Idaho",
+        "Oregon",
+        "Nevada",
+        "Montana"
+      ],
+      "answer": "Oregon",
+      "explain": "Oregon borders both the Pacific Ocean and Washington."
+    },
+    {
+      "id": "g4geo-39",
+      "level": 5,
+      "q": "Which state is directly north of Kentucky and east of Illinois?",
+      "options": [
+        "Indiana",
+        "Missouri",
+        "Ohio",
+        "Tennessee"
+      ],
+      "answer": "Indiana",
+      "explain": "Indiana is north of Kentucky and east of Illinois."
+    },
+    {
+      "id": "g4geo-40",
+      "level": 5,
+      "q": "A map scale says 1 centimeter represents 20 kilometers; what real distance does a 4-centimeter route represent?",
+      "options": [
+        "20 kilometers",
+        "40 kilometers",
+        "60 kilometers",
+        "80 kilometers"
+      ],
+      "answer": "80 kilometers",
+      "explain": "Four centimeters at 20 kilometers per centimeter represents 80 kilometers."
+    }
+  ]
+}
