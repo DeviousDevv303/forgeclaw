@@ -66,8 +66,8 @@ describe('NexusLearningPanel external intake candidates', () => {
     __setLangForTests('en')
     render(<NexusLearningPanel />)
 
-    // The candidate is listed twice: in the CORPUS (every run) list near the top and in the full candidates list.
-    expect(screen.getAllByText('suspect-new: scheduler-silence')).toHaveLength(2)
+    // The single unified list shows the real candidate exactly once.
+    expect(screen.getAllByText('suspect-new: scheduler-silence')).toHaveLength(1)
     const corpus = screen.getByTestId('nexus-corpus-runs')
     expect(corpus.textContent).toContain('CORPUS · every run')
     expect(corpus.textContent).toContain('suspect-new: scheduler-silence')
@@ -83,8 +83,8 @@ describe('NexusLearningPanel external intake candidates', () => {
 
     // Pending, not admitted: it routes into the existing reject flow…
     expect(screen.getByTitle('Hold to reject this candidate')).toBeTruthy()
-    // …the knowledge section stays empty…
-    expect(screen.getByText('Nothing yet.')).toBeTruthy()
+    // …the unified list keeps the knowledge count at zero…
+    expect(screen.getByTestId('nexus-knowledge').textContent).toContain('KNOWLEDGE · what NEXUS treats as known (0)')
     // …and the growth graph counts it as recorded but NOT admitted.
     expect(screen.getByText(/Nexus holds 0 admitted knowledge entries and 1 recorded candidate in this browser/)).toBeTruthy()
   })
