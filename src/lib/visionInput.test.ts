@@ -30,21 +30,24 @@ function github(opts: { branchExists?: boolean; conflictOnce?: boolean; conclusi
   }
   return { request, calls, id: () => invocationId }
 }
-const fast = { sleep: async () => {}, now: Date.now }
+const fast = { sleep: async () => {}, now: Date.now, shrink: async () => 'QUJD', seal: async (t: string) => `fcenc:v1:${t}`, open: async (t: string) => t.replace(/^fcenc:v1:/, '') }
 
 describe('picture analysis on GitHub Actions', () => {
-  it('uploads an attached picture, runs the workflow on it, and returns the vision answer', async () => {
-    const gh = github()
+  it('sends an attached picture sealed inline, never commits it, and opens the sealed answer', async () => {
+    const gh = github({ answer: 'fcenc:v1:A particle detector at CERN.' })
     const result = await runImageAnalysis(gh.request, { owner: 'o', repo: 'r', token: 't', prompt: 'what is this?', image: PNG, ...fast })
     expect(result.answer).toBe('A particle detector at CERN.')
     expect(result.model).toBe('Qwen/Qwen2-VL-2B-Instruct')
-    // First upload creates the branch as an orphan holding only the picture.
-    expect(gh.calls.find(c => c.url === `${API}/git/blobs`)!.body).toEqual({ content: 'iVBORw0KGgo=', encoding: 'base64' })
-    expect(gh.calls.find(c => c.url === `${API}/git/commits` && c.method === 'POST')!.body!.parents).toEqual([])
-    expect(gh.calls.find(c => c.url === `${API}/git/refs`)!.body).toEqual({ ref: 'refs/heads/vision-inputs', sha: 'commit1' })
+    expect(gh.calls.some(c => c.url.includes('/git/'))).toBe(false)
     const dispatch = gh.calls.find(c => c.url.endsWith('/dispatches'))!
-    expect(dispatch.body!.inputs).toEqual({ image_url: '', image_ref: `vision-inputs/${gh.id()}.png`, prompt: 'what is this?', invocation_id: gh.id() })
+    expect(dispatch.body!.inputs).toEqual({ image_url: '', image_ref: '', image_b64: 'fcenc:v1:QUJD', prompt: 'what is this?', invocation_id: gh.id() })
     expect(formatImageAnalysis(result)).toBe('✓ Image analysis by Qwen/Qwen2-VL-2B-Instruct · run https://github.com/o/r/actions/runs/5\nA particle detector at CERN.')
+  })
+
+  it('never sends a picture it could not seal', async () => {
+    const gh = github()
+    await expect(runImageAnalysis(gh.request, { owner: 'o', repo: 'r', token: 't', prompt: 'x', image: PNG, ...fast, seal: async t => t })).rejects.toThrow(/never sent unencrypted/)
+    expect(gh.calls.some(c => c.url.endsWith('/dispatches'))).toBe(false)
   })
 
   it('adds to an existing branch and retries when another upload moved it', async () => {
@@ -58,7 +61,7 @@ describe('picture analysis on GitHub Actions', () => {
     const gh = github()
     await runImageAnalysis(gh.request, { owner: 'o', repo: 'r', token: 't', prompt: '', image: 'https://example.com/a.jpg', ...fast })
     expect(gh.calls.some(c => c.url.includes('/git/'))).toBe(false)
-    expect(gh.calls.find(c => c.url.endsWith('/dispatches'))!.body!.inputs).toMatchObject({ image_url: 'https://example.com/a.jpg', image_ref: '', prompt: 'Describe this image in detail.' })
+    expect(gh.calls.find(c => c.url.endsWith('/dispatches'))!.body!.inputs).toMatchObject({ image_url: 'https://example.com/a.jpg', image_ref: '', image_b64: '', prompt: 'Describe this image in detail.' })
   })
 
   it('reports a failed analysis as a failure, never as an answer', async () => {
@@ -72,7 +75,7 @@ describe('picture analysis on a family device (no token, Actions routes only)', 
   it('sends the picture inline, never writes to the repository, and reads the answer from the artifact', async () => {
     const JSZip = (await import('jszip')).default
     const zip = new JSZip()
-    zip.file('result.txt', 'A cartoon cat.')
+    zip.file('result.txt', 'fcenc:v1:A cartoon cat.')
     zip.file('result_meta.txt', 'model=Qwen/Qwen2-VL-2B-Instruct\n')
     const zipBytes = await zip.generateAsync({ type: 'arraybuffer' })
     const gh = github()
@@ -81,12 +84,12 @@ describe('picture analysis on a family device (no token, Actions routes only)', 
       if (url === `${API}/actions/artifacts/9/zip`) return new Response(zipBytes)
       return gh.request(url, init)
     }
-    const result = await runImageAnalysis(request, { owner: 'o', repo: 'r', token: '', prompt: "what's in this picture?", image: PNG, shrink: async () => 'QUJD', ...fast })
+    const result = await runImageAnalysis(request, { owner: 'o', repo: 'r', token: '', prompt: "what's in this picture?", image: PNG, ...fast })
     expect(result.answer).toBe('A cartoon cat.')
     expect(gh.calls.some(c => c.url.includes('/git/'))).toBe(false)
     expect(gh.calls.some(c => c.url.includes('/contents/'))).toBe(false)
     const dispatch = gh.calls.find(c => c.url.endsWith('/dispatches'))!
-    expect((dispatch.body!.inputs as Record<string, string>).image_b64).toBe('QUJD')
+    expect((dispatch.body!.inputs as Record<string, string>).image_b64).toBe('fcenc:v1:QUJD')
     expect((dispatch.body!.inputs as Record<string, string>).image_ref).toBe('')
   })
 })

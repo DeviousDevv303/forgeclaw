@@ -63,6 +63,9 @@ describe('picture attachments', () => {
 
   it('has Qwen look at the picture on Actions and answer from what the vision model saw', async () => {
     localStorage.setItem('fm_provider', 'qwen3-8b')
+    // The picture is downscaled and sealed in the browser (visionInput.ts): stand in for canvas and the payload key.
+    vi.doMock('./lib/payloadSeal', async importOriginal => ({ ...(await importOriginal<typeof import('./lib/payloadSeal')>()), sealPayload: async (t: string) => `fcenc:v1:${t}`, openPayload: async (t: string) => t.replace(/^fcenc:v1:/, '') }))
+    ;(await import('./lib/visionInput')).__setImageShrinkerForTests(async () => 'QUJD')
     const API = 'https://api.github.com/repos/DeviousDevv303/forgeclaw'
     let id = ''
     fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -81,7 +84,9 @@ describe('picture attachments', () => {
     await sendPicture('what is this?')
     await waitFor(() => expect(screen.getByText(/A huge particle detector inside a tunnel at CERN\./)).toBeTruthy(), { timeout: 30_000 })
     const dispatch = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/image-analyze.yml/dispatches'))!
-    expect(JSON.parse(String((dispatch[1] as RequestInit).body)).inputs).toMatchObject({ image_ref: `vision-inputs/${id}.png`, prompt: expect.stringContaining('what is this?') })
+    expect(JSON.parse(String((dispatch[1] as RequestInit).body)).inputs).toMatchObject({ image_ref: '', image_b64: 'fcenc:v1:QUJD', prompt: expect.stringContaining('what is this?') })
+    // Public repository: the picture is never committed.
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes(`${API}/git/`))).toBe(false)
     // The picture went to the vision workflow; the text model was not asked to describe it, and no repository summary ran.
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/qwen3-8b.yml/dispatches'))).toBe(false)
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes(`${API}/commits/`))).toBe(false)
