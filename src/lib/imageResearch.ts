@@ -97,6 +97,14 @@ const SUBJECT_AFTER_NOUN = /\b(?:image|picture|pic|photo|illustration|artwork|dr
 const FRAMING = /\b(?:in\s+(?:a\s+)?)?\d{1,2}\s*:\s*\d{1,2}(?:\s+(?:frame|format|ratio|aspect(?:\s+ratio)?))?\b|\b(?:landscape|portrait|square|widescreen|vertical|horizontal)\s+(?:frame|format|orientation)\b/gi
 
 /**
+ * A dictated request often repeats the order after the subject: "a picture of the family so generator imageGenerate an an Gemma"
+ * (owner's report from Layla's iPhone, 2026-12-10) searched the web for the whole tail. The subject ends where a clause that
+ * only re-orders the picture begins (it carries a creation verb, "generator" or an image noun, camelCase split); a description
+ * ("a bird so bright it glows") has none and is kept.
+ */
+const TRAILING_ORDER = /\s+(?:so|then|and\s+then|and|please|now)\b(?=[\s\S]*\b(?:generat\w*|creat\w*|make|draw|render|image|picture|pic|photo)\b|[\s\S]*[a-z](?:Generate|Create|Image|Picture))[\s\S]*$/i
+
+/**
  * The search query for the automatic look-up before an image is drawn: the request's subject, with the creation clause,
  * the politeness and the framing removed. Null when the owner opted out, the switch is off, or no subject is left.
  */
@@ -105,7 +113,7 @@ export function autoImageResearchQuery(text: string): string | null {
   if (!AUTO_IMAGE_RESEARCH || !task || NO_SEARCH.test(task)) return null
   // "a cinematic 16:9 image of a mountain": the subject is what the picture is OF; without that phrase, drop the verb.
   const of = SUBJECT_AFTER_NOUN.exec(task)
-  const rest = of ? of[1] : task.replace(CREATION_CLAUSE, ' ').replace(DRAW_LEAD, ' ')
+  const rest = (of ? of[1] : task.replace(CREATION_CLAUSE, ' ').replace(DRAW_LEAD, ' ')).replace(TRAILING_ORDER, '')
   const name = of ? nameBeforeNoun(task.slice(0, of.index)) : ''
   const query = tidy(`${name} ${rest.replace(FRAMING, ' ').replace(FILLER, ' ')}`)
   return query.length >= 3 ? query.slice(0, 200) : null

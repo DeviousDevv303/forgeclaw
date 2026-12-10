@@ -62,3 +62,21 @@ describe('deterministic image request routing', () => {
     expect(extractImagePrompt(`${userText}\n\n[IMAGE_ATTACHMENT]\ndata:image/png;base64,AAAA\n\n${context}`)).toBe(userText)
   })
 })
+
+describe('dictated and relayed asks (owner report from Layla\'s iPhone, 2026-12-10)', () => {
+  it('her exact dictated sentence is an image request', () => {
+    expect(isImageGenerationRequest('Layla wants a picture of the family so generator imageGenerate an an Gemma')).toBe(true)
+  })
+  it('fused camelCase words from dictation are split before matching', () => {
+    expect(isImageGenerationRequest('please imageGenerate a castle')).toBe(true)
+    expect(isImageGenerationRequest('createImage of a red fox')).toBe(true)
+  })
+  it('a relayed third-person ask for a picture of something is an image request', () => {
+    for (const t of ['Layla wants a picture of the family', 'my son needs a drawing of a dragon', 'she would like an image of a horse', 'Nena asked for a painting of the beach'])
+      expect(isImageGenerationRequest(t), t).toBe(true)
+  })
+  it('still narrow: talk about pictures, an analysis, or a picture already there is not a request', () => {
+    for (const t of ['the generator is broken again', 'Layla wants to see the pictures', 'what is in this picture', 'she likes the picture of the beach', 'describe the image she sent'])
+      expect(isImageGenerationRequest(t), t).toBe(false)
+  })
+})

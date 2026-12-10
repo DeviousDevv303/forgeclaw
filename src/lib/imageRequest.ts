@@ -12,14 +12,19 @@ const DRAW_IMPERATIVE = /^(?:(?:hey|ok|okay)\b[\s,]*)?(?:(?:please|pls|can you|c
 // Spanish (the app ships an es locale): "hazme una imagen de", "crea un dibujo de", "dibuja un perro".
 const SPANISH = /\b(?:hazme|haz|crea|creame|créame|genera|generame|genérame|dibuja|dibújame|dibujame|pinta|píntame|pintame)\b.{0,60}\b(?:imagen|imágenes|dibujo|foto|fotografía|ilustración|retrato|logo|fondo de pantalla)\b|^(?:(?:por favor|puedes)\s+)*(?:dibuja|dibújame|dibujame|pinta|píntame|pintame)\b/i
 
+// Someone else's ask, relayed: "Layla wants a picture of the family", "my son needs a drawing of a dragon".
+const THIRD_PERSON_ASK = '(?:wants|needs|would\\s+like|asked\\s+for|asks\\s+for)'
+
 export function isImageGenerationRequest(text: string): boolean {
-  const normalized = extractImagePrompt(text).trim().replace(/\s+/g, ' ')
+  // Voice dictation fuses words ("imageGenerate", owner's report from Layla's iPhone, 2026-12-10): split camelCase before matching.
+  const normalized = extractImagePrompt(text).trim().replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\s+/g, ' ')
   if (!normalized || /\b(?:analyze|analyse|describe|inspect|edit|modify|analiza|describe|describir)\b.{0,40}\b(?:image|imagen|photo|foto|picture)\b/i.test(normalized)) return false
   // A picture the user already has ("make this photo brighter", "what's in that picture") is analysis or editing, not a new image.
   if (/\b(?:this|that|these|those|attached|esta|esa)\s+(?:image|picture|pic|photo|drawing|painting|imagen|foto)s?\b/i.test(normalized)) return false
   return new RegExp(`\\b${CREATION_VERBS}\\b.{0,80}\\b${IMAGE_NOUNS}\\b`, 'i').test(normalized)
     || new RegExp(`\\b${IMAGE_NOUNS}\\b.{0,40}\\b${CREATION_VERBS}\\b`, 'i').test(normalized)
     || new RegExp(`\\b${REQUEST_PHRASES}\\b.{0,20}\\b${IMAGE_NOUNS}\\s+of\\b`, 'i').test(normalized)
+    || new RegExp(`\\b${THIRD_PERSON_ASK}\\s+${IMAGE_NOUNS}\\s+of\\b`, 'i').test(normalized)
     || DRAW_IMPERATIVE.test(normalized)
     || SPANISH.test(normalized)
 }

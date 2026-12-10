@@ -459,6 +459,24 @@ describe('relay payload key for the sealing workflows (GitHub Actions OIDC)', ()
     expect(await verifyActionsOidc(await sign(nexus), e, now, jwks as unknown as typeof fetch)).not.toBeNull()
   })
 
+  it('accepts the picture workflow on main: it opens the sealed picture and seals the answer (2026-12-10 401 fix)', async () => {
+    const { sign, jwks } = await setup()
+    const pic = { ...good, job_workflow_ref: 'DeviousDevv303/forgeclaw/.github/workflows/image-analyze.yml@refs/heads/main' }
+    expect(await verifyActionsOidc(await sign(pic), e, now, jwks as unknown as typeof fetch)).not.toBeNull()
+    const picOtherBranch = { ...pic, ref: 'refs/heads/x', job_workflow_ref: 'DeviousDevv303/forgeclaw/.github/workflows/image-analyze.yml@refs/heads/x' }
+    expect(await verifyActionsOidc(await sign(picOtherBranch), e, now, jwks as unknown as typeof fetch)).toBeNull()
+  })
+
+  it('every workflow that calls payload_seal.get_key is a sealing workflow the relay knows', async () => {
+    const { readFileSync, readdirSync } = await import('node:fs')
+    const dir = '.github/workflows', worker = readFileSync('relay/worker.js', 'utf8')
+    const listed = /SEALING_WORKFLOWS = \[([^\]]*)\]/.exec(worker)![1]
+    for (const f of readdirSync(dir).filter(n => n.endsWith('.yml'))) {
+      const y = readFileSync(`${dir}/${f}`, 'utf8')
+      if (/payload_seal|FC_PAYLOAD_KEY/.test(y) && /id-token:\s*write/.test(y)) expect(listed, f).toContain(`'${f}'`)
+    }
+  })
+
   it('refuses a fork, another branch, another workflow, the wrong audience, an expired token and a forged signature', async () => {
     const { sign, jwks } = await setup()
     const f = jwks as unknown as typeof fetch
