@@ -1,14 +1,14 @@
 // ForgeClaw — Copyright (c) 2026 DeviousDevv303 (Cristian). All Rights Reserved.
 // Proprietary source-available license. Commercial use requires written permission. See LICENSE.
 // ─── Picture analysis on GitHub Actions (Qwen provider) ──────────────────
-// The Qwen provider has no vision of its own. An attached picture is committed to the
-// vision-inputs branch, image-analyze.yml runs Qwen2-VL-2B on it, and the answer is read back from the
-// vision-results branch (artifact zips are not readable from the browser). The workflow's mirror job
-// removes the picture from vision-inputs once it has been analyzed.
+// The Qwen provider has no vision of its own. An attached picture is sent downscaled and sealed in the
+// dispatch (never committed: the repository is public), image-analyze.yml runs Qwen2-VL-2B on it, and the
+// sealed answer is read back from the vision-results branch (owner) or the run artifact via the relay (family).
 
 import type { GithubRequest } from './githubPublish'
 import { parseImageDataUrl } from './imageInput'
 import JSZip from 'jszip'
+import { isSealed, openPayload, sealPayload } from './payloadSeal'
 import { dispatchAndWait, newInvocationId } from './workflowRun'
 
 export const IMAGE_ANALYZE_WORKFLOW = 'image-analyze.yml'
@@ -63,12 +63,15 @@ export interface ImageAnalysisInput {
   signal?: AbortSignal
   sleep?: (ms: number) => Promise<void>
   now?: () => number
-  /** Family path only: shrinks an attached picture to inline base64 JPEG (defaults to the browser canvas). */
+  /** Shrinks an attached picture to inline base64 JPEG (defaults to the browser canvas). */
   shrink?: (dataUrl: string, maxChars: number) => Promise<string>
+  /** Seal / open with the payload key (defaults to payloadSeal.ts). */
+  seal?: (text: string) => Promise<string>
+  open?: (text: string) => Promise<string>
 }
 
 /** Inline picture budget: workflow_dispatch inputs share a 65,535-character limit. */
-export const VISION_INLINE_MAX_CHARS = 45_000
+export const VISION_INLINE_MAX_CHARS = 32_000  // sealed, it grows ~4/3: well under the workflow's 62,000 check
 
 /**
  * Downscale a picture in the browser to a JPEG whose base64 fits maxChars (family devices send it inline,
@@ -95,6 +98,12 @@ export async function shrinkImageForInline(dataUrl: string, maxChars: number): P
   throw new Error('the picture could not be made small enough to send')
 }
 
+let defaultShrinker: (dataUrl: string, maxChars: number) => Promise<string> = shrinkImageForInline
+/** Tests only: replace the browser-canvas shrinker. */
+export function __setImageShrinkerForTests(fn: ((dataUrl: string, maxChars: number) => Promise<string>) | undefined): void {
+  defaultShrinker = fn ?? shrinkImageForInline
+}
+
 /** Read result.txt / result_meta.txt from the run's image-analysis artifact (Actions routes the family relay proxies). */
 async function readAnalysisArtifact(request: GithubRequest, input: { owner: string; repo: string; token: string }, runId: number, invocationId: string): Promise<{ answer: string; meta: string }> {
   const base = `https://api.github.com/repos/${input.owner}/${input.repo}/actions`
@@ -117,33 +126,37 @@ export async function runImageAnalysis(request: GithubRequest, input: ImageAnaly
   const invocationId = newInvocationId('vision')
   const attached = parseImageDataUrl(input.image) !== null
   if (!attached && !/^https:\/\/\S+$/i.test(input.image)) throw new Error('analyze_image needs an attached picture or a public https image URL')
-  // A family device has no token: it cannot commit the picture or read the results branch (the relay's
-  // family tier proxies Actions routes only), so it sends a downscaled copy inline and reads the artifact.
-  const familyPath = !input.token.trim()
-  if (familyPath) {
-    const imageB64 = attached ? await (input.shrink ?? shrinkImageForInline)(input.image, VISION_INLINE_MAX_CHARS) : ''
-    const run = await dispatchAndWait(request, {
-      owner: input.owner, repo: input.repo, token: input.token, workflow: IMAGE_ANALYZE_WORKFLOW,
-      inputs: { image_url: attached ? '' : input.image, image_ref: '', image_b64: imageB64, prompt, invocation_id: invocationId },
-      invocationId, maxWaitMs: VISION_MAX_WAIT_MS, signal: input.signal, sleep: input.sleep, now: input.now,
-    })
-    const { answer, meta } = await readAnalysisArtifact(request, input, run.id, invocationId)
+  // Privacy (2026-12-10): this repository is public. An attached picture is never committed (the old
+  // vision-inputs upload left it in git history); it goes downscaled and SEALED in the dispatch, and the
+  // answer comes back sealed. A picture that cannot be sealed is not sent at all.
+  const seal = input.seal ?? sealPayload
+  const open = input.open ?? openPayload
+  let imageB64 = ''
+  if (attached) {
+    const sealed = await seal(await (input.shrink ?? defaultShrinker)(input.image, VISION_INLINE_MAX_CHARS))
+    if (!isSealed(sealed)) throw new Error('the picture was not sent: this device could not get the encryption key from the relay, and pictures are never sent unencrypted to the public repository. Try again in a moment.')
+    imageB64 = sealed
+  }
+  const run = await dispatchAndWait(request, {
+    owner: input.owner, repo: input.repo, token: input.token, workflow: IMAGE_ANALYZE_WORKFLOW,
+    inputs: { image_url: attached ? '' : input.image, image_ref: '', image_b64: imageB64, prompt, invocation_id: invocationId },
+    invocationId, maxWaitMs: VISION_MAX_WAIT_MS, signal: input.signal, sleep: input.sleep, now: input.now,
+  })
+  // A family device has no token and the relay's family tier proxies Actions routes only: it reads the
+  // artifact. The owner's browser cannot read artifact zips (no CORS): it reads the vision-results branch.
+  if (!input.token.trim()) {
+    const { answer: sealedAnswer, meta } = await readAnalysisArtifact(request, input, run.id, invocationId)
+    const answer = sealedAnswer ? (await open(sealedAnswer)).trim() : ''
     if (run.conclusion !== 'success' || !answer || /^ANALYSIS FAILED/.test(answer)) throw new Error(`image analysis run #${run.run_number} failed (${run.conclusion}). Logs: ${run.html_url}`)
     const model = /^model=(.+)$/m.exec(meta)?.[1] || 'Qwen/Qwen2-VL-2B-Instruct'
     return { answer, model, runUrl: run.html_url, invocationId }
   }
-  const imageRef = attached ? await uploadVisionInput(request, { owner: input.owner, repo: input.repo, token: input.token, invocationId, dataUrl: input.image }) : ''
-  const run = await dispatchAndWait(request, {
-    owner: input.owner, repo: input.repo, token: input.token, workflow: IMAGE_ANALYZE_WORKFLOW,
-    inputs: { image_url: attached ? '' : input.image, image_ref: imageRef, prompt, invocation_id: invocationId },
-    invocationId, maxWaitMs: VISION_MAX_WAIT_MS, signal: input.signal, sleep: input.sleep, now: input.now,
-  })
   const read = async (file: string) => request(`https://api.github.com/repos/${input.owner}/${input.repo}/contents/${VISION_RESULT_BRANCH}/${file}?ref=${VISION_RESULT_BRANCH}`, {
     headers: { Authorization: `token ${input.token}`, Accept: 'application/vnd.github.raw+json' }, cache: 'no-store',
   })
   const res = await read(`${invocationId}.txt`)
   if (!res.ok) throw new Error(`image analysis run #${run.run_number} concluded "${run.conclusion}" and its answer could not be read (GitHub ${res.status}). Logs: ${run.html_url}`)
-  const answer = (await res.text()).trim()
+  const answer = (await open((await res.text()).trim())).trim()
   if (run.conclusion !== 'success' || !answer || /^ANALYSIS FAILED/.test(answer)) throw new Error(`image analysis run #${run.run_number} failed (${run.conclusion}). Logs: ${run.html_url}`)
   const meta = await read(`${invocationId}.meta.txt`).then(r => r.ok ? r.text() : '').catch(() => '')
   const model = /^model=(.+)$/m.exec(meta)?.[1] || 'Qwen/Qwen2-VL-2B-Instruct'

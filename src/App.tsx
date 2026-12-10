@@ -648,8 +648,8 @@ const CORPUS_MAX = 10_000
 
 // ─── App ──────────────────────────────────────────────────────────────────────
 
-type Tab = 'forgemind' | 'activity' | 'agents' | 'settings'
-type ActivityView = 'log' | 'failures' | 'nexus'
+type Tab = 'forgemind' | 'activity' | 'nexus' | 'agents' | 'settings'
+type ActivityView = 'log' | 'failures'
 
 function startRunJournal(): RunJournal {
   const journal = createRunJournal()
@@ -1212,6 +1212,7 @@ function App() {
   // owner's access minus Settings, and follows the owner's current setup (src/lib/familyProfile.ts).
   const familyMode = Boolean(familyCode) && !ghToken.trim()
   useEffect(() => { if (familyMode && activeTab === 'settings') setActiveTab('forgemind') }, [familyMode, activeTab])
+  useEffect(() => { if (isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && activeTab === 'nexus') setActiveTab('forgemind') }, [ghToken, familyCode, activeTab])
   // Auto-update (owner rule 2026-12-07: no manual steps): on return to the app, reload into a newer deploy — never mid-run.
   useEffect(() => {
     let lastCheck = 0
@@ -3383,8 +3384,19 @@ function App() {
     if (!message?.imageUrl) return
     try {
       // Measured here in the browser and learned by NEXUS (nexusTaste.ts): no service, port or key.
-      recordTaste(signal, await imageTasteSample(message.imageUrl))
+      const sample = await imageTasteSample(message.imageUrl)
+      recordTaste(signal, sample)
       setMessages(prev => prev.map(item => item.id === id ? { ...item, tasteFeedback: signal } : item))
+      // Owner directive 2026-12-10: a reaction is learning like every run — it reaches the corpus and the relay
+      // capture, not only this device's taste profile. What is recorded is the reaction, the words that came
+      // with the picture, and its measured look; the picture itself is never written to the corpus.
+      const look = Object.entries(sample.features).map(([k, v]) => `${k} ${Number(v).toFixed(2)}`).join(', ')
+      void recordLearningEvent({
+        channel: 'tool', toolName: 'nexus_taste', actor: 'user', outcome: 'completed',
+        input: `Taste ${signal === 'fire' ? '🔥 fire' : signal === 'up' ? '👍 up' : '👎 down'} on a picture${message.content?.trim() ? `: "${message.content.trim().slice(0, 500)}"` : ''}`,
+        result: `look: ${look}; palette ${sample.palette.join(' ')}`,
+        runtime: activeProvider, model: normalizedActiveModel,
+      })
     } catch (error) {
       emitFailure({ source: 'forgemind', severity: 'warning', message: `Taste feedback failed: ${error instanceof Error ? error.message : String(error)}` })
     }
@@ -3608,6 +3620,9 @@ function App() {
   const TABS: { id: Tab; label: string; badge?: string }[] = [
     { id: 'forgemind',   label: t('tab.forge') },
     { id: 'agents',      label: t('tab.agents') },
+    // NEXUS is its own tab (owner directive 2026-12-10, restoring the standing rule);
+    // the owner's private training data is never shown to free-mode visitors.
+    ...(isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) ? [] : [{ id: 'nexus' as Tab, label: t('tab.nexus') }]),
     { id: 'activity',    label: t('tab.activity'), badge: unresolvedCount > 0 ? String(unresolvedCount) : activityLog.some(e => e.status === 'running') ? '•' : undefined },
     // Family devices get everything except Settings (owner directive 2026-12-07).
     ...(familyMode ? [] : [{ id: 'settings' as Tab, label: t('tab.settings') }]),
@@ -4912,28 +4927,27 @@ function App() {
           />
         )}
 
+        {/* ── Nexus Tab ── */}
+        {activeTab === 'nexus' && !isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && (
+          <div style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', padding: '16px 20px', display: 'flex', flexDirection: 'column' }}>
+            <NexusLearningPanel />
+          </div>
+        )}
+
         {activeTab === 'activity' && (
           <div style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', padding: '16px 20px', fontFamily: "'Courier New', Courier, monospace", display: 'flex', flexDirection: 'column', gap: '2px' }}>
             {/* Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', borderBottom: '1px solid #1a1a1a', paddingBottom: '8px' }}>
-              <span style={{ color: '#34d399', fontSize: '10px', letterSpacing: '3px', fontWeight: 'bold' }}>{activityView === 'failures' ? t('activity.failures') : activityView === 'nexus' ? t('tab.nexus') : t('activity.executionLog')}</span>
+              <span style={{ color: '#34d399', fontSize: '10px', letterSpacing: '3px', fontWeight: 'bold' }}>{activityView === 'failures' ? t('activity.failures') : t('activity.executionLog')}</span>
               <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                 <button onClick={() => setActivityView('log')} style={{ background: activityView === 'log' ? '#1a1a1a' : 'none', border: '1px solid #222', color: activityView === 'log' ? '#34d399' : '#555', fontSize: '9px', padding: '6px 10px', minHeight: '32px', borderRadius: '3px', cursor: 'pointer', letterSpacing: '1px', touchAction: 'manipulation' }}>{t('activity.log')}</button>
                 <button onClick={() => setActivityView('failures')} style={{ background: activityView === 'failures' ? '#1a1a1a' : 'none', border: unresolvedCount > 0 ? '1px solid #7f1d1d' : '1px solid #222', color: unresolvedCount > 0 ? '#ef4444' : activityView === 'failures' ? '#34d399' : '#555', fontSize: '9px', padding: '6px 10px', minHeight: '32px', borderRadius: '3px', cursor: 'pointer', letterSpacing: '1px', touchAction: 'manipulation' }}>{t('activity.failures')}{unresolvedCount > 0 ? ` ${unresolvedCount}` : ''}</button>
-                {/* NEXUS (owner's private training data) lives here as a view, not its own tab; never shown to free-mode visitors. */}
-                {!isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && <button onClick={() => setActivityView('nexus')} style={{ background: activityView === 'nexus' ? '#1a1a1a' : 'none', border: '1px solid #222', color: activityView === 'nexus' ? '#34d399' : '#555', fontSize: '9px', padding: '6px 10px', minHeight: '32px', borderRadius: '3px', cursor: 'pointer', letterSpacing: '1px', touchAction: 'manipulation' }}>{t('tab.nexus')}</button>}
                 {activityView === 'log' && activityLog.length > 0 && (
                   <button onClick={() => setActivityLog([])} style={{ background: 'none', border: '1px solid #222', color: '#444', fontSize: '9px', padding: '6px 10px', minHeight: '32px', borderRadius: '3px', cursor: 'pointer', letterSpacing: '1px', touchAction: 'manipulation' }}>{t('activity.clear')}</button>
                 )}
                 <span style={{ color: '#333', fontSize: '8px', letterSpacing: '1px' }}>{t('activity.summary', { responses: messages.filter(m => m.role === 'assistant').length, tools: messages.reduce((n, m) => n + (m.toolResults?.length ?? 0), 0) })}</span>
               </div>
             </div>
-
-            {activityView === 'nexus' && !isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && (
-              <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-                <NexusLearningPanel />
-              </div>
-            )}
 
             {activityView === 'failures' && (
               <div style={{ flex: 1, minHeight: 0 }}>

@@ -5,9 +5,10 @@ name: Analyze Image
 # annotations. The result is uploaded as the artifact image-analysis-<invocation_id> (1 day).
 #
 # The picture comes from either a public https URL (image_url) or a picture the app attached to a chat
-# message (image_ref): the app commits it to the vision-inputs branch and passes its path here. A family
-# device cannot write to the repository, so it sends a downscaled picture inline (image_b64) and reads the
-# answer from the artifact through the relay's family tier.
+# message. Since 2026-12-10 the app sends an attached picture downscaled and SEALED inline (image_b64,
+# AES-256-GCM via payload_seal.py) — this repository is public, so a picture is never committed and its
+# answer is sealed before it reaches the artifact or the vision-results branch. image_ref (a picture on
+# the vision-inputs branch) is the legacy path, kept only so old clients still work.
 # The analyze job is read-only; the separate mirror job (no model code) publishes the answer to the
 # vision-results branch, where the browser reads it, and removes the picture from vision-inputs.
 on:
@@ -22,7 +23,7 @@ on:
         required: false
         default: ''
       image_b64:
-        description: 'A small attached picture inline as base64 JPEG (family devices, which cannot write to the repository); max 60000 characters'
+        description: 'An attached picture as a sealed (fcenc:v1) base64 JPEG; max 62000 characters. Never committed anywhere'
         required: false
         default: ''
       prompt:
@@ -45,6 +46,10 @@ jobs:
   analyze:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # id-token: the payload key comes from the relay with this job's OIDC token (payload_seal.get_key).
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Validate inputs
         env:
@@ -69,16 +74,6 @@ jobs:
           git -c "http.https://github.com/.extraheader=$AUTH" fetch --depth 1 origin vision-inputs
           git show "FETCH_HEAD:$IMAGE_REF" > "$RUNNER_TEMP/attached-image"
           echo "IMAGE_FILE=$RUNNER_TEMP/attached-image" >> "$GITHUB_ENV"
-      - name: Decode the inline picture
-        if: ${{ inputs.image_b64 != '' }}
-        env:
-          IMAGE_B64: ${{ inputs.image_b64 }}
-        run: |
-          set -euo pipefail
-          [ "${#IMAGE_B64}" -le 60000 ] || { echo "::error title=analyze_image::image_b64 is over 60000 characters"; exit 1; }
-          printf '%s' "$IMAGE_B64" | grep -Eqx '[A-Za-z0-9+/]+={0,2}' || { echo "::error title=analyze_image::image_b64 is not base64"; exit 1; }
-          printf '%s' "$IMAGE_B64" | base64 -d > "$RUNNER_TEMP/attached-image"
-          echo "IMAGE_FILE=$RUNNER_TEMP/attached-image" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -90,11 +85,41 @@ jobs:
         run: |
           pip install torch==2.14.1+cpu torchvision==0.29.1+cpu --index-url https://download.pytorch.org/whl/cpu
           pip install -r .github/requirements-vision.txt
+          pip install cryptography  # payload_seal.py: the picture and the answer are encrypted in this public repo
+      - name: Open the sealed picture
+        if: ${{ inputs.image_b64 != '' }}
+        env:
+          IMAGE_B64: ${{ inputs.image_b64 }}
+          FC_PAYLOAD_KEY: ${{ secrets.FC_PAYLOAD_KEY }}
+          RELAY_URL: ${{ vars.FORGECLAW_PUBLIC_RELAY_URL || 'https://forgeclaw-relay.towerslutz.workers.dev' }}
+        run: |
+          python - <<'PY'
+          import base64, os, sys
+          sys.path.insert(0, ".github/scripts")
+          import payload_seal
+          value = os.environ["IMAGE_B64"].strip()
+          if len(value) > 62000:
+              sys.exit("::error title=analyze_image::image_b64 is over 62000 characters")
+          if not payload_seal.is_sealed(value):
+              sys.exit("::error title=analyze_image::the picture must arrive sealed (this repository is public)")
+          raw = base64.b64decode(payload_seal.open_sealed(value, payload_seal.get_key()), validate=True)
+          path = os.path.join(os.environ["RUNNER_TEMP"], "attached-image")
+          with open(path, "wb") as handle:
+              handle.write(raw)
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"IMAGE_FILE={path}\n")
+          PY
       - name: Analyze
         env:
           IMAGE_URL: ${{ inputs.image_url }}
           PROMPT: ${{ inputs.prompt }}
         run: python .github/scripts/analyze_image.py
+      - name: Seal the answer
+        if: ${{ always() && inputs.image_b64 != '' && hashFiles('result.txt') != '' }}
+        env:
+          FC_PAYLOAD_KEY: ${{ secrets.FC_PAYLOAD_KEY }}
+          RELAY_URL: ${{ vars.FORGECLAW_PUBLIC_RELAY_URL || 'https://forgeclaw-relay.towerslutz.workers.dev' }}
+        run: python .github/scripts/payload_seal.py seal result.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
