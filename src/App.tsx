@@ -225,7 +225,7 @@ import { skillForPrompt } from './lib/skills'
 import { browserPlaybooksForPrompt } from './lib/browserLearning'
 import { ensureOwnerKey, publishOwnerProfile, pullFamilyProfile } from './lib/familyProfile'
 import { newerDeployAvailable } from './lib/autoUpdate'
-import { getFamilyCode, isFamilyCodeRejection, isVisitor, PUBLIC_RELAY_URL, setFamilyCode, validateFamilyCode } from './lib/publicRelay'
+import { getFamilyCode, isFamilyCodeRejection, isStoredFamilyCodeVerified, isVisitor, markFamilyCodeVerified, PUBLIC_RELAY_URL, setFamilyCode, validateFamilyCode } from './lib/publicRelay'
 import { toolFetch } from './lib/githubFetch'
 import { checkGithubReadArgs } from './lib/githubArgCheck'
 import { acknowledgeChannelCalls, CHANNEL_CALL_POLL_MS, fetchNewChannelCalls, mergeChannelCalls, readPendingChannelCalls, savePendingChannelCalls, type ChannelCall } from './lib/channelCalls'
@@ -647,8 +647,8 @@ const CORPUS_MAX = 10_000
 
 // ─── App ──────────────────────────────────────────────────────────────────────
 
-type Tab = 'forgemind' | 'activity' | 'nexus' | 'agents' | 'settings'
-type ActivityView = 'log' | 'failures'
+type Tab = 'forgemind' | 'activity' | 'agents' | 'settings'
+type ActivityView = 'log' | 'failures' | 'nexus'
 
 function startRunJournal(): RunJournal {
   const journal = createRunJournal()
@@ -1117,61 +1117,60 @@ function App() {
   // panel row both read this one value (see waCredentialsConfigured).
   const waConfigured = waCredentialsConfigured(safeGetItem('wa_credentials'))
   const [ghOwner, setGhOwner] = useState(() => safeGetItem('fc_gh_owner') || '')
-  const [familyCode, setFamilyCodeState] = useState('')
+  // A device whose stored code was verified before starts unlocked (owner directive 2026-12-10:
+  // once in, it keeps working for good) — no wait on the relay, no renewal.
+  const [familyCode, setFamilyCodeState] = useState(() => (isStoredFamilyCodeVerified() ? getFamilyCode() : ''))
   const familyCodeRef = useRef('')
   useEffect(() => { familyCodeRef.current = familyCode }, [familyCode])
   const [familyCodeSettingsDraft, setFamilyCodeSettingsDraft] = useState(() => getFamilyCode())
   const [familyCodeError, setFamilyCodeError] = useState('')
   const [familyCodeChecking, setFamilyCodeChecking] = useState(false)
+  const [showFamilyCode, setShowFamilyCode] = useState(false)
   // Draft for the locked-screen family-code entry (the chat surface a family member
   // actually lands on); applied only on Unlock, never per keystroke. The entry starts
   // as a labelled button and expands into the field on tap, so the locked chat keeps
   // exactly one text box (the composer) until the family member asks for the field.
   const [familyCodeDraft, setFamilyCodeDraft] = useState('')
   const [familyEntryOpen, setFamilyEntryOpen] = useState(false)
-  // Stored-code verification. Only a relay rejection (401/403) clears the stored code; a
-  // transient failure (relay 503, network, other status) keeps it and retries on focus, on
-  // reconnect and every 30s until verified. Tool calls read the stored code directly
-  // (loadToolContext → getFamilyCode), so a kept code keeps working through the relay even
-  // before the UI unlock lands. Root cause of 2026-12-06: the old effect cleared on ANY failure.
+  // Stored-code verification. The stored code is never removed automatically (owner directive
+  // 2026-12-10; root cause of 2026-12-06 was an effect that cleared on failure). A verified device
+  // stays unlocked through any relay outage. A relay rejection (401/403 — the owner revoked the
+  // code) turns family mode off but keeps the code, so access returns by itself if the relay
+  // accepts it again. Unverified codes are retried on focus, on reconnect and every 30s; a
+  // verified device re-checks at most once an hour, on focus.
   useEffect(() => {
     let cancelled = false
     let inFlight = false
-    let timer: ReturnType<typeof setInterval> | undefined
-    const stop = () => {
-      if (timer) clearInterval(timer)
-      timer = undefined
-      window.removeEventListener('focus', verify)
-      window.removeEventListener('online', verify)
-    }
+    let lastChecked = 0
     function verify() {
       const saved = getFamilyCode()
-      if (!saved || cancelled || inFlight || familyCodeRef.current === saved) return
+      if (!saved || cancelled || inFlight) return
+      const verified = isStoredFamilyCodeVerified() && familyCodeRef.current === saved
+      if (verified && Date.now() - lastChecked < 60 * 60_000) return
       inFlight = true
-      setFamilyCodeChecking(true)
+      lastChecked = Date.now()
+      if (!verified) setFamilyCodeChecking(true)
       validateFamilyCode(saved).then(() => {
-        if (cancelled) return
+        if (cancelled || getFamilyCode() !== saved) return
+        markFamilyCodeVerified(true)
         setFamilyCodeState(saved)
         setFamilyCodeError('')
-        stop()
       }).catch(error => {
-        if (cancelled) return
+        if (cancelled || getFamilyCode() !== saved) return
         if (isFamilyCodeRejection(error)) {
-          if (getFamilyCode() === saved) setFamilyCode('')
-          setFamilyCodeSettingsDraft('')
-          setFamilyCodeError('The saved family code could not be verified. Enter a valid code to unlock family access.')
-          stop()
-        } else {
+          markFamilyCodeVerified(false)
+          setFamilyCodeState('')
+          setFamilyCodeError('The saved family code could not be verified. It stays saved on this device and is re-checked automatically; enter the current code if the owner changed it.')
+        } else if (!isStoredFamilyCodeVerified()) {
           setFamilyCodeError('Family code saved on this device. The relay could not confirm it right now; retrying automatically.')
         }
       }).finally(() => { inFlight = false; if (!cancelled) setFamilyCodeChecking(false) })
     }
-    if (!getFamilyCode()) return
     verify()
+    const timer = setInterval(() => { if (!isStoredFamilyCodeVerified()) verify() }, 30_000)
     window.addEventListener('focus', verify)
     window.addEventListener('online', verify)
-    timer = setInterval(verify, 30_000)
-    return () => { cancelled = true; stop() }
+    return () => { cancelled = true; clearInterval(timer); window.removeEventListener('focus', verify); window.removeEventListener('online', verify) }
   }, [])
   const submitFamilyCode = async (rawCode: string) => {
     const code = rawCode.trim()
@@ -1179,17 +1178,28 @@ function App() {
     setFamilyCodeError('')
     setFamilyCodeChecking(true)
     // Persist before validating: a transient relay outage must not leave the device without
-    // its code. Only an explicit relay rejection removes it again.
+    // its code. A code the relay refuses at entry is not kept over the device's previous code.
+    const previous = getFamilyCode()
+    const previousVerified = isStoredFamilyCodeVerified()
     setFamilyCode(code)
     setFamilyCodeSettingsDraft(code)
     try {
       await validateFamilyCode(code)
+      markFamilyCodeVerified(true)
       setFamilyCodeState(code)
       setFamilyCodeDraft('')
       setFamilyEntryOpen(false)
+      setShowFamilyCode(false)
     } catch (error) {
       if (isFamilyCodeRejection(error)) {
-        if (getFamilyCode() === code) setFamilyCode('')
+        if (getFamilyCode() === code && previous !== code) {
+          setFamilyCode(previous)
+          if (previousVerified) markFamilyCodeVerified(true)
+          setFamilyCodeSettingsDraft(previous)
+        } else if (previous === code) {
+          markFamilyCodeVerified(false)
+          setFamilyCodeState('')
+        }
         setFamilyCodeError(error.message)
       } else {
         const reason = error instanceof Error ? error.message : 'Family access could not be verified.'
@@ -3592,8 +3602,6 @@ function App() {
   const TABS: { id: Tab; label: string; badge?: string }[] = [
     { id: 'forgemind',   label: t('tab.forge') },
     { id: 'agents',      label: t('tab.agents') },
-    // NEXUS is the owner's private training data: never shown to free-mode visitors.
-    ...(isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) ? [] : [{ id: 'nexus' as Tab, label: t('tab.nexus') }]),
     { id: 'activity',    label: t('tab.activity'), badge: unresolvedCount > 0 ? String(unresolvedCount) : activityLog.some(e => e.status === 'running') ? '•' : undefined },
     // Family devices get everything except Settings (owner directive 2026-12-07).
     ...(familyMode ? [] : [{ id: 'settings' as Tab, label: t('tab.settings') }]),
@@ -3757,7 +3765,7 @@ function App() {
                 </div>
               </section>
 
-              <SettingsSection title="Providers & Keys" defaultOpen>
+              <SettingsSection title="AI Providers & Reasoning" defaultOpen>
               {/* Provider Selector */}
               <div style={{ marginBottom: '14px' }}>
                 <label style={{ display: 'block', color: '#888', fontSize: '10px', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('settings.runtimeProvider')}</label>
@@ -4027,82 +4035,10 @@ function App() {
               </div>
 
 
-              </SettingsSection>
-              <SettingsSection title="Operator Diagnostics">
-              {/* Operator diagnostics */}
-              <div style={{ marginTop: '8px', marginBottom: '14px', border: '1px solid #222', borderRadius: '6px', padding: '10px', background: '#080808' }}>
-                <div style={{ color: '#f97316', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 'bold', marginBottom: '8px' }}>{t('settings.operatorDiagnostics')}</div>
-                {[
-                  [t('diag.rowRuntimeProvider'), isQwenProvider(activeProvider) ? 'Qwen/Qwen3-8B GitHub Actions' : activeProvider === 'moonshot' ? 'Moonshot (Kimi)' : activeProvider === 'local' ? 'Local Inference' : activeProvider === 'muse' ? 'Muse · Meta' : activeProvider === 'openrouter' ? 'OpenRouter' : 'Anthropic'],
-                  [t('diag.rowRuntimeModel'), activeModelLabel],
-                  [t('diag.rowLastRoute'), lastRuntimeRoute],
-                  [t('diag.rowAuthState'), activeProvider === 'local' ? (localEndpoint ? t('diag.endpointConfigured') : t('diag.missingLower')) : activeProvider === 'anthropic' ? (anthropicApiKey ? t('diag.presentLower') : t('diag.missingLower')) : activeProvider === 'moonshot' ? (moonshotApiKey ? t('diag.presentLower') : t('diag.missingLower')) : activeProvider === 'muse' ? (metaApiKey ? t('diag.presentLower') : t('diag.missingLower')) : activeProvider === 'openrouter' ? (openrouterApiKey ? t('diag.presentLower') : t('diag.missingLower')) : safeGetItem('gh_token') ? t('diag.githubTokenPresent') : t('diag.githubTokenMissing')],
-                  [t('diag.rowRequestStatus'), requestStatus],
-                  [t('diag.rowLastError'), lastRequestError || diagnostics.lastError || t('diag.none')],
-                  [t('diag.rowLatency'), lastRequestLatencyMs === null ? t('diag.na') : `${lastRequestLatencyMs} ms`],
-                  [t('diag.rowBuildCommit'), BUILD_COMMIT],
-                  [t('diag.rowBuildTime'), BUILD_TIME],
-                ].map(([label, value]) => (
-                  <div key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', padding: '3px 0', borderBottom: '1px solid #111' }}>
-                    <span style={{ color: '#555', fontSize: '10px', textTransform: 'uppercase' }}>{label}</span>
-                    <span style={{ color: '#ccc', fontSize: '10px', fontFamily: 'monospace', textAlign: 'right', overflowWrap: 'anywhere' }}>{value}</span>
-                  </div>
-                ))}
-              </div>
-
-              </SettingsSection>
-              <SettingsSection title="Data & Danger Zone">
-              {/* Corpus Memory Progress */}
-              <div style={{ marginTop: '12px', borderTop: '1px solid #1a1a1a', paddingTop: '12px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                  <span style={{ color: '#888', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('settings.corpusMemory')}</span>
-                  <span style={{ color: corpus.length >= 9000 ? '#ef4444' : '#22c55e', fontSize: '10px', fontFamily: 'monospace' }}>
-                    {corpus.length.toLocaleString()} / 10,000
-                  </span>
-                </div>
-                <div style={{ width: '100%', height: '4px', background: '#1a1a1a', borderRadius: '2px', overflow: 'hidden' }}>
-                  <div style={{ width: `${Math.min(100, (corpus.length / 10_000) * 100)}%`, height: '100%', background: corpus.length >= 9000 ? '#ef4444' : corpus.length >= 7000 ? '#eab308' : '#22c55e', borderRadius: '2px', transition: 'width 0.3s ease' }} />
-                </div>
-                <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-                  <button
-                    onClick={handleExportCorpus}
-                    disabled={!corpus.length}
-                    style={{ flex: 1, background: '#1a1a1a', border: '1px solid #333', color: corpus.length ? '#888' : '#444', borderRadius: '4px', padding: '6px', cursor: corpus.length ? 'pointer' : 'not-allowed', fontSize: '10px', fontWeight: 'bold', letterSpacing: '0.5px', textTransform: 'uppercase' }}
-                  >
-                    {t('settings.exportCount', { n: corpus.length.toLocaleString() })}
-                  </button>
-                  <HoldToConfirmButton
-                    onConfirm={() => { setCorpus([]); safeRemoveItem('forgemind_corpus') }}
-                    disabled={!corpus.length}
-                    style={{ flex: 1, background: '#1a0505', border: '1px solid #3a1010', color: corpus.length ? '#ef4444' : '#444', borderRadius: '4px', padding: '6px', cursor: corpus.length ? 'pointer' : 'not-allowed', fontSize: '10px', fontWeight: 'bold', letterSpacing: '0.5px', textTransform: 'uppercase' }}
-                  >
-                    {t('settings.clear')}
-                  </HoldToConfirmButton>
-                </div>
-              </div>
-
-              {/* Corpus training stats */}
-              <div style={{ marginTop: '8px', borderTop: '1px solid #1a1a1a', paddingTop: '14px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                  <label style={{ color: '#888', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('settings.trainingCorpus')}</label>
-                  <span style={{ color: corpus.length >= CORPUS_MAX ? '#f97316' : '#22c55e', fontSize: '10px', fontFamily: 'monospace' }}>
-                    {corpus.length.toLocaleString()} / {CORPUS_MAX.toLocaleString()}
-                  </span>
-                </div>
-                <div style={{ background: '#0a0a0a', borderRadius: '4px', height: '6px', overflow: 'hidden', border: '1px solid #1a1a1a' }}>
-                  <div style={{ height: '100%', width: `${Math.min(100, (corpus.length / CORPUS_MAX) * 100).toFixed(1)}%`, background: corpus.length >= CORPUS_MAX ? '#f97316' : '#22c55e', transition: 'width 0.3s' }} />
-                </div>
-                <div style={{ color: '#333', fontSize: '10px', marginTop: '6px' }}>
-                  {t('settings.trainingCorpusHelp', { max: CORPUS_MAX.toLocaleString() })}
-                </div>
-              </div>
-
-              </SettingsSection>
-              <SettingsSection title="Sculpt & Reasoning">
               {!isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && <SculptKeyPanel />}
               {!isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && <ReasoningFrameworkPanel />}
               </SettingsSection>
-              <SettingsSection title="GitHub">
+              <SettingsSection title="Accounts & Connections">
               {/* GitHub Token */}              <div style={{ marginTop: '8px', borderTop: '1px solid #1a1a1a', paddingTop: '14px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                   <label style={{ color: '#f97316', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 'bold', fontFamily: 'monospace' }}>
@@ -4144,24 +4080,40 @@ function App() {
                     <label style={{ color: '#f97316', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 'bold', fontFamily: 'monospace' }}>
                       Family code
                     </label>
-                    {familyCode && <span style={{ color: '#22c55e', fontSize: '10px', fontFamily: 'monospace' }}>family mode on</span>}
+                    {familyCode && familyCode === familyCodeSettingsDraft.trim()
+                      ? <span data-testid="family-code-verified" style={{ color: '#22c55e', fontSize: '11px', fontFamily: 'monospace', fontWeight: 'bold' }}>✓ Verified · active</span>
+                      : familyCodeChecking ? <span style={{ color: '#eab308', fontSize: '10px', fontFamily: 'monospace' }}>checking…</span> : null}
                   </div>
-                  <input
-                    type="text"
-                    placeholder="Enter the family code"
-                    value={familyCodeSettingsDraft}
-                    onChange={e => { setFamilyCodeSettingsDraft(e.target.value); if (e.target.value.trim()) setFamilyCode(e.target.value) }}
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                    autoComplete="off"
-                    style={{ width: '100%', background: '#0a0a0a', color: '#ccc', border: `1px solid ${familyCode ? '#22c55e44' : '#222'}`, borderRadius: '4px', padding: '8px', fontSize: '12px', fontFamily: 'monospace', outline: 'none', boxSizing: 'border-box' }}
-                  />
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+                      <input
+                        aria-label="Family code (settings)"
+                        type={familyCode && familyCode === familyCodeSettingsDraft.trim() && !showFamilyCode ? 'password' : 'text'}
+                        placeholder="Enter the family code"
+                        value={familyCodeSettingsDraft}
+                        onChange={e => setFamilyCodeSettingsDraft(e.target.value)}
+                        onKeyDown={e => { if (e.key === 'Enter') void submitFamilyCode(familyCodeSettingsDraft) }}
+                        autoCapitalize="off"
+                        autoCorrect="off"
+                        autoComplete="off"
+                        style={{ width: '100%', background: '#0a0a0a', color: '#ccc', border: `1px solid ${familyCode && familyCode === familyCodeSettingsDraft.trim() ? '#22c55e' : '#222'}`, borderRadius: '4px', padding: '8px 30px 8px 8px', fontSize: '12px', fontFamily: 'monospace', outline: 'none', boxSizing: 'border-box' }}
+                      />
+                      {familyCode && familyCode === familyCodeSettingsDraft.trim() && (
+                        <span aria-hidden="true" style={{ position: 'absolute', right: '9px', top: '50%', transform: 'translateY(-50%)', color: '#22c55e', fontSize: '14px', fontWeight: 'bold' }}>✓</span>
+                      )}
+                    </div>
+                    <button type="button" onClick={() => setShowFamilyCode(v => !v)} aria-label={showFamilyCode ? 'Hide family code' : 'Show family code'} style={{ background: '#1a1a1a', border: '1px solid #333', color: '#666', borderRadius: '4px', padding: '0 10px', cursor: 'pointer', fontSize: '11px' }}>
+                      {showFamilyCode ? '🙈' : '👁'}
+                    </button>
+                  </div>
                   <div style={{ color: '#444', fontSize: '10px', marginTop: '6px' }}>
-                    Family only: the code the owner shares with you. It unlocks everything on this device — chat, Nexus, tools and unlimited images — with no GitHub token.
+                    Family only: the code the owner shares with you. Once verified it stays saved on this device for good — chat, Nexus, tools and unlimited images, with no GitHub token.
                   </div>
-                  <button type="button" disabled={familyCodeChecking} onClick={() => void submitFamilyCode(familyCodeSettingsDraft)} style={{ marginTop: '6px' }}>
-                    {familyCodeChecking ? 'Checking…' : 'Verify family code'}
-                  </button>
+                  {!(familyCode && familyCode === familyCodeSettingsDraft.trim()) && (
+                    <button type="button" disabled={familyCodeChecking || !familyCodeSettingsDraft.trim()} onClick={() => void submitFamilyCode(familyCodeSettingsDraft)} style={{ marginTop: '8px', width: '100%', background: '#14532d', border: '1px solid #22c55e', color: '#bbf7d0', borderRadius: '4px', padding: '8px 14px', minHeight: '40px', cursor: 'pointer', fontSize: '11px', fontFamily: 'monospace', fontWeight: 'bold', touchAction: 'manipulation' }}>
+                      {familyCodeChecking ? 'Checking…' : 'Verify family code'}
+                    </button>
+                  )}
                   {familyCodeError && <div role="alert" style={{ color: '#f87171', fontSize: '11px', marginTop: '6px' }}>{familyCodeError}</div>}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -4188,8 +4140,28 @@ function App() {
                 </div>
               </div>
 
-              </SettingsSection>
-              <SettingsSection title="Kalshi / Funds">
+              {/* Google OAuth Token */}
+              <div style={{ marginTop: '8px', borderTop: '1px solid #1a1a1a', paddingTop: '14px' }}>
+                <label style={{ display: 'block', color: '#888', fontSize: '10px', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                  {t('settings.googleToken')}
+                </label>
+                <input
+                  type="password"
+                  placeholder="ya29...."
+                  defaultValue={safeGetItem('fc_google_token') || ''}
+                  onChange={e => safeSetItem('fc_google_token', e.target.value)}
+                  style={{ width: '100%', background: '#0a0a0a', color: '#ccc', border: '1px solid #222', borderRadius: '4px', padding: '7px', fontSize: '11px', fontFamily: 'monospace', outline: 'none', boxSizing: 'border-box' }}
+                />
+                <div style={{ color: '#333', fontSize: '10px', marginTop: '4px' }}>
+                  {t('settings.googleTokenHelp')}
+                </div>
+              </div>
+
+              {/* WhatsApp Connector */}
+              <div style={{ marginTop: '8px', borderTop: '1px solid #1a1a1a', paddingTop: '14px' }}>
+                <WhatsAppConnector />
+              </div>
+
               {/* Kalshi trading keys — this section replaced the old third-party search
                   key slot (owner removed that key 2026-10-23; web_search uses DuckDuckGo).
                   Hidden in visitor mode: a public visitor never sees the trading keys. */}
@@ -4258,31 +4230,28 @@ function App() {
               </div>)}
 
               </SettingsSection>
-              <SettingsSection title="Connections">
-              {/* Google OAuth Token */}
-              <div style={{ marginTop: '8px', borderTop: '1px solid #1a1a1a', paddingTop: '14px' }}>
-                <label style={{ display: 'block', color: '#888', fontSize: '10px', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                  {t('settings.googleToken')}
-                </label>
-                <input
-                  type="password"
-                  placeholder="ya29...."
-                  defaultValue={safeGetItem('fc_google_token') || ''}
-                  onChange={e => safeSetItem('fc_google_token', e.target.value)}
-                  style={{ width: '100%', background: '#0a0a0a', color: '#ccc', border: '1px solid #222', borderRadius: '4px', padding: '7px', fontSize: '11px', fontFamily: 'monospace', outline: 'none', boxSizing: 'border-box' }}
-                />
-                <div style={{ color: '#333', fontSize: '10px', marginTop: '4px' }}>
-                  {t('settings.googleTokenHelp')}
-                </div>
+              <SettingsSection title="Diagnostics & Health">
+              {/* Operator diagnostics */}
+              <div style={{ marginTop: '8px', marginBottom: '14px', border: '1px solid #222', borderRadius: '6px', padding: '10px', background: '#080808' }}>
+                <div style={{ color: '#f97316', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 'bold', marginBottom: '8px' }}>{t('settings.operatorDiagnostics')}</div>
+                {[
+                  [t('diag.rowRuntimeProvider'), isQwenProvider(activeProvider) ? 'Qwen/Qwen3-8B GitHub Actions' : activeProvider === 'moonshot' ? 'Moonshot (Kimi)' : activeProvider === 'local' ? 'Local Inference' : activeProvider === 'muse' ? 'Muse · Meta' : activeProvider === 'openrouter' ? 'OpenRouter' : 'Anthropic'],
+                  [t('diag.rowRuntimeModel'), activeModelLabel],
+                  [t('diag.rowLastRoute'), lastRuntimeRoute],
+                  [t('diag.rowAuthState'), activeProvider === 'local' ? (localEndpoint ? t('diag.endpointConfigured') : t('diag.missingLower')) : activeProvider === 'anthropic' ? (anthropicApiKey ? t('diag.presentLower') : t('diag.missingLower')) : activeProvider === 'moonshot' ? (moonshotApiKey ? t('diag.presentLower') : t('diag.missingLower')) : activeProvider === 'muse' ? (metaApiKey ? t('diag.presentLower') : t('diag.missingLower')) : activeProvider === 'openrouter' ? (openrouterApiKey ? t('diag.presentLower') : t('diag.missingLower')) : safeGetItem('gh_token') ? t('diag.githubTokenPresent') : t('diag.githubTokenMissing')],
+                  [t('diag.rowRequestStatus'), requestStatus],
+                  [t('diag.rowLastError'), lastRequestError || diagnostics.lastError || t('diag.none')],
+                  [t('diag.rowLatency'), lastRequestLatencyMs === null ? t('diag.na') : `${lastRequestLatencyMs} ms`],
+                  [t('diag.rowBuildCommit'), BUILD_COMMIT],
+                  [t('diag.rowBuildTime'), BUILD_TIME],
+                ].map(([label, value]) => (
+                  <div key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', padding: '3px 0', borderBottom: '1px solid #111' }}>
+                    <span style={{ color: '#555', fontSize: '10px', textTransform: 'uppercase' }}>{label}</span>
+                    <span style={{ color: '#ccc', fontSize: '10px', fontFamily: 'monospace', textAlign: 'right', overflowWrap: 'anywhere' }}>{value}</span>
+                  </div>
+                ))}
               </div>
 
-              {/* WhatsApp Connector */}
-              <div style={{ marginTop: '8px', borderTop: '1px solid #1a1a1a', paddingTop: '14px' }}>
-                <WhatsAppConnector />
-              </div>
-
-              </SettingsSection>
-              <SettingsSection title="Health & Build">
               {/* Operator Health / Diagnostics */}
               <div style={{ marginTop: '8px', borderTop: '1px solid #1a1a1a', paddingTop: '14px' }}>
                 <div style={{ color: '#f97316', fontSize: '10px', letterSpacing: '3px', fontWeight: 'bold', marginBottom: '12px' }}>{t('diag.title')}</div>
@@ -4360,6 +4329,53 @@ function App() {
               </div>
 
               </SettingsSection>
+              <SettingsSection title="Data & Danger Zone">
+              {/* Corpus Memory Progress */}
+              <div style={{ marginTop: '12px', borderTop: '1px solid #1a1a1a', paddingTop: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                  <span style={{ color: '#888', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('settings.corpusMemory')}</span>
+                  <span style={{ color: corpus.length >= 9000 ? '#ef4444' : '#22c55e', fontSize: '10px', fontFamily: 'monospace' }}>
+                    {corpus.length.toLocaleString()} / 10,000
+                  </span>
+                </div>
+                <div style={{ width: '100%', height: '4px', background: '#1a1a1a', borderRadius: '2px', overflow: 'hidden' }}>
+                  <div style={{ width: `${Math.min(100, (corpus.length / 10_000) * 100)}%`, height: '100%', background: corpus.length >= 9000 ? '#ef4444' : corpus.length >= 7000 ? '#eab308' : '#22c55e', borderRadius: '2px', transition: 'width 0.3s ease' }} />
+                </div>
+                <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+                  <button
+                    onClick={handleExportCorpus}
+                    disabled={!corpus.length}
+                    style={{ flex: 1, background: '#1a1a1a', border: '1px solid #333', color: corpus.length ? '#888' : '#444', borderRadius: '4px', padding: '6px', cursor: corpus.length ? 'pointer' : 'not-allowed', fontSize: '10px', fontWeight: 'bold', letterSpacing: '0.5px', textTransform: 'uppercase' }}
+                  >
+                    {t('settings.exportCount', { n: corpus.length.toLocaleString() })}
+                  </button>
+                  <HoldToConfirmButton
+                    onConfirm={() => { setCorpus([]); safeRemoveItem('forgemind_corpus') }}
+                    disabled={!corpus.length}
+                    style={{ flex: 1, background: '#1a0505', border: '1px solid #3a1010', color: corpus.length ? '#ef4444' : '#444', borderRadius: '4px', padding: '6px', cursor: corpus.length ? 'pointer' : 'not-allowed', fontSize: '10px', fontWeight: 'bold', letterSpacing: '0.5px', textTransform: 'uppercase' }}
+                  >
+                    {t('settings.clear')}
+                  </HoldToConfirmButton>
+                </div>
+              </div>
+
+              {/* Corpus training stats */}
+              <div style={{ marginTop: '8px', borderTop: '1px solid #1a1a1a', paddingTop: '14px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                  <label style={{ color: '#888', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('settings.trainingCorpus')}</label>
+                  <span style={{ color: corpus.length >= CORPUS_MAX ? '#f97316' : '#22c55e', fontSize: '10px', fontFamily: 'monospace' }}>
+                    {corpus.length.toLocaleString()} / {CORPUS_MAX.toLocaleString()}
+                  </span>
+                </div>
+                <div style={{ background: '#0a0a0a', borderRadius: '4px', height: '6px', overflow: 'hidden', border: '1px solid #1a1a1a' }}>
+                  <div style={{ height: '100%', width: `${Math.min(100, (corpus.length / CORPUS_MAX) * 100).toFixed(1)}%`, background: corpus.length >= CORPUS_MAX ? '#f97316' : '#22c55e', transition: 'width 0.3s' }} />
+                </div>
+                <div style={{ color: '#333', fontSize: '10px', marginTop: '6px' }}>
+                  {t('settings.trainingCorpusHelp', { max: CORPUS_MAX.toLocaleString() })}
+                </div>
+              </div>
+
+              </SettingsSection>
             </div>
           </div>
         )}
@@ -4370,6 +4386,11 @@ function App() {
             <div style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', display: 'flex', flexDirection: 'column', gap: '24px', paddingBottom: '20px', minHeight: 0 }}>
               {isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && (
                 <div role="note" style={{ border: '1px solid #3a2a05', background: '#120d02', color: '#eab308', borderRadius: '6px', padding: '8px 12px', fontSize: '11px', fontFamily: 'monospace', lineHeight: 1.5 }}>{t('public.notice')}</div>
+              )}
+              {familyMode && (
+                <div data-testid="family-access-active" role="status" style={{ alignSelf: 'flex-start', border: '1px solid #14532d', background: '#07130b', color: '#22c55e', borderRadius: '999px', padding: '4px 10px', fontSize: '10px', fontFamily: 'monospace', fontWeight: 'bold', letterSpacing: '0.5px' }}>
+                  ✓ Family access active
+                </div>
               )}
               {familyCodeError && isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && <div role="alert" style={{ color: '#f87171', fontSize: '11px', fontFamily: 'monospace' }}>{familyCodeError}</div>}
               {/* Family-code entry on the locked surface itself: the only other place to enter
@@ -4885,16 +4906,24 @@ function App() {
           <div style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', padding: '16px 20px', fontFamily: "'Courier New', Courier, monospace", display: 'flex', flexDirection: 'column', gap: '2px' }}>
             {/* Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', borderBottom: '1px solid #1a1a1a', paddingBottom: '8px' }}>
-              <span style={{ color: '#f97316', fontSize: '10px', letterSpacing: '3px', fontWeight: 'bold' }}>{activityView === 'failures' ? t('activity.failures') : t('activity.executionLog')}</span>
+              <span style={{ color: '#f97316', fontSize: '10px', letterSpacing: '3px', fontWeight: 'bold' }}>{activityView === 'failures' ? t('activity.failures') : activityView === 'nexus' ? t('tab.nexus') : t('activity.executionLog')}</span>
               <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                 <button onClick={() => setActivityView('log')} style={{ background: activityView === 'log' ? '#1a1a1a' : 'none', border: '1px solid #222', color: activityView === 'log' ? '#f97316' : '#555', fontSize: '9px', padding: '6px 10px', minHeight: '32px', borderRadius: '3px', cursor: 'pointer', letterSpacing: '1px', touchAction: 'manipulation' }}>{t('activity.log')}</button>
                 <button onClick={() => setActivityView('failures')} style={{ background: activityView === 'failures' ? '#1a1a1a' : 'none', border: unresolvedCount > 0 ? '1px solid #7f1d1d' : '1px solid #222', color: unresolvedCount > 0 ? '#ef4444' : activityView === 'failures' ? '#f97316' : '#555', fontSize: '9px', padding: '6px 10px', minHeight: '32px', borderRadius: '3px', cursor: 'pointer', letterSpacing: '1px', touchAction: 'manipulation' }}>{t('activity.failures')}{unresolvedCount > 0 ? ` ${unresolvedCount}` : ''}</button>
+                {/* NEXUS (owner's private training data) lives here as a view, not its own tab; never shown to free-mode visitors. */}
+                {!isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && <button onClick={() => setActivityView('nexus')} style={{ background: activityView === 'nexus' ? '#1a1a1a' : 'none', border: '1px solid #222', color: activityView === 'nexus' ? '#f97316' : '#555', fontSize: '9px', padding: '6px 10px', minHeight: '32px', borderRadius: '3px', cursor: 'pointer', letterSpacing: '1px', touchAction: 'manipulation' }}>{t('tab.nexus')}</button>}
                 {activityView === 'log' && activityLog.length > 0 && (
                   <button onClick={() => setActivityLog([])} style={{ background: 'none', border: '1px solid #222', color: '#444', fontSize: '9px', padding: '6px 10px', minHeight: '32px', borderRadius: '3px', cursor: 'pointer', letterSpacing: '1px', touchAction: 'manipulation' }}>{t('activity.clear')}</button>
                 )}
                 <span style={{ color: '#333', fontSize: '8px', letterSpacing: '1px' }}>{t('activity.summary', { responses: messages.filter(m => m.role === 'assistant').length, tools: messages.reduce((n, m) => n + (m.toolResults?.length ?? 0), 0) })}</span>
               </div>
             </div>
+
+            {activityView === 'nexus' && !isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && (
+              <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+                <NexusLearningPanel />
+              </div>
+            )}
 
             {activityView === 'failures' && (
               <div style={{ flex: 1, minHeight: 0 }}>
@@ -5047,11 +5076,6 @@ function App() {
         )}
 
         {/* ── NEXUS Recursive Learning (replaced the MIC tab; voice input stays on the chat bar) ── */}
-        {activeTab === 'nexus' && !isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && (
-          <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
-            <NexusLearningPanel />
-          </div>
-        )}
 
 
       </main>

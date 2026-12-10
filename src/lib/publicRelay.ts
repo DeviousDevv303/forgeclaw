@@ -33,9 +33,30 @@ export function getFamilyCode(): string {
 export function setFamilyCode(code: string): void {
   try {
     const value = code.trim()
+    const previous = (localStorage.getItem(FAMILY_CODE_KEY) || '').trim()
     if (value) localStorage.setItem(FAMILY_CODE_KEY, value)
     else localStorage.removeItem(FAMILY_CODE_KEY)
+    // A different code has not been verified yet.
+    if (value !== previous) localStorage.removeItem(FAMILY_CODE_VERIFIED_KEY)
   } catch { /* storage unavailable: family mode simply stays off */ }
+}
+
+// Owner directive 2026-12-10: once a code is verified on a device it keeps working for good —
+// no renewal, no automatic wipe. The device remembers that its stored code was verified, so
+// family mode is on at startup even before (or without) a relay answer. Only the owner ends
+// access, by removing the code from the relay; this marker never grants anything the relay
+// refuses, because the relay still checks the code on every call.
+export const FAMILY_CODE_VERIFIED_KEY = 'forgeclaw_family_code_verified'
+
+export function isStoredFamilyCodeVerified(): boolean {
+  try { return !!getFamilyCode() && localStorage.getItem(FAMILY_CODE_VERIFIED_KEY) === '1' } catch { return false }
+}
+
+export function markFamilyCodeVerified(verified: boolean): void {
+  try {
+    if (verified) localStorage.setItem(FAMILY_CODE_VERIFIED_KEY, '1')
+    else localStorage.removeItem(FAMILY_CODE_VERIFIED_KEY)
+  } catch { /* storage unavailable */ }
 }
 
 export interface FamilyCodeValidationOptions {
@@ -44,8 +65,9 @@ export interface FamilyCodeValidationOptions {
 }
 
 /**
- * The relay answered and said no (401/403): the code itself is wrong. Only this error may clear
- * a stored code. Every other failure (relay 503 while unconfigured, network, other status) is
+ * The relay answered and said no (401/403): the code itself is wrong or was revoked. No error
+ * clears a stored code any more (owner directive 2026-12-10); a rejection only turns family
+ * mode off until the relay accepts the code again. Every other failure (relay 503 while unconfigured, network, other status) is
  * transient and says nothing about the code — clearing on those stranded Layla's device on
  * 2026-12-06, when every verify ran while the relay still lacked its GITHUB_TOKEN.
  */
