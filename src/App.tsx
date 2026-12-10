@@ -261,6 +261,7 @@ import { currentDateNote, needsCurrentInfo } from './lib/currentInfo'
 import { autoImageResearchQuery, imageResearchQuery } from './lib/imageResearch'
 import { isRedrawRequest } from './lib/imageRedraw'
 import { isImageGenerationRequest } from './lib/imageRequest'
+import { failedToolSummary } from './lib/toolFailureSummary'
 import { photoFollowUpImage } from './lib/photoFollowUp'
 import { baselineToolNames, BROWSER_GUIDANCE, continuesImageTurn, isFollowUp, mergeRequested, nexusDispatchToolNames, toolsForUrls, ERROR_PLAN_GUIDANCE, FUNDS_GUIDANCE, HOSTED_TOOL_PROVIDERS, isModelChosen, isRouterIssued, NO_TOOLS_NOTICE, repeatedCallLimit, RESEARCH_GUIDANCE, SELF_SCULPT_GUIDANCE, SHELL_EXEC_GUIDANCE, SITE_DEPLOY_GUIDANCE, toolCallRefusal, truncatedToolCallResult } from './lib/toolExposure'
 import { withForgeClawSignature } from './lib/signature'
@@ -3029,7 +3030,7 @@ function App() {
         // A reply that rendered no numbered section at all (prose for a numbered coding task) is kept above the ledger, never replaced by it.
         : settledLedger && !settledLedger.items.some(item => item.status === 'rendered') && cleanText
           ? `${cleanText}\n\n${settledLedger.text}`
-          : settledLedger?.text || authoritativeRepositoryAnswer || cleanText || cleanOutput(stripToolSyntax(finalText)) || '(empty response)'
+          : settledLedger?.text || authoritativeRepositoryAnswer || cleanText || cleanOutput(stripToolSyntax(finalText)) || (hasUnresolvedToolFailure ? failedToolSummary(allToolResults) : '') || '(empty response)'
       const messageContent = withForgeClawSignature([visibleText, completionSafetyNotice, secondarySynthesisNotice].filter(Boolean).join('\n\n'))
       const messageReasoning = chainSteps.length ? { id: `chain_${msgId}`, rootLabel: `Agentic execution via ${resolvedProvider}`, steps: chainSteps, startedAt: chainStartedAt, completedAt: new Date().toISOString() } : undefined
       const messageToolResults = allToolResults.length ? allToolResults : undefined

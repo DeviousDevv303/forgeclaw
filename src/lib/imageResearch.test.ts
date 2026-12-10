@@ -120,3 +120,13 @@ describe('the resume note of an interrupted task is app context, not the subject
     expect(imagePromptFromResearch(resumed, '1. Smartdust\n   https://e.org\n   Tiny wireless sensor motes.')).not.toMatch(/Resumed|interrupted|repositories/)
   })
 })
+
+describe('a dictated request that repeats the order after the subject (owner report from Layla\'s iPhone, 2026-12-10)', () => {
+  it('looks up the subject, not the trailing re-order', () => {
+    expect(autoImageResearchQuery('Layla wants a picture of the family so generator imageGenerate an an Gemma')).toBe('the family')
+    expect(autoImageResearchQuery('make an image of a lighthouse then generate it please')).toBe('a lighthouse')
+  })
+  it('keeps a description that merely continues ("so bright it glows")', () => {
+    expect(autoImageResearchQuery('generate a picture of a bird so bright it glows')).toBe('a bird so bright it glows')
+  })
+})
