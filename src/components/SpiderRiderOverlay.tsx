@@ -10,31 +10,15 @@
  * It observes only: the active tab, whether the agent is busy, and the TIMES of big events (startles). It never emits anything,
  * is never counted, carries no halo, and is off with `?ambient=0` or prefers-reduced-motion, like the other ambient spiders.
  */
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import type { NeuralState } from '../hooks/useNeuralState'
 import type { AgentEvent } from '../types/forgeOps'
-import { solveProgress } from './cubeMotion'
 import { drawSilk, drawSpider, drawSpiderFront } from './spiderDraw'
 import type { AmbientConfig } from './spiderAmbient'
 import { RIDER_SIZE, rideScene, rideSignature, type Perch, type RideHistory } from './spiderUI'
+import { readPerches, sceneGlint } from './spiderOverlayEnv'
 
 const STARTLE_TYPES = new Set(['OBJECTIVE_RECEIVED', 'MISSION_COMPLETE', 'MISSION_BLOCKED', 'RESET', 'TOOL_FAILURE'])
-
-/** The eyeshine colour, the same tone the throne's cube and cables are lit with (ThroneRig). */
-export function sceneGlint(state: NeuralState, now: number): string {
-  const tone = state.errorLevel === 2 ? [255, 60, 70] : state.phase === 'blocked' ? [255, 190, 70] : solveProgress(state.completedAt, now) !== null ? [60, 255, 150] : [90, 175, 255]
-  return `rgba(${Math.round(200 + tone[0] * 0.2)},${Math.round(200 + tone[1] * 0.2)},${Math.round(200 + tone[2] * 0.2)},0.95)`
-}
-
-/** Read the perches from the DOM: visible elements marked data-spider-perch, in document order. */
-export function readPerches(root: ParentNode = document): Perch[] {
-  const out: Perch[] = []
-  root.querySelectorAll<HTMLElement>('[data-spider-perch]').forEach(el => {
-    const r = el.getBoundingClientRect()
-    if (r.width > 8 && r.height > 8 && r.bottom > 0 && r.top < window.innerHeight) out.push({ id: el.dataset.spiderPerch || '', x: r.left, y: r.top, w: r.width, h: r.height })
-  })
-  return out
-}
 
 interface Props {
   state: NeuralState
@@ -45,22 +29,22 @@ interface Props {
 
 export const SpiderRiderOverlay: React.FC<Props> = ({ state, activeTab, events = [], ambient }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const mountedAt = useRef(Date.now())
+  const [mountedAt] = useState(() => Date.now())
   const stateRef = useRef(state)
   useEffect(() => { stateRef.current = state }, [state])
   const history = useRef<{ active: Array<{ at: number; id: string }>; busy: Array<{ at: number; on: boolean }> }>({ active: [], busy: [] })
   const tabStartles = useRef<number[]>([])
   // change points on the rider's clock; a tab switch also startles it (a hanging rider reels up and freezes)
   useEffect(() => {
-    const at = Date.now() - mountedAt.current, h = history.current
+    const at = Date.now() - mountedAt, h = history.current
     if (h.active.length > 0) tabStartles.current = [...tabStartles.current.slice(-20), at]
     h.active = [...h.active.slice(-50), { at, id: activeTab }]
-  }, [activeTab])
+  }, [activeTab, mountedAt])
   const busyNow = state.phase === 'executing' || state.phase === 'streaming'
   useEffect(() => {
-    const h = history.current, at = Date.now() - mountedAt.current
+    const h = history.current, at = Date.now() - mountedAt
     if (h.busy.length === 0 || h.busy[h.busy.length - 1].on !== busyNow) h.busy = [...h.busy.slice(-50), { at, on: busyNow }]
-  }, [busyNow])
+  }, [busyNow, mountedAt])
   const eventsRef = useRef(events)
   useEffect(() => { eventsRef.current = events }, [events])
   const ambientRef = useRef(ambient)
@@ -90,9 +74,9 @@ export const SpiderRiderOverlay: React.FC<Props> = ({ state, activeTab, events =
       // data-spider-hush: nothing crawls over it.
       if (t - measuredAt > 250) { perches = readPerches(); hushed = !!document.querySelector('[data-spider-hush]'); measuredAt = t }
       if (!amb.enabled || reduced || hushed) { canvas.dataset.riderDrawn = '0'; canvas.dataset.riderSig = ''; return }
-      const now = Date.now(), clock = amb.freezeMs ?? now - mountedAt.current
+      const now = Date.now(), clock = amb.freezeMs ?? now - mountedAt
       // startles are times only: the rider never learns what happened
-      const startles = amb.freezeMs !== undefined ? [] : [...eventsRef.current.filter(e => STARTLE_TYPES.has(e.type)).map(e => e.timestamp - mountedAt.current), ...tabStartles.current]
+      const startles = amb.freezeMs !== undefined ? [] : [...eventsRef.current.filter(e => STARTLE_TYPES.has(e.type)).map(e => e.timestamp - mountedAt), ...tabStartles.current]
       const hist: RideHistory = amb.freezeMs !== undefined ? { active: history.current.active.slice(0, 1).map(a => ({ ...a, at: 0 })), busy: [] } : history.current
       const scene = rideScene(amb.seed, clock, perches, hist, startles)
       const glint = sceneGlint(stateRef.current, now)
@@ -107,7 +91,7 @@ export const SpiderRiderOverlay: React.FC<Props> = ({ state, activeTab, events =
     }
     raf = requestAnimationFrame(frame)
     return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize) }
-  }, [reduced])
+  }, [reduced, mountedAt])
 
   return <canvas ref={canvasRef} data-testid="spider-rider" aria-hidden="true" style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', zIndex: 25, pointerEvents: 'none' }} />
 }
