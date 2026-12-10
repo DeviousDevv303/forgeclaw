@@ -15,7 +15,8 @@ Cloudflare Worker (`worker.js`, free tier is enough). The model and research rou
   returns its status and body, for when the browser cannot reach Kalshi directly. Nothing is
   stored or logged; the signing headers pass through untouched.
 - **Family tier** (`/v1/family/repos/<owner>/<repo>/actions/...`, needs the `FAMILY_CODE`
-  secret): the owner's family enters one simple code in ForgeClaw (Settings → GitHub → Family
+  secret; a member's per-person code from `FAMILY_CODES` opens it too — the same credential
+  set as the coding routes): the owner's family enters one simple code in ForgeClaw (Settings → GitHub → Family
   code) and gets the owner's interactive surface without holding any token. The app rewrites
   its GitHub Actions API calls to these routes; the relay performs them with its own token and
   returns GitHub's response verbatim. Every workflow in the repository can be dispatched or read

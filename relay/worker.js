@@ -439,7 +439,16 @@ async function forwardKalshi(request, env, cors) {
  */
 function familyAuthorized(request, env) {
   const auth = request.headers.get('Authorization') || ''
-  return sameSecret(auth, `Bearer ${env.FAMILY_CODE}`)
+  // Every family credential opens the Actions proxy: the shared FAMILY_CODE plus the
+  // per-person codes in FAMILY_CODES — the same set familyMemberName honors for the
+  // capture and coding routes. Checking only FAMILY_CODE here rejected a family member's
+  // own code with a 401 (Layla, 2026-12-09: her code validated nowhere on the app surface,
+  // the app cleared it as rejected, and every image query died at "No GitHub token
+  // configured"). Removing a name from FAMILY_CODES revokes that code here too.
+  for (const code of familyCodeMap(env).values()) {
+    if (sameSecret(auth, `Bearer ${code}`)) return true
+  }
+  return false
 }
 
 /**
