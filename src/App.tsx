@@ -3640,7 +3640,7 @@ function App() {
         </button>
       )}
       {/* Header */}
-      <header style={{ borderBottom: '1px solid #1a1a1a', padding: '10px clamp(10px, 3vw, 20px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px 12px', background: '#0a0a0a' }}>
+      <header style={{ borderBottom: '1px solid #1a1a1a', padding: '10px clamp(10px, 3vw, 20px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px 12px', background: '#0a0a0a', position: 'relative', zIndex: 3 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           {!familyMode && <button onClick={() => setActiveTab('settings')} aria-label="Open settings" style={{ background: 'none', border: 'none', color: '#34d399', fontSize: '18px', cursor: 'pointer', padding: '6px', minWidth: '36px', minHeight: '36px' }}>⚙</button>}
           <span style={{ color: '#34d399', fontWeight: 'bold', fontSize: '16px', letterSpacing: '1px' }}>FORGECLAW</span>
@@ -3687,7 +3687,8 @@ function App() {
       </header>
 
       {/* Tabs */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', borderBottom: '1px solid #222', background: '#0a0a0a', padding: '0 8px', gap: '0', overflowX: 'auto', scrollbarWidth: 'none' }}>
+      {/* Header and tab bar stack above the throne scene canvas (z 0): the cube and cables never paint over the tabs. The tab rider (z 25) still walks on them. */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', borderBottom: '1px solid #222', background: '#0a0a0a', padding: '0 8px', gap: '0', overflowX: 'auto', scrollbarWidth: 'none', position: 'relative', zIndex: 3 }}>
         {TABS.map((tab) => {
           const isActive = activeTab === tab.id
           const isAlert = tab.id === 'activity' && unresolvedCount > 0

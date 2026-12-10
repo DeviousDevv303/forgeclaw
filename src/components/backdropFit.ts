@@ -19,6 +19,9 @@ export const FACES = { x0: 410, x1: 1150, y0: 200, y1: 500 }
 export const FACE_OWNER = { x: 495, y: 300 }
 export const FACE_LAYLA = { x: 1060, y: 420 }
 
+/** The header and tab bar on a phone (measured: tab bar bottom at 172 px on a 375 px iPhone SE, 166 px at 412). */
+export const PHONE_CHROME_PX = 180
+
 export interface Fit { k: number; ox: number; oy: number }
 
 export function fitBackdrop(w: number, h: number): Fit {
@@ -31,6 +34,11 @@ export function fitBackdrop(w: number, h: number): Fit {
   if (iw >= w) ox = Math.min(0, Math.max(w - iw, ox)); else ox = (w - iw) / 2
   // vertically: centre the faces' band when it overflows (cover), else centre the painting in the screen
   let oy: number
-  if (ih >= h) { const cy = (FACES.y0 + FACES.y1) / 2; oy = Math.min(0, Math.max(h - ih, h / 2 - cy * k)) } else oy = (h - ih) / 2
+  if (ih >= h) { const cy = (FACES.y0 + FACES.y1) / 2; oy = Math.min(0, Math.max(h - ih, h / 2 - cy * k)) }
+  else {
+    // centred, but never with the faces under the phone's opaque header and tab bar (an iPhone SE in Safari with its toolbars
+    // showing is only ~548 px tall: centring alone put the owner's face behind the tabs)
+    oy = Math.max((h - ih) / 2, PHONE_CHROME_PX - FACES.y0 * k)
+  }
   return { k, ox, oy }
 }

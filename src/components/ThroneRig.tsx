@@ -25,7 +25,7 @@ import { fitBackdrop } from './backdropFit'
  * The cube floats in the open lattice between the two thrones' crowns; cables run to it from the owner's chest, Layla's chest and
  * the lattice gap between the thrones; the owner's hands light when the agent waits on him; both heads light while it plans.
  */
-const CUBE = { x: 790, y: 200, size: 170 }
+const CUBE = { x: 790, y: 262, size: 170 }
 const CABLES = [{ x: 795, y: 560 }, { x: 495, y: 470 }, { x: 1060, y: 545 }]
 const HANDS = [{ x: 380, y: 690 }, { x: 575, y: 690 }]
 const HEADS = [{ x: 495, y: 235 }, { x: 1060, y: 360 }]

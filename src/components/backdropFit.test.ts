@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { FACE_LAYLA, FACE_OWNER, IMG_H, IMG_W, fitBackdrop } from './backdropFit'
+import { FACE_LAYLA, FACE_OWNER, IMG_H, IMG_W, PHONE_CHROME_PX, fitBackdrop } from './backdropFit'
 
 const onScreen = (p: { x: number; y: number }, w: number, h: number, margin: number) => {
   const f = fitBackdrop(w, h), x = f.ox + p.x * f.k, y = f.oy + p.y * f.k
@@ -8,8 +8,18 @@ const onScreen = (p: { x: number; y: number }, w: number, h: number, margin: num
 }
 
 describe('the duo painting keeps both faces on screen', () => {
+  it('the owner\'s two devices: iPhone SE (375x667, and 375x548 with Safari\'s bars) and the Moto (~412 wide): both faces below the header and tab bar', () => {
+    for (const [w, h] of [[375, 667], [375, 548], [412, 915], [412, 780]]) {
+      const f = fitBackdrop(w, h), face = 70 * f.k
+      for (const p of [FACE_OWNER, FACE_LAYLA]) {
+        const x = f.ox + p.x * f.k, y = f.oy + p.y * f.k
+        expect(x - face, `${w}x${h}`).toBeGreaterThanOrEqual(0); expect(x + face, `${w}x${h}`).toBeLessThanOrEqual(w)
+        expect(y - face, `${w}x${h} face top below the tabs`).toBeGreaterThanOrEqual(PHONE_CHROME_PX); expect(y + face, `${w}x${h}`).toBeLessThanOrEqual(h)
+      }
+    }
+  })
   it('on phones (portrait), both the owner\'s and Layla\'s faces are fully in view, not cropped', () => {
-    for (const [w, h] of [[390, 844], [360, 740], [375, 667], [414, 896], [443, 853], [320, 568]]) {
+    for (const [w, h] of [[375, 667], [375, 548], [412, 915], [412, 780], [390, 844], [360, 740], [414, 896], [443, 853], [320, 568]]) {
       // a face is ~140 painting px wide: its centre must sit at least half a face (scaled) inside each edge
       const half = 70 * fitBackdrop(w, h).k
       expect(onScreen(FACE_OWNER, w, h, half), `owner ${w}x${h}`).toBe(true)
