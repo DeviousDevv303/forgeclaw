@@ -17,6 +17,8 @@ import { drawSilk, drawSpider, drawSpiderFront } from './spiderDraw'
 import type { AmbientConfig } from './spiderAmbient'
 import { RIDER_SIZE, rideScene, rideSignature, type Perch, type RideHistory } from './spiderUI'
 import { readPerches, sceneGlint } from './spiderOverlayEnv'
+import { useSpiderExposure } from '../hooks/useSpiderExposure'
+import { isBusyPhase } from './spiderExposure'
 
 const STARTLE_TYPES = new Set(['OBJECTIVE_RECEIVED', 'MISSION_COMPLETE', 'MISSION_BLOCKED', 'RESET', 'TOOL_FAILURE'])
 
@@ -28,6 +30,10 @@ interface Props {
 }
 
 export const SpiderRiderOverlay: React.FC<Props> = ({ state, activeTab, events = [], ambient }) => {
+  // Evolution stage 2 (owner, 2026-12-10): record ambient exposure — which tab, how busy — into the
+  // persisted state the trait function reads. Record-only for now; trait RENDERING arrives in stage 3
+  // behind the ?evo=1 canary gate, so the population can be watched before it widens.
+  useSpiderExposure(activeTab, isBusyPhase(state.phase), ambient.enabled)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [mountedAt] = useState(() => Date.now())
   const stateRef = useRef(state)
