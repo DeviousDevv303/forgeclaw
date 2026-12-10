@@ -11,10 +11,14 @@ reporting, not a gate.
   - The baseline is the seat BOARD: per item, the result of the run that holds that item's subject (rows may name it in
     "model"). --write-board writes the next board: the candidate's rows for the subjects it won, the old rows elsewhere.
   - A subject is won when the candidate beats its holder there by at least seat.min_gain items on the clean items.
-  - Kept from the earlier rulings, because the candidate becomes the served checkpoint: the seal (the seat set never
+  - Kept floors (amendment 2026-12-10: the no-gate ruling governs the seat decision, not these): the seal (the seat set never
     trains; a leaked item is dropped from both sides when on_leak = "exclude") and fabrication at most
     seat.max_fabrication across the whole seat set.
-  - Verdict SEAT when at least one subject is won (subjects_won lists them); HOLD otherwise.
+  - The DEFAULT (the checkpoint that answers anything with no subject or an unheld subject) is the best WHOLE-SET holder
+    (amendment 2026-12-10, owner via Muse): a run becomes the default only by beating the default's own per-item results
+    (--default-results) on the whole seat set by at least seat.min_gain items (takes_default). Subject winners serve only
+    their subjects. Without --default-results the default does not move, and the notes say so.
+  - Verdict SEAT when at least one subject is won or the default is taken; HOLD otherwise.
 seat.mode = "whole_set" restores the earlier whole-set rule, described below.
 
 WHOLE-SET RULE (owner order 2026-12-06, superseded 2026-12-09; kept selectable):
@@ -94,11 +98,13 @@ def mcnemar_one_sided(b, c):
     return sum(math.comb(n, k) for k in range(b, n + 1)) / 2 ** n
 
 
-def decide(seat_cases, baseline, candidate, mix_rows, seat_cfg):
-    """SEAT or HOLD under seat.mode: 'per_subject' (owner ruling 2026-12-09) or 'whole_set' (the default when unset)."""
+def decide(seat_cases, baseline, candidate, mix_rows, seat_cfg, default_results=None):
+    """SEAT or HOLD under seat.mode: 'per_subject' (owner ruling 2026-12-09) or 'whole_set' (the default when unset).
+
+    default_results (per_subject only): the default checkpoint's own per-item results, to decide takes_default."""
     mode = seat_cfg.get('mode', 'whole_set')
     if mode == 'per_subject':
-        return _decide_per_subject(seat_cases, baseline, candidate, mix_rows, seat_cfg)
+        return _decide_per_subject(seat_cases, baseline, candidate, mix_rows, seat_cfg, default_results)
     if mode != 'whole_set':
         raise ValueError(f"seat.mode {mode!r}: 'per_subject' or 'whole_set'")
     v = _decide_whole_set(seat_cases, baseline, candidate, mix_rows, seat_cfg)
@@ -138,8 +144,9 @@ def subjects_of(seat_cases, field):
     return out
 
 
-def _decide_per_subject(seat_cases, baseline, candidate, mix_rows, seat_cfg):
+def _decide_per_subject(seat_cases, baseline, candidate, mix_rows, seat_cfg, default_results=None):
     ids, base, cand = _covered(seat_cases, baseline, candidate)
+    dflt = _covered(seat_cases, default_results, candidate)[1] if default_results is not None else None
     subject = subjects_of(seat_cases, seat_cfg.get('subject_field', 'subject'))
     reasons, notes = [], []
     leaked = leaks(seat_cases, mix_rows)
@@ -174,17 +181,32 @@ def _decide_per_subject(seat_cases, baseline, candidate, mix_rows, seat_cfg):
                        'p_value': round(p, 6), 'won': better}
         if better:
             won.append(subj)
-    if not won:
-        reasons.append(f'no subject improved by at least {seat_cfg["min_gain"]} item(s) over its seat holder ('
-                       + ', '.join(f'{k} {t["gain"]:+d}' for k, t in table.items()) + ')')
-
     scored_all = [i for i in ids if i not in drop]
+    default = None
+    if dflt is None:
+        notes.append('no default results given: the default checkpoint does not move on this decision')
+    else:
+        dp = sum(dflt[i]['pass'] for i in scored_all)
+        kp = sum(cand[i]['pass'] for i in scored_all)
+        fb = sum(cand[i]['pass'] and not dflt[i]['pass'] for i in scored_all)
+        br = sum(dflt[i]['pass'] and not cand[i]['pass'] for i in scored_all)
+        dp_val = mcnemar_one_sided(fb, br)
+        takes = kp - dp >= seat_cfg['min_gain'] and (seat_cfg['alpha'] >= 1 or dp_val < seat_cfg['alpha'])
+        default = {'baseline_pass': dp, 'candidate_pass': kp, 'gain': kp - dp, 'fixed': fb, 'broke': br,
+                   'p_value': round(dp_val, 6), 'scored_items': len(scored_all), 'takes_default': takes}
+    takes_default = bool(default and default['takes_default'])
+    if not won and not takes_default:
+        reasons.append(f'no subject improved by at least {seat_cfg["min_gain"]} item(s) over its seat holder ('
+                       + ', '.join(f'{k} {t["gain"]:+d}' for k, t in table.items()) + ')'
+                       + ('' if default is None else f', and the whole set {default["gain"]:+d} vs the default does not take it'))
+
     bp = sum(base[i]['pass'] for i in scored_all)
     cp = sum(cand[i]['pass'] for i in scored_all)
     b = sum(cand[i]['pass'] and not base[i]['pass'] for i in scored_all)
     c = sum(base[i]['pass'] and not cand[i]['pass'] for i in scored_all)
     return {'verdict': 'HOLD' if reasons else 'SEAT', 'mode': 'per_subject', 'reasons': reasons, 'notes': notes,
             'subjects_won': won if not reasons else [], 'subjects': table,
+            'takes_default': takes_default and not reasons, 'default': default,
             'seat_set_items': n, 'scored_items': len(scored_all), 'baseline_pass': bp, 'candidate_pass': cp, 'gain': cp - bp,
             'fixed': b, 'broke': c, 'p_value': round(mcnemar_one_sided(b, c), 6), 'fabrication': fab, 'leaked': leaked,
             'rule': {**{k: seat_cfg[k] for k in ('min_gain', 'alpha', 'max_fabrication')}, 'on_leak': on_leak,
@@ -263,6 +285,8 @@ def main(argv=None):
     ap.add_argument('--config', default=check_bots.DEFAULT_CONFIG)
     ap.add_argument('--candidate-model', default='candidate', help='the candidate\'s model name, written into the next board')
     ap.add_argument('--write-board', help='write the next seat board (per-item results of each subject\'s holder) here')
+    ap.add_argument('--default-results', help='the default checkpoint\'s own per-item results (per_subject: decides takes_default)')
+    ap.add_argument('--write-default', help='write the next default\'s per-item results here (the candidate\'s if it takes the default)')
     a = ap.parse_args(argv)
     cfg = check_bots.load_config(a.config)
     errs = check_bots.validate(cfg)
@@ -271,7 +295,8 @@ def main(argv=None):
         return 1
     try:
         cases_, base_, cand_ = read_jsonl(a.seat_set), read_jsonl(a.baseline), read_jsonl(a.candidate)
-        v = decide(cases_, base_, cand_, read_jsonl(a.mix), cfg['seat'])
+        dflt_ = read_jsonl(a.default_results) if a.default_results else None
+        v = decide(cases_, base_, cand_, read_jsonl(a.mix), cfg['seat'], dflt_)
     except (ValueError, KeyError, json.JSONDecodeError) as e:
         print(f'ERROR {e}', file=sys.stderr)
         return 1
@@ -281,6 +306,14 @@ def main(argv=None):
     if pinned and pinned != v['seat_set_sha256']:
         v['verdict'] = 'HOLD'
         v['reasons'].append(f'seat set file changed: sha256 {v["seat_set_sha256"][:12]} is not the pinned {pinned[:12]}')
+    if a.write_default:
+        if dflt_ is None:
+            print('ERROR --write-default needs --default-results', file=sys.stderr)
+            return 1
+        keep = cand_ if v['verdict'] == 'SEAT' and v.get('takes_default') else dflt_
+        with open(a.write_default, 'w', encoding='utf-8') as f:
+            for row in keep:
+                f.write(json.dumps(row) + '\n')
     if a.write_board:
         if v['verdict'] != 'SEAT':
             v['subjects_won'] = []

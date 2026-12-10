@@ -206,6 +206,27 @@ class PerSubjectSeatTest(unittest.TestCase):
         held = sc.decide(tagged(), board, board, [], PER)
         self.assertEqual(sc.next_board(tagged(), board, board, held, 'nexus-run44'), board)
 
+    def test_the_default_moves_only_on_a_whole_set_win_over_the_default(self):
+        board = results(set(range(30)) | set(range(100, 122)))
+        default = results(set(range(25)) | set(range(100, 127)))                # the default's own results: 52/200
+        cand = results(set(range(31)) | set(range(100, 110)))                    # wins shell, whole set 41
+        v = sc.decide(tagged(), board, cand, [], PER, default)
+        self.assertEqual((v['verdict'], v['subjects_won'], v['takes_default']), ('SEAT', ['shell'], False))
+        self.assertEqual(v['default']['gain'], -11)
+        cand = results(set(range(30)) | set(range(100, 123)))                    # wins trading +1, whole set 53 vs 52
+        v = sc.decide(tagged(), board, cand, [], PER, default)
+        self.assertEqual((v['verdict'], v['takes_default'], v['default']['gain']), ('SEAT', True, 1))
+        flat = results(set(range(30)) | set(range(100, 122)))                    # no subject, whole set 52 vs 52
+        v = sc.decide(tagged(), board, flat, [], PER, default)
+        self.assertEqual((v['verdict'], v['takes_default']), ('HOLD', False))
+        v = sc.decide(tagged(), board, results(set(range(31))), [], PER)        # no default results: noted, never moved
+        self.assertIsNone(v['default'])
+        self.assertTrue(any('does not move' in n for n in v['notes']))
+
+    def test_fabrication_holds_the_default_too(self):
+        v = sc.decide(tagged(), BASE, results(set(range(90)), fab={150}), [], PER, BASE)
+        self.assertEqual((v['verdict'], v['takes_default']), ('HOLD', False))
+
     def test_mode_is_validated(self):
         with self.assertRaises(ValueError):
             sc.decide(tagged(), BASE, BASE, [], dict(PER, mode='frozen_gate'))
@@ -224,12 +245,15 @@ class PerSubjectSeatTest(unittest.TestCase):
                     f.write(''.join(json.dumps(r) + '\n' for r in rows))
                 return p
             out = os.path.join(d, 'board.jsonl')
+            nd = os.path.join(d, 'default-next.jsonl')
+            cand = results(set(range(53)))
             rc = sc.main(['--seat-set', w('c.jsonl', tagged()), '--baseline', w('b.jsonl', BASE), '--mix', w('m.jsonl', []),
-                          '--candidate', w('k.jsonl', results(set(range(53)))), '--candidate-model', 'nexus-run44',
-                          '--write-board', out])
+                          '--candidate', w('k.jsonl', cand), '--candidate-model', 'nexus-run44',
+                          '--write-board', out, '--default-results', w('d.jsonl', BASE), '--write-default', nd])
             self.assertEqual(rc, 0)
             rows = sc.read_jsonl(out)
             self.assertEqual(sum(r.get('model') == 'nexus-run44' for r in rows), 100)   # shell won (+1), trading not
+            self.assertEqual(sc.read_jsonl(nd), cand)                                   # 53 vs 52 on the whole set
 
 
 if __name__ == '__main__':

@@ -43,26 +43,36 @@ describe('the model the NEXUS tab describes is the model the app serves', () => 
 
   // An automatic seat (seat_publish.py) carries seat_check.py's decision; the build refuses one that does not meet the seat
   // rule the owner set in bots.json (gain of at least min_gain items on the seat suite, fabrication at most max_fabrication).
-  // Per-subject seats (owner ruling 2026-12-09): every subject won must clear min_gain over its holder; the whole-set gain is
-  // reported, not gated.
-  it.runIf(M.seatCheck !== null)('an automatic seat meets the seat rule', () => {
-    const cfg = JSON.parse(readFileSync(join(root, 'nexus-llm/curriculum/bots.json'), 'utf8')) as { seat: { seat_set: string; min_gain: number; max_fabrication: number } }
-    const check = M.seatCheck!
+  // Per-subject seats (owner ruling 2026-12-09, amendment 2026-12-10): the default moves only on a whole-set win over the
+  // previous default; every subject won must clear min_gain over its holder.
+  const cfg = JSON.parse(readFileSync(join(root, 'nexus-llm/curriculum/bots.json'), 'utf8')) as { seat: { seat_set: string; min_gain: number; max_fabrication: number } }
+  const meetsRule = (check: NonNullable<NexusSeat['seat_check']>) => {
     expect(check.verdict).toBe('SEAT')
     expect(check.suite).toBe(cfg.seat.seat_set)
     expect(check.gain).toBe(check.candidate_pass - check.baseline_pass)
     expect(check.fabrication).toBeLessThanOrEqual(cfg.seat.max_fabrication)
-    if (check.mode === 'per_subject') {
-      expect(check.subjects_won!.length).toBeGreaterThan(0)
-      for (const subject of check.subjects_won!) {
-        const t = check.subjects![subject]
-        expect(t.gain).toBe(t.candidate_pass - t.baseline_pass)
-        expect(t.gain).toBeGreaterThanOrEqual(cfg.seat.min_gain)
-        expect(NEXUS_SEAT.subjects![subject].model).toBe(M.id)
-      }
-    } else {
-      expect(check.gain).toBeGreaterThanOrEqual(cfg.seat.min_gain)
+    if (check.mode !== 'per_subject') return expect(check.gain).toBeGreaterThanOrEqual(cfg.seat.min_gain)
+    expect(check.subjects_won!.length > 0 || check.takes_default).toBe(true)
+    for (const subject of check.subjects_won!) {
+      const t = check.subjects![subject]
+      expect(t.gain).toBe(t.candidate_pass - t.baseline_pass)
+      expect(t.gain).toBeGreaterThanOrEqual(cfg.seat.min_gain)
     }
+    if (check.takes_default) expect(check.default!.candidate_pass - check.default!.baseline_pass).toBeGreaterThanOrEqual(cfg.seat.min_gain)
+  }
+
+  it.runIf(M.seatCheck !== null)('an automatic seat of the default meets the seat rule', () => {
+    meetsRule(M.seatCheck!)
+    if (M.seatCheck!.mode === 'per_subject') expect(M.seatCheck!.takes_default).toBe(true)
+  })
+
+  it.runIf(NEXUS_SEAT.last_decision !== undefined)('the latest per-subject seat meets the rule and holds what it won', () => {
+    const last = NEXUS_SEAT.last_decision!
+    meetsRule(last.decision)
+    expect(NEXUS_SEAT.latest_run).toBe(last.run)
+    expect(last.model).toBe(`nexus-run${last.run}`)
+    for (const subject of last.subjects_won) expect(NEXUS_SEAT.subjects![subject].model).toBe(last.model)
+    if (last.takes_default) expect(M.id).toBe(last.model)
   })
 
   it('every per-subject seat holder routes to stored parts that reassemble to its hash', () => {

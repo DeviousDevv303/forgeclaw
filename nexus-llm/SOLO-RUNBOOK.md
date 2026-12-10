@@ -32,12 +32,14 @@ How the repo executes it (`nexus-llm/curriculum/bots.json` `seat.mode: "per_subj
 - **Per-subject seats.** `seat_check.py` compares the run with each subject's seat holder on that subject's bench-v2 items
   (each case names its subject; a case without one is an input error). A subject is won at **+1 item** (`min_gain`) or
   more. Verdict SEAT when any subject is won; the whole-set number is reported, not gated.
-- **Served.** `seat_publish.py` makes the winning run the **default** checkpoint (the latest seat) and records each
-  subject's holder in `seat.json` `subjects`; holders other than the default keep their parts under
-  `.github/nexus-runtime/checkpoints/<model>/`. `route()` / `nexusCheckpointFor()` pick the checkpoint for a subject; no
-  subject or an unheld one goes to the default, and the route says so.
-- **Kept, because the winner becomes the served default:** fabrication 0.0% across the whole seat set; the seal (bench-v2
-  never trains; a leaked item drops from both sides).
+- **Served.** Each subject's holder is recorded in `seat.json` `subjects`; holders other than the default keep their parts
+  under `.github/nexus-runtime/checkpoints/<model>/`. `route()` / `nexusCheckpointFor()` pick the checkpoint for a subject.
+- **The default** (amendment 2026-12-10, owner via Muse) answers anything with no subject or an unheld subject. It is the
+  best **whole-set** holder: a run becomes the default only by beating the default's own results on the whole seat set by
+  +1 item (`takes_default`; `seat_check.py --default-results`). Subject winners route only their subjects. A run can take
+  the default without winning a subject.
+- **Kept floors (amendment 2026-12-10: the "no gate" ruling governs the seat decision, not these):** fabrication 0.0%
+  across all 200 bench-v2 items; bench-v2 held out of training (a leaked item drops from both sides).
 - **The board.** The baseline is the seat board: per item, the result of that subject's holder. `seat_check.py
   --write-board` writes the next board after each decision.
 - **v1 / domains-v1 / closed loop / unrestriction** are still graded and reported on every run (§6). They are measurement,

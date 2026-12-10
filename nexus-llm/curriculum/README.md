@@ -58,14 +58,18 @@ subject's holder, optionally naming it in `"model"`); the candidate's per-item r
 
 ```
 python3 seat_check.py --seat-set bench-v2.jsonl --baseline board.jsonl --candidate run<N>-items.jsonl --mix run<N>/data.jsonl \
-    --candidate-model nexus-run<N> --write-board board-next.jsonl > run<N>-seat.json
+    --candidate-model nexus-run<N> --write-board board-next.jsonl \
+    --default-results default.jsonl --write-default default-next.jsonl > run<N>-seat.json
 ```
 
 - **A subject is won** at `min_gain` (1) or more items over its holder, on the clean items of that subject.
-- **SEAT** (exit 0) when at least one subject is won; `subjects_won` lists them and `subjects` has every subject's
-  counts, holder and p-value. The whole-set gain is reported, not gated: a run can win one subject and lose another.
-- **Kept** (the winner becomes the served default): fabrication ≤ `max_fabrication` (0.0) on the whole seat set holds
-  every subject; the seal and `on_leak: "exclude"` work as below, per item.
+- **The default** (amendment 2026-12-10, owner via Muse) is the best whole-set holder. With `--default-results` (the
+  default's own per-item results) the run **takes the default** when it beats them on the whole seat set by `min_gain`;
+  `--write-default` writes the next default's results. Without `--default-results` the default does not move (noted).
+- **SEAT** (exit 0) when at least one subject is won or the default is taken; `subjects_won`, `takes_default`, and every
+  subject's counts, holder and p-value are in the verdict. A run can win one subject and lose another.
+- **Kept floors** (amendment 2026-12-10: "no gate" governs the seat decision, not these): fabrication ≤
+  `max_fabrication` (0.0) on the whole seat set holds every seat; the seal and `on_leak: "exclude"` work as below, per item.
 - **`--write-board`** writes the next board: the candidate's rows (tagged with `--candidate-model`) on the won subjects,
   the old rows elsewhere. On HOLD it is the old board unchanged.
 - `seat.mode: "whole_set"` brings back the 2026-12-06 rule below unchanged.
@@ -119,11 +123,13 @@ python3 seat_publish.py --checkpoint ~/workspace/run<N>/model.pt --run <N> --dec
   (`nexusModelState.test.ts`, `test_seat_publish.py`), and re-checks an automatic seat against the seat rule. The deploy
   runs on merge; the next Nexus run serves the new checkpoint and verifies its hash before generating.
 - **Rollback:** revert the seat commit. The previous parts and manifest come back together.
-- **Per-subject seats** (`seat.mode: "per_subject"`, owner ruling 2026-12-09). The winning run becomes the **default**
-  (top-level `model`, root parts): the latest seat, the newest weights. `seat.json` `subjects` names each subject's holder;
-  `checkpoints` lists every holder other than the default, stored as parts under `.github/nexus-runtime/checkpoints/<model>/`.
-  On a seat, the previous default's parts are copied there if it still holds a subject, a checkpoint that holds nothing is
-  removed, and every stored copy is hash-checked before the manifest is written. A holder with no stored checkpoint
+- **Per-subject seats** (`seat.mode: "per_subject"`, owner ruling 2026-12-09). `seat.json` `subjects` names each
+  subject's holder; `checkpoints` lists every holder other than the default, stored as parts under
+  `.github/nexus-runtime/checkpoints/<model>/`. The **default** (top-level `model`, root parts) is the best whole-set holder
+  (amendment 2026-12-10) and changes only on `takes_default`; a run that only wins subjects is stored under `checkpoints/`.
+  When the default changes, the previous default's parts are copied there if it still holds a subject. A checkpoint that
+  holds nothing is removed, and every stored copy is hash-checked before the manifest is written. `latest_run` /
+  `last_decision` record the newest run published; `seat_check` / `seated_by` / `graded` describe the default's own seat. A holder with no stored checkpoint
   refuses the seat before anything is written. `route(seat, subject)` (Python) and `nexusCheckpointFor()` (app) pick the
   checkpoint; no subject, or a subject nobody holds, goes to the default and the route names why. The build gate
   re-hashes every stored checkpoint. Cost: each extra holder is ~24 MB of base64 parts in the repository.

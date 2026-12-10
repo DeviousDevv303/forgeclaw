@@ -34,6 +34,11 @@ on:
         required: false
         default: 'create'
         type: string
+      subject:
+        description: "Seat subject of the request (per-subject seats, owner ruling 2026-12-09); empty = the default checkpoint"
+        required: false
+        default: ''
+        type: string
       invocation_id:
         description: Correlation identifier
         required: true
@@ -86,6 +91,7 @@ jobs:
           TASK: ${{ inputs.task }}
           CONTEXT: ${{ inputs.context }}
           MODE: ${{ inputs.mode }}
+          SUBJECT: ${{ inputs.subject }}
           # Sealed inputs are opened inside the script, never in this env block (which the public log prints).
           FC_PAYLOAD_KEY: ${{ secrets.FC_PAYLOAD_KEY }}
           RELAY_URL: ${{ vars.FORGECLAW_PUBLIC_RELAY_URL || 'https://forgeclaw-relay.towerslutz.workers.dev' }}

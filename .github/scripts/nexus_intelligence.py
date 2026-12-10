@@ -31,7 +31,7 @@ import sys
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from nexus_seat import EXPECTED_SHA256, RUN_LABEL  # noqa: E402  (the seated checkpoint, .github/nexus-runtime/seat.json)
+from nexus_seat import EXPECTED_SHA256, RUN_LABEL, route  # noqa: E402  (the seated checkpoint, .github/nexus-runtime/seat.json)
 import payload_seal  # noqa: E402  (sealed inputs/results, owner directive 2026-12-09)
 
 SEALED = False
@@ -119,14 +119,20 @@ def main() -> int:
         base64.b64decode((RUNTIME_SRC / "tokenizer" / "nexus.model.b64").read_text())
     )
 
-    # ── Reassemble the checkpoint and verify it is the seated checkpoint ────
-    parts = sorted(RUNTIME_SRC.glob("model.pt.b64.part-*"))
+    # ── Pick the subject's seat holder (owner ruling 2026-12-09), reassemble it, verify its hash ────
+    subject = (os.environ.get("SUBJECT") or "").strip() or None
+    try:
+        r = route(subject)
+    except ValueError as error:
+        raise fail(str(error))
+    print(f"route: {r['route']} -> {r['model']} ({r['why']})")
+    parts = sorted(r["parts_dir"].glob("model.pt.b64.part-*"))
     if not parts:
-        raise fail("no checkpoint parts found under .github/nexus-runtime/")
+        raise fail(f"no checkpoint parts found for {r['model']}")
     blob = base64.b64decode("".join(p.read_text() for p in parts))
     digest = hashlib.sha256(blob).hexdigest()
-    if digest != EXPECTED_SHA256:
-        raise fail(f"checkpoint sha256 mismatch: reassembled {digest}, expected {EXPECTED_SHA256}")
+    if digest != r["sha256"]:
+        raise fail(f"checkpoint sha256 mismatch for {r['model']}: reassembled {digest}, expected {r['sha256']}")
     (work / "model.pt").write_bytes(blob)
     print(f"checkpoint verified: sha256 {digest} ({len(blob)} bytes, {len(parts)} parts)")
 
@@ -160,8 +166,10 @@ def main() -> int:
     out = SP.decode(gen)
     pathlib.Path("result.txt").write_text(out)
     pathlib.Path("result_meta.txt").write_text(
-        f"model=Nexus Intelligence ({RUN_LABEL} checkpoint)\n"
+        f"model=Nexus Intelligence (Run {r['run']} checkpoint)\n"
         f"checkpoint_sha256={digest}\n"
+        f"subject={subject or ''}\n"
+        f"route={r['route']}: {r['why']}\n"
         f"params={model.n_params()}\n"
         f"mode={mode}\n"
         f"prompt_tokens={len(ids)}\n"

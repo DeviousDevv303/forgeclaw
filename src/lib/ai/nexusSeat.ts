@@ -8,8 +8,9 @@
 //
 // Per-subject seats (owner ruling 2026-12-09, #235 comment 7574132339): the best run per subject holds that subject's seat.
 // `subjects` names each subject's holder; `checkpoints` lists every holder other than the default, stored as parts under
-// .github/nexus-runtime/<dir>/. The top-level model is the DEFAULT: the latest seated run, which answers any request with
-// no subject or a subject nobody holds. nexusCheckpointFor() is the router; it mirrors seat_publish.route().
+// .github/nexus-runtime/<dir>/. The top-level model is the DEFAULT: the best whole-set holder (amendment 2026-12-10), which
+// answers any request with no subject or a subject nobody holds and moves only when a run beats it on the whole seat set.
+// nexusCheckpointFor() is the router; it mirrors seat_publish.route().
 import seat from '../../../.github/nexus-runtime/seat.json'
 
 export interface Counted { hits: number; n: number }
@@ -45,12 +46,28 @@ export interface NexusSeat {
   subjects?: Record<string, SubjectSeat>
   /** Stored checkpoints of the holders other than the default, keyed by model. */
   checkpoints?: Record<string, StoredCheckpoint>
+  /** The newest run published, whether or not it took the default. */
+  latest_run?: number
+  /** The newest per-subject seat decision (seat_check describes the default's own seat). */
+  last_decision?: {
+    model: string
+    run: number
+    sha256: string
+    bytes: number
+    on: string
+    takes_default: boolean
+    subjects_won: string[]
+    decision: NonNullable<NexusSeat['seat_check']>
+    graded: NexusSeat['graded']
+  }
   /** seat_check.py's decision when the seat was automatic (seat-set counts on the scored items); null for a seat made by hand. */
   seat_check: null | {
     verdict: 'SEAT'
     /** 'per_subject' (owner ruling 2026-12-09) or 'whole_set' (absent on decisions made before the ruling). */
     mode?: 'per_subject' | 'whole_set'
     subjects_won?: string[]
+    takes_default?: boolean
+    default?: null | { scored_items: number; baseline_pass: number; candidate_pass: number; gain: number; takes_default: boolean }
     subjects?: Record<string, { scored_items: number; baseline_pass: number; candidate_pass: number; gain: number; won: boolean; holder: string | string[] }>
     suite: string
     incumbent_model: string

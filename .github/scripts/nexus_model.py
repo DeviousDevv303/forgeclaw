@@ -19,7 +19,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from nexus_seat import EXPECTED_SHA256, MODEL_NAME  # noqa: E402,F401  (the seated checkpoint, .github/nexus-runtime/seat.json)
+from nexus_seat import EXPECTED_SHA256, MODEL_NAME, route  # noqa: E402,F401  (the seated checkpoint, .github/nexus-runtime/seat.json)
 
 MAX_NEW = 160
 
@@ -34,8 +34,9 @@ class NexusLoadError(Exception):
 class NexusModel:
     """The verified seated checkpoint, loaded once and asked one segment at a time."""
 
-    def __init__(self, runtime_src=RUNTIME_SRC, work_dir=None):
+    def __init__(self, runtime_src=RUNTIME_SRC, work_dir=None, subject=None):
         runtime_src = pathlib.Path(runtime_src)
+        r = route(subject) if runtime_src == RUNTIME_SRC else {"parts_dir": runtime_src, "sha256": EXPECTED_SHA256, "model": MODEL_NAME}
         work = pathlib.Path(work_dir) if work_dir else pathlib.Path(tempfile.mkdtemp(prefix="nexus-runtime-work-"))
         if work.exists() and work_dir:
             shutil.rmtree(work)
@@ -50,13 +51,13 @@ class NexusModel:
             base64.b64decode((runtime_src / "tokenizer" / "nexus.model.b64").read_text())
         )
 
-        parts = sorted(runtime_src.glob("model.pt.b64.part-*"))
+        parts = sorted(pathlib.Path(r["parts_dir"]).glob("model.pt.b64.part-*"))
         if not parts:
-            raise NexusLoadError("no checkpoint parts found under .github/nexus-runtime/")
+            raise NexusLoadError(f"no checkpoint parts found for {r['model']}")
         blob = base64.b64decode("".join(p.read_text() for p in parts))
         digest = hashlib.sha256(blob).hexdigest()
-        if digest != EXPECTED_SHA256:
-            raise NexusLoadError(f"checkpoint sha256 mismatch: reassembled {digest}, expected {EXPECTED_SHA256}")
+        if digest != r["sha256"]:
+            raise NexusLoadError(f"checkpoint sha256 mismatch: reassembled {digest}, expected {r['sha256']}")
         (work / "model.pt").write_bytes(blob)
         self.checkpoint_sha256 = digest
 
@@ -77,7 +78,7 @@ class NexusModel:
         self._model = model
         self.ctx_limit = int(ck["cfg"]["ctx"])
         self.params = model.n_params()
-        self.name = MODEL_NAME
+        self.name = r["model"]
 
     def count(self, task, mode="create"):
         """Tokens the framed task occupies (BOS + frame), before generation."""
@@ -100,5 +101,6 @@ class NexusModel:
         return self._SP.decode(gen)
 
 
-def load_nexus(runtime_src=RUNTIME_SRC):
-    return NexusModel(runtime_src)
+def load_nexus(runtime_src=RUNTIME_SRC, subject=None):
+    """The trader passes subject='trading' once seats are per subject; without one the default checkpoint loads."""
+    return NexusModel(runtime_src, subject=subject)
