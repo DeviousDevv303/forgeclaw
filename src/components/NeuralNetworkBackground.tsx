@@ -19,7 +19,7 @@ interface NeuralNetworkBackgroundProps {
   activeTab: string;
   /** 'low' = 38 nodes (recommended for 8GB), 'medium' = 56, 'high' = 72. Treated as a maximum; auto-density may step down. */
   density?: 'low' | 'medium' | 'high';
-  /** Override the default orange accent. Takes priority over palettes. */
+  /** Override the default accent. Takes priority over palettes. */
   baseColor?: string;
 }
 
@@ -78,7 +78,7 @@ const TAB_PALETTE: Record<string, { primary: string; accent: string }> = {
 
 /** Provider accent colors. Merged with tab palette: tab sets hue family, provider sets accent. */
 const PROVIDER_PALETTE: Record<string, string> = {
-  corpus:    '#f97316', // orange
+  corpus:    '#34d399', // emerald (theme accent)
   local:     '#22c55e', // green
   moonshot:  '#a855f7', // purple
   anthropic: '#d4a017', // gold

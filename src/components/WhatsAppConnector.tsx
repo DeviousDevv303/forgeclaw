@@ -33,9 +33,9 @@ function SetupScreen({ credentials, onUpdate }: {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxWidth: '480px', margin: '0 auto', paddingTop: '16px' }}>
-      <div style={{ color: '#f97316', fontSize: '11px', letterSpacing: '1px' }}>{t('wa.setupTitle')}</div>
+      <div style={{ color: '#34d399', fontSize: '11px', letterSpacing: '1px' }}>{t('wa.setupTitle')}</div>
       <div style={{ color: '#555', fontSize: '11px', lineHeight: '1.6' }}>
-        {t('wa.introBefore')}<code style={{ color: '#f97316' }}>src/scripts/whatsappWebhookRelay.js</code>{t('wa.introAfter')}
+        {t('wa.introBefore')}<code style={{ color: '#34d399' }}>src/scripts/whatsappWebhookRelay.js</code>{t('wa.introAfter')}
       </div>
 
       {fields.map(f => (
@@ -56,7 +56,7 @@ function SetupScreen({ credentials, onUpdate }: {
       </button>
 
       <div style={{ background: '#0f0f0f', border: '1px solid #1a1a1a', borderRadius: '6px', padding: '12px', fontSize: '10px', color: '#555', lineHeight: '1.7' }}>
-        <div style={{ color: '#f97316', marginBottom: '6px', letterSpacing: '1px' }}>{t('wa.relayTitle')}</div>
+        <div style={{ color: '#34d399', marginBottom: '6px', letterSpacing: '1px' }}>{t('wa.relayTitle')}</div>
         <div>{t('wa.step1Before')}<code style={{ color: '#ccc' }}>src/scripts/whatsappWebhookRelay.js</code>{t('wa.step1After')}</div>
         <div>{t('wa.step2')}<code style={{ color: '#ccc' }}>VERIFY_TOKEN</code>, <code style={{ color: '#ccc' }}>GH_TOKEN</code>, <code style={{ color: '#ccc' }}>GH_OWNER</code>, <code style={{ color: '#ccc' }}>GH_REPO</code></div>
         <div>{t('wa.step3')}</div>
@@ -96,7 +96,7 @@ export function WhatsAppConnector() {
       {/* Sub-header */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', paddingBottom: '10px', borderBottom: '1px solid #1a1a1a' }}>
         <span style={{ color: '#25d366', fontSize: '16px' }}>●</span>
-        <span style={{ color: '#f97316', fontSize: '10px', letterSpacing: '1px' }}>WHATSAPP</span>
+        <span style={{ color: '#34d399', fontSize: '10px', letterSpacing: '1px' }}>WHATSAPP</span>
         <span style={{ color: '#555', fontSize: '10px' }}>
           {connected ? `→ ${credentials.recipientNumber}` : t('wa.notConfigured')}
         </span>
@@ -204,7 +204,7 @@ const inputStyle: React.CSSProperties = {
 const ghostBtn: React.CSSProperties = {
   background: 'transparent',
   border: '1px solid #333',
-  color: '#f97316',
+  color: '#34d399',
   padding: '3px 10px',
   borderRadius: '4px',
   cursor: 'pointer',

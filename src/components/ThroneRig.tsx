@@ -3,8 +3,8 @@
 
 /**
  * ThroneRig — brings the painted backdrop to life: the big cube in front of the throne is a real, turning
- * Rubik's cube, and light travels along cables between the throne and it. It is drawn on a canvas that is
- * mapped onto the backdrop image with the same "cover" maths, so it stays pinned to the painting on any screen.
+ * Rubik's cube, and light travels along cables between the thrones and it. It is drawn on a canvas that is
+ * mapped onto the backdrop image with the same fit (backdropFit.ts), so it stays pinned to the painting on any screen.
  * Purely presentational: it observes the neural state and never executes anything.
  */
 import React, { useEffect, useRef } from 'react'
@@ -17,15 +17,18 @@ import { useSpiderDemoEvents, useSpiderlings } from '../hooks/useSpiderlings'
 import { drawAmbient, drawSpiders } from './spiderDraw'
 import { AMBIENT_NODES, DEFAULT_AMBIENT_SEED, ambientScene, ambientSignature, type AmbientConfig } from './spiderAmbient'
 import { chooseAnchors, type AnchorSet, type Pt } from './spiderRoutes'
+import { fitBackdrop } from './backdropFit'
 
-/** The backdrop is 1536×1024; every anchor below is in that image's pixels. */
-const IMG_W = 1536
-const IMG_H = 1024
-const CUBE = { x: 772, y: 735, size: 190 }
-/** Light sockets painted on the throne: the three cable ends, and the two armrest cuffs. */
-const CABLES = [{ x: 770, y: 540 }, { x: 572, y: 610 }, { x: 958, y: 610 }]
-const HANDS = [{ x: 498, y: 412 }, { x: 1068, y: 414 }]
-const HEAD = { x: 756, y: 215 }
+/**
+ * Every anchor below is in the painting's own pixels (1535×1024; the owner and Layla on two lattice thrones, 2026-12-10), placed
+ * on screen by fitBackdrop, the same function that places the picture.
+ * The cube floats in the open lattice between the two thrones' crowns; cables run to it from the owner's chest, Layla's chest and
+ * the lattice gap between the thrones; the owner's hands light when the agent waits on him; both heads light while it plans.
+ */
+const CUBE = { x: 790, y: 200, size: 170 }
+const CABLES = [{ x: 795, y: 560 }, { x: 495, y: 470 }, { x: 1060, y: 545 }]
+const HANDS = [{ x: 380, y: 690 }, { x: 575, y: 690 }]
+const HEADS = [{ x: 495, y: 235 }, { x: 1060, y: 360 }]
 
 type RGB = [number, number, number]
 const BLUE: RGB = [90, 175, 255]
@@ -82,8 +85,7 @@ export const ThroneRig: React.FC<Props> = ({ state, opacity = 0.9, events = [], 
     const frame = (t: number) => {
       raf = requestAnimationFrame(frame)
       const s = stateRef.current
-      const k = Math.max(w / IMG_W, h / IMG_H)
-      const ox = (w - IMG_W * k) / 2, oy = (h - IMG_H * k) / 2
+      const { k, ox, oy } = fitBackdrop(w, h)
       const P = (p: { x: number; y: number }) => ({ x: ox + p.x * k, y: oy + p.y * k })
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, w, h)
@@ -95,18 +97,19 @@ export const ThroneRig: React.FC<Props> = ({ state, opacity = 0.9, events = [], 
       const working = s.phase === 'executing' || s.phase === 'streaming'
       const tone: RGB = s.errorLevel === 2 ? RED : s.phase === 'blocked' ? AMBER : solving ? GREEN : BLUE
 
-      // Hide the painted cube under the live one.
-      const cover = ctx.createRadialGradient(c.x, c.y, size * 0.2, c.x, c.y, size * 1.05)
-      cover.addColorStop(0, 'rgba(6,6,12,0.97)'); cover.addColorStop(0.5, 'rgba(6,6,12,0.88)'); cover.addColorStop(0.8, 'rgba(6,6,12,0.45)'); cover.addColorStop(1, 'rgba(6,6,12,0)')
+      // A soft pool of shadow in the lattice behind the cube, so it reads against the bright network (no painted cube to hide now).
+      const cover = ctx.createRadialGradient(c.x, c.y, size * 0.2, c.x, c.y, size * 0.95)
+      cover.addColorStop(0, 'rgba(4,8,6,0.75)'); cover.addColorStop(0.6, 'rgba(4,8,6,0.45)'); cover.addColorStop(1, 'rgba(4,8,6,0)')
       ctx.fillStyle = cover
-      ctx.beginPath(); ctx.arc(c.x, c.y, size * 1.05, 0, Math.PI * 2); ctx.fill()
+      ctx.beginPath(); ctx.arc(c.x, c.y, size * 0.95, 0, Math.PI * 2); ctx.fill()
 
       // Cables: from each throne socket to the cube's top edge. Light runs toward the cube while it works,
       // back from it while it checks, and the armrest cuffs light up when it is waiting on the owner.
-      const sources = [...CABLES.map(p => ({ ...P(p), kind: 'cable' as const })), ...HANDS.map(p => ({ ...P(p), kind: 'hand' as const })), { ...P(HEAD), kind: 'head' as const }]
+      const sources = [...CABLES.map(p => ({ ...P(p), kind: 'cable' as const })), ...HANDS.map(p => ({ ...P(p), kind: 'hand' as const })), ...HEADS.map(p => ({ ...P(p), kind: 'head' as const }))]
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'
       sources.forEach((src, i) => {
-        const to = { x: c.x + (src.x - c.x) * 0.18, y: c.y - size * 0.42 }
+        // into the cube's near face: from below to its bottom edge, from above to its top
+        const to = { x: c.x + (src.x - c.x) * 0.18, y: src.y > c.y ? c.y + size * 0.42 : c.y - size * 0.42 }
         const cx1 = (src.x + to.x) / 2 + (src.x < c.x ? -1 : src.x > c.x ? 1 : 0) * size * 0.25
         const cy1 = (src.y + to.y) / 2 + size * 0.2
         const at = (u: number) => ({ x: (1 - u) * (1 - u) * src.x + 2 * (1 - u) * u * cx1 + u * u * to.x, y: (1 - u) * (1 - u) * src.y + 2 * (1 - u) * u * cy1 + u * u * to.y })

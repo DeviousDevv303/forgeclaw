@@ -111,7 +111,7 @@ export function FileUploadButton({ onFileSelect, disabled }: FileUploadButtonPro
           justifyContent: 'center',
           transition: 'color 0.15s',
         }}
-        onMouseEnter={e => { if (!disabled) e.currentTarget.style.color = '#f97316' }}
+        onMouseEnter={e => { if (!disabled) e.currentTarget.style.color = '#34d399' }}
         onMouseLeave={e => { if (!disabled) e.currentTarget.style.color = '#666' }}
       >
         {reading ? '⏳' : '📎'}

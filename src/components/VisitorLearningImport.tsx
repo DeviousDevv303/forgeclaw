@@ -52,7 +52,7 @@ export function VisitorLearningImport() {
 
   return (
     <section style={box} aria-label="Visitor learning">
-      <div style={{ fontSize: '10px', color: '#f97316', letterSpacing: '2px', fontFamily: 'monospace', fontWeight: 'bold', marginBottom: '8px' }}>VISITORS · LEARNING & ERROR REPORTS</div>
+      <div style={{ fontSize: '10px', color: '#34d399', letterSpacing: '2px', fontFamily: 'monospace', fontWeight: 'bold', marginBottom: '8px' }}>VISITORS · LEARNING & ERROR REPORTS</div>
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
         <input aria-label="Relay owner key" type="password" value={ownerKey} onChange={e => setOwnerKey(e.target.value)} placeholder="relay owner key" style={{ flex: 1, minWidth: '160px', background: '#0a0a0a', color: '#ccc', border: '1px solid #222', borderRadius: '4px', padding: '8px', fontSize: '11px', fontFamily: 'monospace' }} />
         <button onClick={() => void importLearning()} disabled={!ownerKey} style={button}>IMPORT TO NEXUS</button>

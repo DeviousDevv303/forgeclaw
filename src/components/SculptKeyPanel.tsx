@@ -36,7 +36,7 @@ export function SculptKeyPanel() {
   return (
     <section aria-labelledby="sculpt-key-heading" style={{ marginTop: '8px', borderTop: '1px solid #1a1a1a', paddingTop: '14px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-        <label id="sculpt-key-heading" style={{ color: '#f97316', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 'bold', fontFamily: 'monospace' }}>Self-sculpt key</label>
+        <label id="sculpt-key-heading" style={{ color: '#34d399', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 'bold', fontFamily: 'monospace' }}>Self-sculpt key</label>
         <span style={{ color: unlocked ? '#22c55e' : '#ef4444', fontSize: '10px', fontFamily: 'monospace' }}>● {unlocked ? 'unlocked' : configured ? 'locked' : 'not set'}</span>
       </div>
       <div style={{ color: '#666', fontSize: '10px', lineHeight: 1.5, marginBottom: '8px' }}>
