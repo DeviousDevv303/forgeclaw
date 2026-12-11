@@ -43,6 +43,63 @@ describe('read-aloud stop: the 5-second hold', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1)
   })
 
+  it('with onTap: a short press taps, a full hold confirms without also tapping, sliding off does neither', () => {
+    vi.useFakeTimers()
+    const onConfirm = vi.fn()
+    const onTap = vi.fn()
+    render(<HoldToConfirmButton onTap={onTap} onConfirm={onConfirm} holdMs={5000}>⏸</HoldToConfirmButton>)
+    const button = screen.getByRole('button', { name: '⏸' })
+
+    // Tap = pause/resume.
+    fireEvent.pointerDown(button)
+    vi.advanceTimersByTime(200)
+    fireEvent.pointerUp(button)
+    expect(onTap).toHaveBeenCalledTimes(1)
+    expect(onConfirm).not.toHaveBeenCalled()
+
+    // A 4.9 s hold released on the button is still a tap, never a stop.
+    fireEvent.pointerDown(button)
+    vi.advanceTimersByTime(4_900)
+    fireEvent.pointerUp(button)
+    expect(onTap).toHaveBeenCalledTimes(2)
+    expect(onConfirm).not.toHaveBeenCalled()
+
+    // Full hold = stop; releasing afterwards must not also pause/resume.
+    fireEvent.pointerDown(button)
+    vi.advanceTimersByTime(5_000)
+    fireEvent.pointerUp(button)
+    expect(onConfirm).toHaveBeenCalledTimes(1)
+    expect(onTap).toHaveBeenCalledTimes(2)
+
+    // Finger slides off, or the OS cancels the touch: nothing, and no late stop.
+    fireEvent.pointerDown(button)
+    vi.advanceTimersByTime(1_000)
+    fireEvent.pointerLeave(button)
+    fireEvent.pointerUp(button)
+    fireEvent.pointerDown(button)
+    vi.advanceTimersByTime(1_000)
+    fireEvent.pointerCancel(button)
+    vi.advanceTimersByTime(10_000)
+    expect(onTap).toHaveBeenCalledTimes(2)
+    expect(onConfirm).toHaveBeenCalledTimes(1)
+
+    // Keyboard: short Enter taps, held Enter stops.
+    fireEvent.keyDown(button, { key: 'Enter' })
+    fireEvent.keyUp(button, { key: 'Enter' })
+    expect(onTap).toHaveBeenCalledTimes(3)
+    fireEvent.keyDown(button, { key: 'Enter' })
+    vi.advanceTimersByTime(5_000)
+    fireEvent.keyUp(button, { key: 'Enter' })
+    expect(onConfirm).toHaveBeenCalledTimes(2)
+    expect(onTap).toHaveBeenCalledTimes(3)
+  })
+
+  it('App: tap on the speaking message pauses/resumes, the hold stops', () => {
+    const src = readFileSync(`${process.cwd()}/src/App.tsx`, 'utf8')
+    expect(src).toMatch(/<HoldToConfirmButton onTap=\{\(\) => handleSpeak\(msg\.id, msg\.content\)\} onConfirm=\{\(\) => speech\.stop\(\)\} holdMs=\{5000\}/)
+    expect(src).toMatch(/if \(speakingId === id\) \{ if \(speech\.isPaused\(\)\) speech\.resume\(\); else speech\.pause\(\); return \}/)
+  })
+
   it('App wires the speaking state to a 5-second hold and leaves play a plain button', () => {
     const src = readFileSync(`${process.cwd()}/src/App.tsx`, 'utf8')
     // The speaking message renders the hold-to-confirm stop at exactly 5,000 ms…

@@ -14,6 +14,15 @@
  * What this cannot do: another app (ChatGPT, etc.) taking audio focus is handled by the OS, and a
  * web page has no event for it. ForgeClaw can only stop its own speech on its own events.
  *
+ * Pause / resume / stop (owner, 2026-12-11, reconciling Manus PR #556 with the 2026-12-10 hold-to-stop):
+ *  - a tap on the speaking message pauses it, a tap on the paused message resumes it;
+ *  - only a deliberate 5-second hold stops it (the hold lives in the UI, not here).
+ * Pause is NOT the engine's native pause(): Chrome on Android does not honour
+ * speechSynthesis.pause() (it is ignored or acts as a cancel), which would make the button lie.
+ * Instead pause() cancels and remembers which sentence chunk was playing; resume() re-enqueues from
+ * the start of that chunk. It behaves the same on every engine; the cost is that resume repeats
+ * the current sentence (at most ~220 chars) instead of continuing mid-word.
+ *
  * Long text is split into sentence-sized chunks. Chrome's speech engine silently drops a single
  * long utterance after ~15 s; short chunks avoid that without the pause/resume keep-alive hack.
  *
@@ -42,8 +51,10 @@ export interface SpeechUtteranceLike {
 export interface SpeechControllerDeps {
   synth: SpeechSynthLike
   createUtterance: (text: string) => SpeechUtteranceLike
-  /** Called with the active message id, or null when nothing is speaking. */
+  /** Called with the active message id, or null when nothing is speaking. A paused read-aloud keeps its id. */
   onChange?: (id: string | null) => void
+  /** Called when the active read-aloud is paused (true) or resumed / ended (false). */
+  onPausedChange?: (paused: boolean) => void
   /** Timer seam for tests. */
   schedule?: (fn: () => void, ms: number) => unknown
 }
@@ -156,42 +167,44 @@ export function createSpeechController(deps: SpeechControllerDeps) {
   let token = 0
   // Holding references stops browsers garbage-collecting in-flight utterances.
   const inflight = new Set<SpeechUtteranceLike>()
+  // The active read-aloud: its chunks, the chunk to (re)start from, and its options (for resume).
+  let chunks: string[] = []
+  let position = 0
+  let activeOptions: SpeakOptions = {}
+  let paused = false
+
+  const setPaused = (value: boolean) => {
+    if (paused === value) return
+    paused = value
+    deps.onPausedChange?.(value)
+  }
 
   const setCurrent = (id: string | null) => {
+    if (id === null) setPaused(false)
     if (currentId === id) return
     currentId = id
     deps.onChange?.(id)
   }
 
-  /** Stop whatever is speaking. Safe to call at any time, including when idle. */
+  /** Stop whatever is speaking or paused. Safe to call at any time, including when idle. */
   function stop(): void {
     token += 1
     deps.synth.cancel()
     inflight.clear()
+    chunks = []
+    position = 0
     setCurrent(null)
   }
 
-  /** Speak `text` for message `id`, stopping anything already speaking. Returns false when there is nothing to say. */
-  function speak(id: string, text: string, options: SpeakOptions = {}): boolean {
-    // Two start paths, because the owner's first click used to be silent:
-    //  - REPLACING a live read-aloud needs a real cancel(), and Chrome re-suspends the engine in
-    //    the gap right after one, so that path keeps the settle delay before enqueueing.
-    //  - On an IDLE engine there is nothing to cancel. The old code cancelled anyway and then
-    //    waited 150 ms: Chrome/Android drops the utterance enqueued behind a cancel() (and the
-    //    timer moves it out of the click's user-activation window), the jam retry repeated the
-    //    same cancel-then-speak and gave up silently — dead first click, working second click.
-    //    So an idle start enqueues immediately, inside the gesture, with no cancel in front of it.
-    const replacing = currentId !== null || inflight.size > 0
+  /**
+   * Enqueue chunks[from..] under a fresh token. `delayed` is the replace path (a live read-aloud was
+   * just cancelled, so wait START_DELAY_MS); otherwise enqueue immediately, inside the gesture.
+   */
+  function run(from: number, delayed: boolean): void {
     token += 1
     const mine = token
-    inflight.clear()
-    if (replacing) deps.synth.cancel()
-    setCurrent(null)
-
-    const chunks = splitForSpeech(text)
-    if (!chunks.length) return false
-    setCurrent(id)
-
+    const options = activeOptions
+    const list = chunks
     let started = false
     let retried = false
     let finished = false
@@ -199,28 +212,37 @@ export function createSpeechController(deps: SpeechControllerDeps) {
       if (mine !== token || finished) return
       finished = true
       inflight.clear()
+      chunks = []
+      position = 0
       setCurrent(null)
       options.onDone?.()
     }
+    if (from >= list.length) { finish(); return }
     const enqueueAll = () => {
-      chunks.forEach((chunk, index) => {
-        const utterance = deps.createUtterance(chunk)
+      for (let index = from; index < list.length; index += 1) {
+        const utterance = deps.createUtterance(list[index])
         if (options.voice) utterance.voice = options.voice
         if (options.rate) utterance.rate = options.rate
-        if (index === 0) utterance.onstart = () => { started = true }
+        utterance.onstart = () => {
+          if (mine !== token) return
+          if (index === from) started = true
+          position = index
+        }
         utterance.onend = () => {
           inflight.delete(utterance)
-          if (index === chunks.length - 1) finish()
+          if (mine !== token) return
+          position = index + 1
+          if (index === list.length - 1) finish()
         }
         utterance.onerror = () => {
-          // Errors after stop() (cancel/interrupt) belong to an older run and are ignored.
+          // Errors after stop()/pause() (cancel/interrupt) belong to an older run and are ignored.
           if (mine !== token) return
           deps.synth.cancel()
           finish()
         }
         inflight.add(utterance)
         deps.synth.speak(utterance)
-      })
+      }
     }
     const armJamWatchdog = () => {
       schedule(() => {
@@ -241,7 +263,7 @@ export function createSpeechController(deps: SpeechControllerDeps) {
       }, JAM_RETRY_MS)
     }
 
-    if (replacing) {
+    if (delayed) {
       schedule(() => {
         if (mine !== token) return
         try {
@@ -259,14 +281,58 @@ export function createSpeechController(deps: SpeechControllerDeps) {
         enqueueAll()
       } catch {
         finish()
-        return true
+        return
       }
       armJamWatchdog()
     }
+  }
+
+  /** Speak `text` for message `id`, stopping anything already speaking. Returns false when there is nothing to say. */
+  function speak(id: string, text: string, options: SpeakOptions = {}): boolean {
+    // Two start paths, because the owner's first click used to be silent:
+    //  - REPLACING a live read-aloud needs a real cancel(), and Chrome re-suspends the engine in
+    //    the gap right after one, so that path keeps the settle delay before enqueueing.
+    //  - On an IDLE engine there is nothing to cancel. The old code cancelled anyway and then
+    //    waited 150 ms: Chrome/Android drops the utterance enqueued behind a cancel() (and the
+    //    timer moves it out of the click's user-activation window), the jam retry repeated the
+    //    same cancel-then-speak and gave up silently — dead first click, working second click.
+    //    So an idle start enqueues immediately, inside the gesture, with no cancel in front of it.
+    //    A PAUSED read-aloud was already cancelled at pause time, so it counts as idle here.
+    const replacing = (currentId !== null && !paused) || inflight.size > 0
+    token += 1
+    inflight.clear()
+    if (replacing) deps.synth.cancel()
+    setCurrent(null)
+
+    const next = splitForSpeech(text)
+    if (!next.length) return false
+    chunks = next
+    position = 0
+    activeOptions = options
+    setCurrent(id)
+    run(0, replacing)
     return true
   }
 
-  return { speak, stop, current: () => currentId }
+  /** Pause the active read-aloud, keeping its place (the chunk that was playing). No-op when idle or paused. */
+  function pause(): boolean {
+    if (currentId === null || paused) return false
+    token += 1 // the cancelled utterances' callbacks must not move the position or finish the run
+    deps.synth.cancel()
+    inflight.clear()
+    setPaused(true)
+    return true
+  }
+
+  /** Resume a paused read-aloud from the start of the chunk it was on. Call inside the tap: it speaks immediately. */
+  function resume(): boolean {
+    if (currentId === null || !paused) return false
+    setPaused(false)
+    run(position, false)
+    return true
+  }
+
+  return { speak, stop, pause, resume, current: () => currentId, isPaused: () => paused }
 }
 
 export type SpeechController = ReturnType<typeof createSpeechController>

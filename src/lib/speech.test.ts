@@ -6,6 +6,7 @@ function harness() {
   const events: string[] = []
   const timers: Array<{ fn: () => void; ms: number; done: boolean }> = []
   let cancels = 0
+  let resumes = 0
   let failSpeak = false
   const synth = {
     speak: (u: SpeechUtteranceLike) => {
@@ -13,10 +14,12 @@ function harness() {
       spoken.push({ text: (u as { text?: string }).text ?? '', u })
     },
     cancel: () => { cancels += 1 },
-    resume: () => {},
+    resume: () => { resumes += 1 },
   }
+  const pausedEvents: boolean[] = []
   const controller = createSpeechController({
     synth,
+    onPausedChange: p => pausedEvents.push(p),
     createUtterance: text => ({ text }) as SpeechUtteranceLike,
     onChange: id => events.push(String(id)),
     schedule: (fn, ms) => { timers.push({ fn, ms, done: false }); return timers.length - 1 },
@@ -28,7 +31,7 @@ function harness() {
       if (!t.done && t.ms <= upToMs) { t.done = true; t.fn() }
     }
   }
-  return { controller, spoken, events, timers, flush, cancels: () => cancels, failNextSpeaks: () => { failSpeak = true } }
+  return { controller, spoken, events, timers, flush, pausedEvents, cancels: () => cancels, resumes: () => resumes, failNextSpeaks: () => { failSpeak = true } }
 }
 
 describe('splitForSpeech', () => {
@@ -225,5 +228,89 @@ describe('speech controller', () => {
     h.flush(150)
     first.onerror?.({ error: 'interrupted' })
     expect(done).toBe(0)
+  })
+})
+
+// Tap pauses, tap resumes, only the 5-second hold (UI) stops: owner 2026-12-11, replaces PR #556.
+describe('speech controller: pause / resume', () => {
+  const story = Array.from({ length: 6 }, (_, i) => `Sentence number ${i + 1} of the bedtime story, long enough that a few of them fill one spoken chunk on their own.`).join(' ')
+  const texts = (h: ReturnType<typeof harness>) => h.spoken.map(s => s.text)
+
+  it('pause keeps the message active and cancels; resume restarts from the chunk that was playing', () => {
+    const h = harness()
+    h.controller.speak('a', story)
+    const chunks = splitForSpeech(story)
+    expect(chunks.length).toBeGreaterThan(2)
+    expect(texts(h)).toEqual(chunks)
+    // Chunk 0 plays and ends, chunk 1 starts — then the tap.
+    h.spoken[0].u.onstart?.(); h.spoken[0].u.onend?.()
+    h.spoken[1].u.onstart?.()
+    const cancelsBefore = h.cancels()
+    expect(h.controller.pause()).toBe(true)
+    expect(h.cancels()).toBe(cancelsBefore + 1)
+    expect(h.controller.current()).toBe('a')
+    expect(h.controller.isPaused()).toBe(true)
+    expect(h.pausedEvents).toEqual([true])
+    // The engine reports the cancel as an error/end on the old utterances: ignored, still paused.
+    h.spoken[1].u.onerror?.({ error: 'interrupted' })
+    h.spoken[chunks.length - 1].u.onend?.()
+    expect(h.controller.current()).toBe('a')
+    expect(h.controller.isPaused()).toBe(true)
+
+    const before = h.spoken.length
+    expect(h.controller.resume()).toBe(true)
+    // Immediate (inside the tap), from chunk 1 — not from the top, not from chunk 2.
+    expect(texts(h).slice(before)).toEqual(chunks.slice(1))
+    expect(h.controller.isPaused()).toBe(false)
+    expect(h.pausedEvents).toEqual([true, false])
+  })
+
+  it('pausing before the first chunk starts does not let the jam watchdog restart it', () => {
+    const h = harness()
+    h.controller.speak('a', 'One. Two.')
+    h.controller.pause()
+    const before = h.spoken.length
+    h.flush()
+    expect(h.spoken.length).toBe(before)
+    expect(h.controller.current()).toBe('a')
+    expect(h.controller.isPaused()).toBe(true)
+  })
+
+  it('a resumed read-aloud finishes normally and fires onDone exactly once', () => {
+    const h = harness()
+    let done = 0
+    h.controller.speak('a', 'Only sentence.', { onDone: () => { done += 1 } })
+    h.spoken[0].u.onstart?.()
+    h.controller.pause()
+    h.controller.resume()
+    const last = h.spoken[h.spoken.length - 1]
+    last.u.onstart?.(); last.u.onend?.()
+    expect(done).toBe(1)
+    expect(h.controller.current()).toBe(null)
+    expect(h.controller.isPaused()).toBe(false)
+  })
+
+  it('stop() while paused (the hold, or the mic) clears everything', () => {
+    const h = harness()
+    h.controller.speak('a', 'One. Two.')
+    h.controller.pause()
+    h.controller.stop()
+    expect(h.controller.current()).toBe(null)
+    expect(h.controller.isPaused()).toBe(false)
+    expect(h.controller.resume()).toBe(false)
+  })
+
+  it('pause and resume are no-ops when idle, and starting another message while paused replaces it immediately', () => {
+    const h = harness()
+    expect(h.controller.pause()).toBe(false)
+    expect(h.controller.resume()).toBe(false)
+    h.controller.speak('a', 'Story A.')
+    h.controller.pause()
+    const before = h.spoken.length
+    h.controller.speak('b', 'Story B.')
+    // A paused read-aloud was already cancelled, so B starts inside the tap, no settle delay.
+    expect(texts(h).slice(before)).toEqual(['Story B.'])
+    expect(h.controller.current()).toBe('b')
+    expect(h.controller.isPaused()).toBe(false)
   })
 })
