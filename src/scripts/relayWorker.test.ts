@@ -379,6 +379,91 @@ describe('relay capture-all (every event reaches one private place)', () => {
   })
 })
 
+describe('capture events and stored records are sealed at rest (owner ruling 2026-12-11)', () => {
+  const KEY_B64 = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, i) => 32 - i)))
+  type Entry = { value: string; expiration?: number }
+  const store = () => {
+    const m = new Map<string, Entry>()
+    const LEARN = {
+      get: async (k: string) => m.get(k)?.value ?? null,
+      put: async (k: string, v: string, o: { expiration?: number } = {}) => { m.set(k, { value: v, expiration: o.expiration }) },
+      delete: async (k: string) => { m.delete(k) },
+      list: async ({ prefix }: { prefix: string }) => ({ keys: [...m.keys()].filter(k => k.startsWith(prefix)).sort().map(name => ({ name, expiration: m.get(name)!.expiration })), list_complete: true }),
+    }
+    return { m, LEARN }
+  }
+  const open = async (sealed: string) => {
+    const bytes = Uint8Array.from(atob(sealed.slice(SEALED_PREFIX.length)), c => c.charCodeAt(0))
+    const aes = await crypto.subtle.importKey('raw', Uint8Array.from(atob(KEY_B64), c => c.charCodeAt(0)), 'AES-GCM', false, ['decrypt'])
+    const packed = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12) }, aes, bytes.subarray(12))
+    return new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()
+  }
+  const sigOf = async (record: Record<string, unknown>) => {
+    const k = await crypto.subtle.importKey('raw', new TextEncoder().encode('owner-key-test'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    return [...new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(canonicalRecord(record))))].map(b => b.toString(16).padStart(2, '0')).join('')
+  }
+  const capture = (e: Record<string, unknown>, event: unknown) => worker.fetch(req('/v1/capture', { method: 'POST', body: JSON.stringify({ event }), headers: { Authorization: 'Bearer owner-key-test' } }), env(e))
+  const reseal = (e: Record<string, unknown>, prefix: string, auth = 'owner-key-test') => worker.fetch(req(`/v1/owner/reseal?prefix=${prefix}`, { method: 'POST', headers: { Authorization: `Bearer ${auth}` } }), env(e))
+
+  it('a new capture event stores input/result sealed, signed, openable with the key', async () => {
+    const { m, LEARN } = store()
+    const e = { OWNER_KEY: 'owner-key-test', FAMILY_CODE: 'lighthouse7', PAYLOAD_KEY: KEY_B64, LEARN }
+    expect((await capture(e, { channel: 'chat', input: 'PHASE 1 — ASSUMPTIONS typed by the owner', result: 'the answer', context: 'channel=chat' })).status).toBe(202)
+    const raw = [...m.values()][0].value
+    expect(raw).not.toContain('ASSUMPTIONS')
+    expect(raw).not.toContain('the answer')
+    const record = JSON.parse(raw) as { sealed: string; sig: string; event: { input: string; result: string; context: string } }
+    expect(record.sealed).toBe('sealed')
+    expect(await open(record.event.input)).toBe('PHASE 1 — ASSUMPTIONS typed by the owner')
+    expect(await open(record.event.result)).toBe('the answer')
+    expect(record.event.context).toBe('channel=chat')
+    expect(record.sig).toBe(await sigOf(record))
+  })
+
+  it('without a usable key a new event is withheld, never stored plain', async () => {
+    const { m, LEARN } = store()
+    expect((await capture({ OWNER_KEY: 'owner-key-test', FAMILY_CODE: 'lighthouse7', LEARN }, { channel: 'chat', input: 'private words', result: 'reply' })).status).toBe(202)
+    const raw = [...m.values()][0].value
+    expect(raw).not.toContain('private words')
+    expect(JSON.parse(raw).sealed).toBe('withheld')
+  })
+
+  it('reseal seals plain stored code and capture records, re-signs them, keeps expirations, and leaves visitor records alone', async () => {
+    const { m, LEARN } = store()
+    const plainCode = { v: 2, id: 'code-1', kind: 'code', member: 'owner', model: 'm', messages: [{ role: 'system', content: 'PHASE 1 — ASSUMPTIONS (framework)' }, { role: 'user', content: 'fix it' }], result: 'ok', ts: '2026-12-10T00:00:00Z', sig: 'old' }
+    const plainCap = { v: 1, kind: 'event', id: 'c1', ts: '2026-12-10T00:00:00Z', member: 'owner', event: { channel: 'chat', input: 'PHASE 1 — ASSUMPTIONS pasted', result: 'r' }, sig: 'old' }
+    const visitor = { v: 2, id: 'v1', kind: 'answer', task: 'visitor task', result: 'x', sig: 'keep' }
+    await LEARN.put('learn:2026-12-10:code-1', JSON.stringify(plainCode), { expiration: 1_900_000_000 })
+    await LEARN.put('learn:2026-12-10:v1', JSON.stringify(visitor), { expiration: 1_900_000_001 })
+    await LEARN.put('cap:2026-12-10:c1', JSON.stringify(plainCap), { expiration: 1_900_000_002 })
+    const e = { OWNER_KEY: 'owner-key-test', FAMILY_CODE: 'lighthouse7', PAYLOAD_KEY: KEY_B64, LEARN }
+    expect(await (await reseal(e, 'learn:')).json()).toMatchObject({ scanned: 2, resealed: 1, complete: true })
+    expect(await (await reseal(e, 'cap:')).json()).toMatchObject({ scanned: 1, resealed: 1 })
+    const code = JSON.parse(m.get('learn:2026-12-10:code-1')!.value) as Record<string, unknown> & { messages: Array<{ content: string }> }
+    expect(await open(code.messages[0].content)).toBe('PHASE 1 — ASSUMPTIONS (framework)')
+    expect(code.messages[1].content).toBe('fix it')
+    expect(code.sig).toBe(await sigOf(code))
+    expect(m.get('learn:2026-12-10:code-1')!.expiration).toBe(1_900_000_000)
+    const cap = JSON.parse(m.get('cap:2026-12-10:c1')!.value) as Record<string, unknown> & { event: { input: string } }
+    expect(await open(cap.event.input)).toBe('PHASE 1 — ASSUMPTIONS pasted')
+    expect(cap.sig).toBe(await sigOf(cap))
+    expect(m.get('cap:2026-12-10:c1')!.expiration).toBe(1_900_000_002)
+    expect(m.get('learn:2026-12-10:v1')!.value).toBe(JSON.stringify(visitor))
+    // A second pass finds nothing left to seal.
+    expect(await (await reseal(e, 'learn:')).json()).toMatchObject({ resealed: 0 })
+    expect([...m.values()].map(x => x.value).join('')).not.toContain('ASSUMPTIONS')
+  })
+
+  it('reseal needs the owner key, and changes nothing without a payload key', async () => {
+    const { m, LEARN } = store()
+    const plainCap = { v: 1, kind: 'event', id: 'c1', ts: 't', member: 'owner', event: { input: 'plain', result: 'r' }, sig: 's' }
+    await LEARN.put('cap:t:c1', JSON.stringify(plainCap))
+    expect((await reseal({ OWNER_KEY: 'owner-key-test', FAMILY_CODE: 'lighthouse7', PAYLOAD_KEY: KEY_B64, LEARN }, 'cap:', 'lighthouse7')).status).toBe(401)
+    expect((await reseal({ OWNER_KEY: 'owner-key-test', FAMILY_CODE: 'lighthouse7', LEARN }, 'cap:')).status).toBe(503)
+    expect(m.get('cap:t:c1')!.value).toBe(JSON.stringify(plainCap))
+  })
+})
+
 describe('relay corpus status (the panel reflects the real pipeline)', () => {
   const store = () => {
     const m = new Map<string, string>()

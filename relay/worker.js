@@ -516,7 +516,10 @@ async function captureEvent(request, env, cors) {
   if (!event || typeof event !== 'object' || Array.isArray(event)) return json({ error: 'event must be an object' }, 400, cors)
   const ts = new Date().toISOString()
   const id = crypto.randomUUID().slice(0, 12)
-  const record = { v: 1, kind: 'event', id, ts, member, event }
+  // Sealed at rest (owner ruling 2026-12-11, second pass of #567): what was typed and what came back are sealed with
+  // PAYLOAD_KEY; with no usable key they are withheld, never stored plain. Every device's events, the family's too.
+  const atRest = await sealEventFields(env, event, { failClosed: true })
+  const record = { v: 1, kind: 'event', id, ts, member, event: atRest.event, ...(atRest.state !== 'none' ? { sealed: atRest.state } : {}) }
   record.sig = await hmacHex(env.OWNER_KEY, canonicalRecord(record))
   await env.LEARN.put(`cap:${ts}:${id}`, JSON.stringify(record), { expirationTtl: CAPTURE_TTL_S })
   return json({ ok: true, id }, 202, cors)
@@ -992,6 +995,88 @@ export async function sealSystemMessages(env, messages) {
   return { messages: out, state: withheld ? 'withheld' : 'sealed' }
 }
 
+/** The capture-event fields that carry what a person typed and what came back. */
+export const SEALED_EVENT_FIELDS = ['input', 'result']
+export const EVENT_FIELD_WITHHELD = '[withheld: the relay had no usable PAYLOAD_KEY, and it is never stored plain]'
+
+/**
+ * A copy of a capture event with its input/result sealed. failClosed: with no usable key the text is withheld (new
+ * captures); without it the event is returned unchanged and state is 'no-key' (the reseal pass, which must never
+ * destroy a stored record it cannot seal).
+ */
+export async function sealEventFields(env, event, { failClosed }) {
+  if (!event || typeof event !== 'object') return { event, state: 'none' }
+  const plain = SEALED_EVENT_FIELDS.filter(f => typeof event[f] === 'string' && event[f] && !event[f].startsWith(SEALED_PREFIX))
+  if (!plain.length) return { event, state: 'none' }
+  const key = await payloadCryptoKey(env)
+  if (!key && !failClosed) return { event, state: 'no-key' }
+  const out = { ...event }
+  let withheld = false
+  for (const f of plain) {
+    let sealed = null
+    if (key) { try { sealed = await sealAtRest(event[f], key) } catch { sealed = null } }
+    if (sealed) out[f] = sealed
+    else if (failClosed) { out[f] = EVENT_FIELD_WITHHELD; withheld = true }
+    else return { event, state: 'no-key' }
+  }
+  return { event: out, state: withheld ? 'withheld' : 'sealed' }
+}
+
+/**
+ * Seal one stored record's plain fields (owner ruling 2026-12-11: records captured before #567 sit in KV in plain
+ * text). Code records: system messages. Capture events: input/result. Returns the new record (re-signed with
+ * OWNER_KEY), or null when nothing needed sealing. Never withholds: a record that cannot be sealed stays as it is.
+ */
+export async function resealRecord(env, record) {
+  if (!record || typeof record !== 'object') return null
+  let next = null
+  if (record.kind === 'code' && Array.isArray(record.messages)) {
+    const plainSystem = record.messages.some(m => m && m.role === 'system' && typeof m.content === 'string' && m.content && !m.content.startsWith(SEALED_PREFIX) && m.content !== SYSTEM_WITHHELD)
+    if (!plainSystem || !(await payloadCryptoKey(env))) return null
+    const atRest = await sealSystemMessages(env, record.messages)
+    if (atRest.state !== 'sealed') return null
+    next = { ...record, messages: atRest.messages, system: 'sealed' }
+  } else if (record.kind === 'event') {
+    const atRest = await sealEventFields(env, record.event, { failClosed: false })
+    if (atRest.state !== 'sealed') return null
+    next = { ...record, event: atRest.event, sealed: 'sealed' }
+  } else {
+    return null
+  }
+  delete next.sig
+  next.sig = await hmacHex(env.OWNER_KEY, canonicalRecord(next))
+  return next
+}
+
+/**
+ * POST /v1/owner/reseal?prefix=learn:|cap:&cursor=… (owner key): seal the plain records already in LEARN, one page
+ * (up to 200 keys) per call, keeping each key's expiration. Visitor answer/research records are not touched (the
+ * in-app importer reads them). 503 without PAYLOAD_KEY: nothing is changed rather than anything withheld.
+ */
+async function resealStored(request, env, cors, url) {
+  if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405, cors)
+  if (!env.OWNER_KEY || !sameSecret(request.headers.get('Authorization') || '', `Bearer ${env.OWNER_KEY}`)) return json({ error: 'owner key required' }, 401, cors)
+  if (!env.LEARN) return json({ error: 'learning store is not configured' }, 503, cors)
+  if (!(await payloadCryptoKey(env))) return json({ error: 'payload encryption is not configured; nothing was changed' }, 503, cors)
+  const prefix = url.searchParams.get('prefix') || 'learn:'
+  if (prefix !== 'learn:' && prefix !== 'cap:') return json({ error: 'prefix must be learn: or cap:' }, 400, cors)
+  const list = await env.LEARN.list({ prefix, limit: 200, cursor: url.searchParams.get('cursor') || undefined })
+  let scanned = 0
+  let resealed = 0
+  for (const key of list.keys) {
+    scanned++
+    const value = await env.LEARN.get(key.name)
+    if (!value) continue
+    let record
+    try { record = JSON.parse(value) } catch { continue }
+    const next = await resealRecord(env, record)
+    if (!next) continue
+    await env.LEARN.put(key.name, JSON.stringify(next), key.expiration ? { expiration: key.expiration } : {})
+    resealed++
+  }
+  return json({ prefix, scanned, resealed, complete: list.list_complete !== false, cursor: list.cursor || null }, 200, cors)
+}
+
 /**
  * Capture one completed coding call as a signed kind:"code" record in LEARN, keyed
  * learn:<ts>:<id> exactly like visitor learning and signed with OWNER_KEY over the same
@@ -1395,6 +1480,7 @@ export default {
       if (request.method === 'GET' && url.pathname === '/v1/owner/key') return await provisionOwnerKey(request, env, cors)
       if (request.method === 'POST' && url.pathname === '/v1/capture') return await captureEvent(request, env, cors)
       if (request.method === 'GET' && url.pathname === '/v1/capture/export') return await exportCapture(request, env, cors, url)
+      if (url.pathname === '/v1/owner/reseal') return await resealStored(request, env, cors, url)
       if (request.method === 'GET' && url.pathname === '/v1/corpus/status') return await corpusStatus(request, env, cors)
       if (request.method === 'GET' && url.pathname === '/v1/payload-key') return await payloadKey(request, env, cors)
       if (request.method === 'PUT' && url.pathname === '/v1/owner/family-profile') return await putFamilyProfile(request, env, cors)
