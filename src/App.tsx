@@ -138,6 +138,7 @@ import { resolveAnthropicModel } from './lib/ai/providers/anthropicProvider'
 import { diagKeyFormat } from './lib/diagKeyFormat'
 import { isToolFailureOutput } from './lib/toolOutcome'
 import { cleanForSpeech, createSpeechController, type SpeechSynthLike, type SpeechUtteranceLike } from './lib/speech'
+import { createVoiceLoop, type VoiceReason, type VoiceRecognizer, type VoiceState } from './lib/voiceMode'
 import { answerLineage, answerOutcome } from './lib/nexusConvergence'
 import { learningRunId, outcomeFromToolOutput, recordLearningEvent, recordVerifiedProposal, setLearningSink, type DistributiveOmit, type LearningEventInput, type LearningLineage, type VerifiedProposalInput } from './lib/learningEvents'
 import { routeLiveDataQuestion } from './lib/liveDataRouting'
@@ -235,7 +236,7 @@ import { acknowledgeChannelCalls, CHANNEL_CALL_POLL_MS, fetchNewChannelCalls, me
 /** Shown when the free model, /sculpt or /patch is used with no GitHub token: all three run on GitHub Actions. */
 const GITHUB_TOKEN_REQUIRED_MESSAGE = '⚠️ GitHub token required: the free Qwen model, /sculpt and /patch all run on GitHub Actions and need a GitHub token to dispatch. Add your token in Settings → GitHub, then try again.'
 import { isSendableImage, rememberAttachedImage, VISION_POLICY, visionUnavailableReply } from './lib/imageInput'
-import { blobToDataUrl, isAudioAttachment, MAX_AUDIO_BYTES, micErrorKind, pickRecorderMimeType, recognitionServiceDeadEnd, recorderSupported } from './lib/audioInput'
+import { blobToDataUrl, diagnoseRecognition, formatRecognitionTrace, isAudioAttachment, MAX_AUDIO_BYTES, micErrorKind, pickRecorderMimeType, readMicPermission, recognitionServiceDeadEnd, recorderSupported, type RecognitionTrace } from './lib/audioInput'
 import { formatVoiceMessageTranscript, runAudioTranscription } from './lib/audioTranscribe'
 import type { GithubRequest } from './lib/githubPublish'
 import { SculptKeyPanel } from './components/SculptKeyPanel'
@@ -795,6 +796,15 @@ function App() {
   const [dictationError, setDictationError] = useState('')
   const dictationRef = useRef<{ stop: () => void } | null>(null)
   const dictationBaseRef = useRef('')
+  // The site's mic permission as last read. A recognizer that says not-allowed, or dies without
+  // opening the mic, while THIS is granted is the speech service's own permission (Android:
+  // the Google app's), not the site's — the diagnosis below needs the difference.
+  const micPermissionRef = useRef<RecognitionTrace['sitePermission']>('unknown')
+  const refreshMicPermission = () => { void readMicPermission(typeof navigator !== 'undefined' ? navigator : undefined).then(state => { micPermissionRef.current = state }) }
+  useEffect(refreshMicPermission, [])
+  // Set when the user's own tap stops dictation, so a session that ends with no words because
+  // the user stopped it is not reported as a failure.
+  const dictationUserStopRef = useRef(false)
   const dictationErrorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const showDictationError = (message: string) => {
     if (dictationErrorTimerRef.current) clearTimeout(dictationErrorTimerRef.current)
@@ -811,8 +821,11 @@ function App() {
   }, [])
   const speechSupported = typeof window !== 'undefined' && !!((window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition || (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition)
   const toggleDictation = () => {
-    if (dictating) { dictationRef.current?.stop(); return }
+    if (dictating) { dictationUserStopRef.current = true; dictationRef.current?.stop(); return }
     if (recording) { recorderRef.current?.stop(); return }
+    // One mic owner at a time: dictating ends voice mode.
+    if (voiceLoop.state().phase !== 'off') voiceLoop.stop()
+    refreshMicPermission()
     const w = window as unknown as {
       SpeechRecognition?: new () => {
         lang: string; interimResults: boolean; continuous: boolean
@@ -848,12 +861,23 @@ function App() {
     rec.interimResults = true
     rec.continuous = true
     dictationBaseRef.current = input ? (input.endsWith(' ') ? input : `${input} `) : ''
+    dictationUserStopRef.current = false
+    // The session's own evidence (owner fact 2026-12-10: dictation has never worked on the
+    // owner's Android Chrome with the mic allowed). Which stages the service reached is the
+    // diagnosis; see diagnoseRecognition.
+    const trace: RecognitionTrace = { events: [], heardChars: 0, durationMs: 0, sitePermission: micPermissionRef.current }
+    const startedAt = Date.now()
+    const stages = rec as unknown as Record<'onstart' | 'onaudiostart' | 'onsoundstart' | 'onspeechstart', (() => void) | null>
+    for (const stage of ['start', 'audiostart', 'soundstart', 'speechstart'] as const) {
+      stages[`on${stage}`] = () => { if (dictationRef.current === rec) trace.events.push(stage) }
+    }
     rec.onresult = event => {
       // A session invalidated by a send or an unmount ignores results entirely — a stopping
       // recognizer may still deliver one final result, and it must not write text back.
       if (dictationRef.current !== rec) return
       let text = ''
       for (let i = 0; i < event.results.length; i++) text += event.results[i][0].transcript
+      trace.heardChars = text.trim().length
       setInput(dictationBaseRef.current + text)
     }
     rec.onend = () => {
@@ -862,11 +886,22 @@ function App() {
       // while session 2's mic is hot (and its results then die on the identity check below).
       if (dictationRef.current !== rec) return
       setDictating(false); dictationRef.current = null
+      // A session that ended on its own with no words and no error used to end in silence —
+      // the "button is dead" report. Say what the session showed instead.
+      if (trace.heardChars === 0 && !dictationUserStopRef.current) {
+        trace.events.push('end')
+        trace.durationMs = Date.now() - startedAt
+        const diagnosis = diagnoseRecognition(trace)
+        if (diagnosis === 'serviceMic' && canFallBackToRecording()) { void startRecording(); return }
+        showDictationError(recognitionDiagnosisText(diagnosis, formatRecognitionTrace(trace)))
+      }
     }
     rec.onerror = event => {
       if (dictationRef.current !== rec) return // a dead session's error is not the live one's
       setDictating(false); dictationRef.current = null
       const code = event?.error || ''
+      trace.events.push(`error:${code || 'unknown'}`)
+      trace.durationMs = Date.now() - startedAt
       if (code === 'aborted') return // the user stopped it themselves — not a failure
       if (recognitionServiceDeadEnd(code) && canFallBackToRecording()) {
         // The speech service itself is unusable in this browser (the Android WebView
@@ -884,11 +919,17 @@ function App() {
         // the mic blocked; if recording is refused too, ITS blocked message (with
         // the exact unblock steps) is the one the user sees.
         if (canFallBackToRecording()) { void startRecording(); return }
-        showDictationError(t('chat.dictateBlocked'))
+        // Site permission granted + service refused = the speech service's own mic
+        // permission (Android: the Google app). Name that, with the evidence.
+        showDictationError(diagnoseRecognition(trace) === 'serviceMic'
+          ? recognitionDiagnosisText('serviceMic', formatRecognitionTrace(trace))
+          : t('chat.dictateBlocked'))
       }
       else if (code === 'audio-capture') showDictationError(t('chat.dictateNoMic'))
       else if (code === 'network') showDictationError(t('chat.dictateNetwork'))
-      else if (code === 'no-speech') showDictationError(t('chat.dictateNoSpeech'))
+      else if (code === 'no-speech') showDictationError(diagnoseRecognition(trace) === 'silentMic'
+        ? recognitionDiagnosisText('silentMic', formatRecognitionTrace(trace))
+        : t('chat.dictateNoSpeech'))
       else showDictationError(t('chat.dictateFailed', { error: code || 'unknown' }))
     }
     dictationRef.current = rec
@@ -993,6 +1034,64 @@ function App() {
     recorderRef.current = null
     handle?.stop()
   }, [])
+  // A recognition diagnosis (lib/audioInput.ts) in plain words, with the session's evidence.
+  const recognitionDiagnosisText = (diagnosis: VoiceReason, evidence?: string): string => {
+    const why = diagnosis === 'serviceMic' ? t('chat.voiceDiagServiceMic')
+      : diagnosis === 'silentMic' ? t('chat.voiceDiagSilentMic')
+      : diagnosis === 'noWords' || diagnosis === 'heardNothing' ? t('chat.voiceDiagNoWords')
+      : diagnosis === 'blocked' ? t('chat.dictateBlocked')
+      : diagnosis === 'network' ? t('chat.dictateNetwork')
+      : diagnosis === 'unsupported' ? t('chat.voiceUnsupported')
+      : diagnosis === 'startFailed' ? t('chat.voiceStartFailed')
+      : diagnosis === 'tapToTalk' ? t('chat.voicePausedTap')
+      : t('chat.voiceDiagOther')
+    return evidence ? `${why} ${t('chat.voiceEvidence', { trace: evidence })}` : why
+  }
+  // Hands-free voice mode (owner directive 2026-12-10): listen → send → read the reply aloud →
+  // listen again, until the 🗣 toggle goes off. The loop is lib/voiceMode.ts; this is its wiring
+  // to the composer, the send path and read-aloud. Live recognition only — no clip upload: where
+  // it cannot run, voice mode turns off and says why, with the session's evidence.
+  const [voiceState, setVoiceState] = useState<VoiceState>({ phase: 'off' })
+  const [voiceReplyTick, setVoiceReplyTick] = useState(0)
+  // The newest assistant message when the voice turn was sent: a reply is only one that is newer.
+  const voiceBaselineRef = useRef<string | null>(null)
+  const voiceReplyIdRef = useRef<string | null>(null)
+  // The loop is created once; these are the latest closures it calls into (refreshed every render).
+  const voiceDepsRef = useRef<{ send: (text: string) => boolean; speak: (text: string, onDone: () => void) => boolean; stopSpeaking: () => void }>({
+    send: () => false, speak: () => false, stopSpeaking: () => {},
+  })
+  const [voiceLoop] = useState(() => createVoiceLoop({
+    createRecognizer: () => {
+      const w = window as unknown as { SpeechRecognition?: new () => VoiceRecognizer; webkitSpeechRecognition?: new () => VoiceRecognizer }
+      const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition
+      return Ctor ? new Ctor() : null
+    },
+    lang: () => navigator.language || 'en-US',
+    sitePermission: () => micPermissionRef.current,
+    onHeard: text => setInput(text),
+    send: text => voiceDepsRef.current.send(text),
+    speak: (text, onDone) => voiceDepsRef.current.speak(text, onDone),
+    stopSpeaking: () => voiceDepsRef.current.stopSpeaking(),
+    onChange: setVoiceState,
+  }))
+  useEffect(() => () => voiceLoop.stop(), [voiceLoop])
+  const voiceOn = voiceState.phase !== 'off'
+  const toggleVoiceMode = () => {
+    if (voiceOn) { voiceLoop.stop(); setInput(''); return }
+    // One mic owner at a time: voice mode ends dictation or a recording (dropping its clip).
+    if (dictationRef.current) { const rec = dictationRef.current; dictationUserStopRef.current = true; dictationRef.current = null; setDictating(false); rec.stop() }
+    if (recorderRef.current) { const handle = recorderRef.current; recorderRef.current = null; setRecording(false); handle.stop() }
+    speech.stop()
+    // iOS only lets a page speak after it has spoken inside a tap: a silent utterance here, in
+    // the toggle tap, unlocks read-aloud for the replies that arrive later with no tap.
+    try {
+      const unlock = new SpeechSynthesisUtterance(' ')
+      unlock.volume = 0
+      window.speechSynthesis.speak(unlock)
+    } catch { /* no speech synthesis: replies are shown, not spoken */ }
+    refreshMicPermission()
+    voiceLoop.start()
+  }
   // Shown briefly when Enter is pressed while a request is still running (the send is ignored).
   const [busyNotice, setBusyNotice] = useState(false)
   const busyNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -3206,11 +3305,14 @@ function App() {
     return () => { done = true; clearTimeout(timer); document.removeEventListener('visibilitychange', run) }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleSendMessage = async () => {
+  // `spoken` is voice mode's turn: the words it heard, sent as-is (the composer state may not
+  // have re-rendered with them yet). Every other caller sends the composer.
+  const handleSendMessage = async (spoken?: string) => {
+    const typed = typeof spoken === 'string' ? spoken : input
     // A voice clip is mid-transcription; the send that started it owns the composer.
     // Refusing is right — doing it silently is not: the user gets the reason, visibly.
     if (transcribing) { showDictationError(t('chat.audioTranscribeBusy')); return }
-    if (!input.trim() && !attachedFile) return
+    if (!typed.trim() && !attachedFile) return
     // Keep the typed text while a request is still running; sendPrompt would ignore it anyway.
     // Say so, otherwise an ignored Enter looks like the app froze.
     if (activeRunRef.current) {
@@ -3219,21 +3321,21 @@ function App() {
       busyNoticeTimerRef.current = setTimeout(() => setBusyNotice(false), 4000)
       return
     }
-    let promptText = input
+    let promptText = typed
     let imageUrl: string | undefined
     if (attachedFile) {
       const isImage = attachedFile.content.startsWith('data:image')
       if (isImage) {
         imageUrl = attachedFile.content
         // The picture travels as image_url, never as base64 text in the prompt.
-        promptText = input.trim() || t('chat.describeImage')
+        promptText = typed.trim() || t('chat.describeImage')
       } else if (attachedFile.content.startsWith('data:video/')) {
         // A video clip is not a voice message: it must not be transcribed (its .mp4
         // extension used to route it there, the transcription rejected the video data
         // URL, and the whole send died). Video inspection is not supported yet, so the
         // clip travels as a labeled note — never as base64 in the prompt — and the
         // user's words still reach the model.
-        promptText = `[File: ${attachedFile.name} — a video clip is attached. Video inspection is not supported yet, so no frames were read.]\n\n${input || 'Analyze this file.'}`
+        promptText = `[File: ${attachedFile.name} — a video clip is attached. Video inspection is not supported yet, so no frames were read.]\n\n${typed || 'Analyze this file.'}`
       } else if (isAudioAttachment(attachedFile, attachedFile.content)) {
         // Voice message: every provider is a text model, so the clip is transcribed on
         // GitHub Actions first and the transcript — labeled as a voice-message transcript —
@@ -3243,7 +3345,7 @@ function App() {
         setTranscribing(true)
         try {
           const transcript = await transcribeClip(attachedFile.content)
-          promptText = formatVoiceMessageTranscript(attachedFile.name, transcript) + (input.trim() ? `\n\n${input}` : '')
+          promptText = formatVoiceMessageTranscript(attachedFile.name, transcript) + (typed.trim() ? `\n\n${typed}` : '')
         } catch (err) {
           showDictationError(t('chat.audioTranscribeFailed', { error: err instanceof Error ? err.message : String(err) }))
           return
@@ -3253,7 +3355,7 @@ function App() {
         const fileContent = attachedFile.content.length > maxFileSize
           ? attachedFile.content.slice(0, maxFileSize) + '\n\n[File truncated — too large for API]'
           : attachedFile.content
-        promptText = `[File: ${attachedFile.name}]\n\n${fileContent}\n\n${input || 'Analyze this file.'}`
+        promptText = `[File: ${attachedFile.name}]\n\n${fileContent}\n\n${typed || 'Analyze this file.'}`
       }
     }
 
@@ -3367,6 +3469,35 @@ function App() {
     // speak() stops anything already playing first, so two read-alouds never overlap.
     speech.speak(id, clean, { voice: voice ?? undefined, rate })
   }
+
+  // Voice mode's hooks into this render's send path and read-aloud (see the loop's wiring above).
+  useEffect(() => {
+    voiceDepsRef.current = {
+      send: text => {
+        // A run is still going (or a clip is transcribing): the loop pauses for a tap instead.
+        if (activeRunRef.current || transcribing) return false
+        const last = [...messagesRef.current].reverse().find(m => m.role === 'assistant')
+        voiceBaselineRef.current = last?.id ?? null
+        void handleSendMessage(text).finally(() => setVoiceReplyTick(n => n + 1))
+        return true
+      },
+      // The reply is spoken under its own message id, so its ▶ control shows it speaking and the
+      // usual hold-to-stop works on it too.
+      speak: (text, onDone) => speech.speak(voiceReplyIdRef.current ?? `voice-${Date.now()}`, text, {
+        voice: getVoiceForLanguage(selectedLanguage) ?? undefined, rate, onDone,
+      }),
+      stopSpeaking: () => speech.stop(),
+    }
+  })
+  // The voice turn's run has ended (its send promise settled): hand the loop the new reply, or
+  // null when the run produced none (stopped, refused), so the mic re-opens either way.
+  useEffect(() => {
+    if (!voiceReplyTick || voiceLoop.state().phase !== 'waiting') return
+    const last = [...messages].reverse().find(m => m.role === 'assistant' && !m.streaming)
+    const fresh = last && last.id !== voiceBaselineRef.current ? last : null
+    voiceReplyIdRef.current = fresh?.id ?? null
+    voiceLoop.replyFinished(fresh ? cleanForSpeech(fresh.content) : null)
+  }, [voiceReplyTick]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleFeedback = (id: string, type: 'up' | 'down') => {
     const message = messages.find(m => m.id === id)
@@ -3583,7 +3714,7 @@ function App() {
   }
 
   const handleKeyPress = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendMessage() }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void handleSendMessage() }
   }
 
   const handlePromptPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -4864,7 +4995,7 @@ function App() {
                   {loading ? (
                     <button style={{ background: '#7f1d1d', color: '#fecaca', padding: '7px 16px', borderRadius: '10px', border: '1px solid #ef4444', fontWeight: 'bold', cursor: 'pointer', fontSize: '11px', textTransform: 'uppercase', flexShrink: 0 }} onClick={stopGeneration} aria-label={t('chat.stopAria')}>{t('chat.stop')}</button>
                   ) : (
-                    <button style={{ background: '#34d399', color: '#000', padding: '7px 16px', borderRadius: '10px', border: 'none', fontWeight: 'bold', cursor: 'pointer', fontSize: '11px', textTransform: 'uppercase', flexShrink: 0 }} onClick={handleSendMessage}>{t('chat.send')}</button>
+                    <button style={{ background: '#34d399', color: '#000', padding: '7px 16px', borderRadius: '10px', border: 'none', fontWeight: 'bold', cursor: 'pointer', fontSize: '11px', textTransform: 'uppercase', flexShrink: 0 }} onClick={() => void handleSendMessage()}>{t('chat.send')}</button>
                   )}
                 </div>
                 {screenTextFallback && (
@@ -4885,6 +5016,40 @@ function App() {
                 )}
                 {transcribing && (
                   <div role="status" style={{ padding: '4px 12px 0', fontSize: '11px', fontFamily: 'monospace', color: '#fca5a5' }}>{t('chat.audioTranscribing')}</div>
+                )}
+                {/* Voice mode bar: under the composer, not in it — a 36 px button in the composer row
+                    left an iPhone SE's text box 43 px wide (12 px at 320). Always offered, so a browser
+                    that cannot run voice mode says so when tapped instead of hiding it without a word. */}
+                <div data-voice-phase={voiceState.phase} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 12px 0', fontSize: '11px', fontFamily: 'monospace', color: '#a7f3d0' }}>
+                  <button
+                    onClick={toggleVoiceMode}
+                    title={voiceOn ? t('chat.voiceOffTitle') : t('chat.voiceOnTitle')}
+                    aria-label={voiceOn ? t('chat.voiceOffTitle') : t('chat.voiceOnTitle')}
+                    aria-pressed={voiceOn}
+                    style={{ background: voiceOn ? '#064e3b' : '#0d0d0f', color: voiceOn ? '#a7f3d0' : '#888', border: `1px solid ${voiceOn ? '#34d399' : '#2e2e33'}`, borderRadius: '8px', padding: '4px 9px', fontFamily: 'monospace', fontSize: '10px', fontWeight: 'bold', letterSpacing: '1px', cursor: 'pointer', flexShrink: 0, animation: voiceState.phase === 'listening' ? 'micPulse 1.2s ease-in-out infinite' : undefined }}
+                  >
+                    {voiceOn ? t('chat.voiceBadgeOn') : t('chat.voiceBadge')}
+                  </button>
+                  {voiceOn && (
+                    <span role="status" style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+                      {voiceState.phase === 'listening' ? t('chat.voiceListening')
+                        : voiceState.phase === 'waiting' ? t('chat.voiceWaiting')
+                        : voiceState.phase === 'speaking' ? t('chat.voiceSpeaking')
+                        : voiceState.reason === 'tapToTalk' ? t('chat.voicePausedTap')
+                        : `${t('chat.voicePaused')} ${recognitionDiagnosisText(voiceState.reason ?? 'heardNothing', voiceState.trace)}`}
+                    </span>
+                  )}
+                  {voiceOn && voiceState.phase !== 'waiting' && (
+                    <button onClick={() => voiceLoop.tap()} style={{ background: '#34d399', color: '#000', border: 'none', borderRadius: '8px', padding: '5px 10px', fontFamily: 'monospace', fontSize: '10px', fontWeight: 'bold', cursor: 'pointer', flexShrink: 0 }}>
+                      {voiceState.phase === 'listening' ? t('chat.voiceSendNow') : voiceState.phase === 'speaking' ? t('chat.voiceCutIn') : t('chat.voiceTalk')}
+                    </button>
+                  )}
+                </div>
+                {!voiceOn && voiceState.reason && (
+                  <div role="alert" style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', padding: '4px 12px 0', fontSize: '11px', fontFamily: 'monospace', color: '#fca5a5' }}>
+                    <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{t('chat.voiceTurnedOff')} {recognitionDiagnosisText(voiceState.reason, voiceState.trace)}</span>
+                    <button onClick={() => setVoiceState({ phase: 'off' })} aria-label={t('chat.screenTextClose')} style={{ background: 'none', border: 'none', color: '#666', cursor: 'pointer', fontSize: '14px', flexShrink: 0 }}>×</button>
+                  </div>
                 )}
                 {dictationError && (
                   <div role="alert" style={{ padding: '4px 12px 0', fontSize: '11px', fontFamily: 'monospace', color: '#fca5a5' }}>{dictationError}</div>

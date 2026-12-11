@@ -195,4 +195,35 @@ describe('speech controller', () => {
     expect(h.controller.speak('a', '   ')).toBe(false)
     expect(h.controller.current()).toBeNull()
   })
+
+  it('onDone fires exactly once when the read-aloud finishes on its own', () => {
+    const h = harness()
+    let done = 0
+    h.controller.speak('a', 'One sentence.', { onDone: () => { done += 1 } })
+    h.spoken[0].u.onstart?.()
+    h.spoken[0].u.onerror?.({ error: 'synthesis-failed' })
+    h.spoken[0].u.onend?.()
+    expect(done).toBe(1)
+  })
+
+  it('onDone also fires when the jam watchdog gives up (the voice loop must not hang)', () => {
+    const h = harness()
+    let done = 0
+    h.controller.speak('a', 'Message A.', { onDone: () => { done += 1 } })
+    h.flush()
+    expect(done).toBe(1)
+  })
+
+  it('onDone does NOT fire when stop() or a newer read-aloud replaced it', () => {
+    const h = harness()
+    let done = 0
+    h.controller.speak('a', 'Message A.', { onDone: () => { done += 1 } })
+    const first = h.spoken[0].u
+    h.controller.stop()
+    first.onend?.()
+    h.controller.speak('b', 'Message B.', { onDone: () => { done += 10 } })
+    h.flush(150)
+    first.onerror?.({ error: 'interrupted' })
+    expect(done).toBe(0)
+  })
 })

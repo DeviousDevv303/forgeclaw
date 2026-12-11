@@ -51,6 +51,12 @@ export interface SpeechControllerDeps {
 export interface SpeakOptions {
   voice?: unknown
   rate?: number
+  /**
+   * Called once when THIS read-aloud ends on its own: the last chunk finished, the engine
+   * errored, or the jam watchdog gave up. Not called when stop() or a newer speak() replaced
+   * it. Voice mode uses it to reopen the mic only after the reply has been spoken.
+   */
+  onDone?: () => void
 }
 
 const SPOKEN_SCALES: Array<[number, string]> = [
@@ -188,10 +194,13 @@ export function createSpeechController(deps: SpeechControllerDeps) {
 
     let started = false
     let retried = false
+    let finished = false
     const finish = () => {
-      if (mine !== token) return
+      if (mine !== token || finished) return
+      finished = true
       inflight.clear()
       setCurrent(null)
+      options.onDone?.()
     }
     const enqueueAll = () => {
       chunks.forEach((chunk, index) => {
