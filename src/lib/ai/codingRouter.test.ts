@@ -84,3 +84,112 @@ describe('router: coding requests reach the coding model by themselves', () => {
     expect(result && result.success && result.response.provider === 'coding-model').toBe(false)
   })
 })
+
+describe('coder execution loop (2026-12-11)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.stubEnv('VITE_PUBLIC_RELAY_URL', RELAY)
+    localStorage.setItem('fc_relay_owner_key', 'owner-key-test')
+  })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.resetModules() })
+
+  const tool = (name: string) => ({ name, description: name, parameters: { type: 'object', properties: {} } })
+  const OFFERED = [tool('github_read_file'), tool('shell_exec'), tool('shell_patch'), tool('github_merge_pr'), tool('gmail_send')]
+  const ASK = 'fix the bug in src/lib/codingRequest.ts and run the tests'
+
+  function relayReturning(...replies: unknown[]) {
+    const queue = [...replies]
+    return vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => Response.json(queue.shift() ?? { model: 'm', choices: [{ message: { content: 'done' } }] }))
+  }
+  const bodyOf = (call: [string, RequestInit?]) => JSON.parse(String(call[1]?.body)) as {
+    messages: Array<{ role: string; content: string; tool_call_id?: string; tool_calls?: unknown[] }>
+    tools?: Array<{ function: { name: string } }>
+  }
+
+  it('hands the coder only allowlisted offered tools, with loop guidance, and returns its tool calls', async () => {
+    const fetchMock = relayReturning({ model: 'qwen', choices: [{ message: { content: '', tool_calls: [{ function: { name: 'github_read_file', arguments: '{"path":"src/lib/codingRequest.ts"}' } }] } }] })
+    vi.stubGlobal('fetch', fetchMock)
+    const { sendViaRouter } = await import('./providerRouter')
+    const result = await sendViaRouter({ model: 'qwen3-8b', systemPrompt: 'sys', tools: OFFERED, messages: [{ role: 'user', content: ASK }] }, '', 'qwen')
+    expect(result.success).toBe(true)
+    if (!result.success) return
+    expect(result.response.stopReason).toBe('coding-tool-call')
+    expect(result.response.toolCalls?.[0]).toMatchObject({ name: 'github_read_file', input: { path: 'src/lib/codingRequest.ts' } })
+    expect(result.response.toolCalls?.[0].id.startsWith('coder-')).toBe(true)
+    const body = bodyOf(fetchMock.mock.calls[0])
+    expect(body.tools?.map(t => t.function.name).sort()).toEqual(['github_read_file', 'shell_exec', 'shell_patch'])
+    expect(body.messages[0].content).toContain('[CODER EXECUTION LOOP]')
+  })
+
+  it('sends tool results back to the coder (not Qwen) and finishes with its report', async () => {
+    const fetchMock = relayReturning({ model: 'qwen', choices: [{ message: { content: 'Tests pass: 12/12. PR #9 opened.' } }] })
+    vi.stubGlobal('fetch', fetchMock)
+    const { sendViaRouter } = await import('./providerRouter')
+    const result = await sendViaRouter({
+      model: 'qwen3-8b', systemPrompt: 'sys', tools: OFFERED, messages: [
+        { role: 'user', content: ASK },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'coder-x-0', name: 'shell_exec', input: { command: 'npx vitest run' } }] },
+        { role: 'tool', content: 'Tests 12 passed', tool_call_id: 'coder-x-0' },
+      ],
+    }, '', 'qwen')
+    expect(result.success && result.response).toMatchObject({ provider: 'coding-model', stopReason: 'coding-intent', text: 'Tests pass: 12/12. PR #9 opened.' })
+    const msgs = bodyOf(fetchMock.mock.calls[0]).messages
+    expect(msgs.find(m => m.role === 'assistant')?.tool_calls).toEqual([{ id: 'coder-x-0', type: 'function', function: { name: 'shell_exec', arguments: '{"command":"npx vitest run"}' } }])
+    expect(msgs.at(-1)).toEqual({ role: 'tool', content: 'Tests 12 passed', tool_call_id: 'coder-x-0' })
+  })
+
+  it('withholds tools once the step budget is spent, forcing a report', async () => {
+    const { CODER_MAX_STEPS } = await import('./codingModel')
+    const fetchMock = relayReturning({ model: 'qwen', choices: [{ message: { content: 'Stopped: not verified.' } }] })
+    vi.stubGlobal('fetch', fetchMock)
+    const rounds = Array.from({ length: CODER_MAX_STEPS }, (_, i) => [
+      { role: 'assistant' as const, content: '', tool_calls: [{ id: `coder-r-${i}`, name: 'shell_exec', input: { command: `try ${i}` } }] },
+      { role: 'tool' as const, content: 'fail', tool_call_id: `coder-r-${i}` },
+    ]).flat()
+    const { sendViaRouter } = await import('./providerRouter')
+    await sendViaRouter({ model: 'qwen3-8b', systemPrompt: 'sys', tools: OFFERED, messages: [{ role: 'user', content: ASK }, ...rounds] }, '', 'qwen')
+    const body = bodyOf(fetchMock.mock.calls[0])
+    expect(body.tools).toBeUndefined()
+    expect(body.messages[0].content).toContain('[CODER BUDGET SPENT]')
+  })
+
+  it('fails honestly when the coding route drops mid-loop instead of switching models', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })))
+    const { sendViaRouter } = await import('./providerRouter')
+    const result = await sendViaRouter({
+      model: 'qwen3-8b', systemPrompt: 'sys', tools: OFFERED, messages: [
+        { role: 'user', content: ASK },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'coder-y-0', name: 'github_read_file', input: { path: 'a.ts' } }] },
+        { role: 'tool', content: 'file body', tool_call_id: 'coder-y-0' },
+      ],
+    }, '', 'qwen')
+    expect(result.success).toBe(false)
+    if (result.success) return
+    expect(result.error.message).toContain('stopped answering after 1 tool round')
+  })
+})
+
+describe('codingModel helpers', () => {
+  it('recovers Qwen text-format tool calls for offered tools only and strips think blocks', async () => {
+    const { parseTextToolCalls } = await import('./codingModel')
+    const out = parseTextToolCalls('<think>plan</think>Reading.\n<tool_call>{"name":"github_read_file","arguments":{"path":"a.ts"}}</tool_call>\n<tool_call>{"name":"github_merge_pr","arguments":{}}</tool_call>', new Set(['github_read_file']))
+    expect(out.calls).toEqual([{ name: 'github_read_file', arguments: { path: 'a.ts' } }])
+    expect(out.text).not.toContain('think')
+    expect(out.text).toContain('github_merge_pr')
+  })
+
+  it('caps long tool results keeping the head and the tail', async () => {
+    const { capToolResult } = await import('./codingModel')
+    const out = capToolResult(`HEAD${'x'.repeat(50_000)}FAIL: 2 tests`, 1200)
+    expect(out.length).toBeLessThan(1400)
+    expect(out.startsWith('HEAD')).toBe(true)
+    expect(out.endsWith('FAIL: 2 tests')).toBe(true)
+  })
+
+  it('flags invalid tool arguments instead of running them', async () => {
+    const { callCodingModel } = await import('./codingModel')
+    const fetchImpl = vi.fn(async () => Response.json({ model: 'm', choices: [{ message: { content: '', tool_calls: [{ function: { name: 'shell_exec', arguments: '{"command": "npx vit' } }] } }] }))
+    const reply = await callCodingModel({ systemPrompt: '', messages: [{ role: 'user', content: 'x' }], tools: [{ name: 'shell_exec', description: '', parameters: {} }] }, { relayUrl: RELAY, credential: 'k', fetchImpl })
+    expect(reply?.toolCalls?.[0].parseError).toBeTruthy()
+  })
+})

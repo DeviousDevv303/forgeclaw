@@ -13,7 +13,7 @@ import { nexusProvider } from './providers/nexusProvider'
 import { buildNexusPrompt, buildNexusTranscript, parseNexusSegment, NEXUS_IMAGE_GENERATOR_NOTE, NEXUS_MAX_CALLS, NEXUS_MAX_SEGMENT_RETRIES, NEXUS_MODEL_ID, NEXUS_SEGMENT_RETRY_STOP_REASON, NEXUS_TEXT_ANSWER_NOTE } from './nexusIntelligenceContext'
 import { extractImagePrompt, inferImageDimensions, inferImageStyle, isImageGenerationRequest } from '../imageRequest'
 import { isCodingRequest } from '../codingRequest'
-import { callCodingModel } from './codingModel'
+import { callCodingModel, coderStepsTaken, coderTools, CODER_MAX_STEPS, isCoderLoopInProgress } from './codingModel'
 import { autoImageResearchQuery, imagePromptFromResearch, imageResearchQuery } from '../imageResearch'
 import { redrawImageAsk, type ImageAsk } from '../imageRedraw'
 import { NEXUS_DIRECT_ANSWERS, NEXUS_RUN_LABEL } from './nexusSeat'
@@ -410,10 +410,21 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
   // Qwen route and Nexus. Only a fresh user turn (no tool loop in progress) is routed. The relay
   // records every coding call for NEXUS. Unreachable/refused → fall through to the selected
   // provider, so a coding ask is always answered.
-  if (lastUser && request.messages[request.messages.length - 1] === lastUser
-    && (isQwenProvider(selected) || isNexusIntelligenceProvider(selected)) && isCodingRequest(lastUser.content)) {
-    const coded = await callCodingModel({ systemPrompt: request.systemPrompt, messages: request.messages, signal: request.signal })
+  // Execution loop (2026-12-11): when the turn offers repository/shell tools, the coder gets the allowlisted subset
+  // (codingModel.ts) and its tool calls run through App.tsx's loop like any provider's — executeTool, Guardian, offer
+  // check, loop detection. A tool result answering a coder call comes back here, to the coder, until it reports or
+  // CODER_MAX_STEPS is spent (then one last call without tools forces the report).
+  const sinceUser = lastUser ? request.messages.slice(request.messages.lastIndexOf(lastUser) + 1) : []
+  const coderLoop = !!lastUser && isCoderLoopInProgress(sinceUser)
+  const freshCodingTurn = !!lastUser && request.messages[request.messages.length - 1] === lastUser && isCodingRequest(lastUser.content)
+  if ((isQwenProvider(selected) || isNexusIntelligenceProvider(selected)) && (freshCodingTurn || coderLoop)) {
+    const steps = coderStepsTaken(sinceUser)
+    const budgetSpent = steps >= CODER_MAX_STEPS
+    const coded = await callCodingModel({ systemPrompt: request.systemPrompt, messages: request.messages, tools: coderTools(request.tools), budgetSpent, signal: request.signal })
+    if (coded?.toolCalls?.length) return success({ text: coded.text, provider: 'coding-model', model: coded.model, toolCalls: coded.toolCalls, stopReason: 'coding-tool-call' })
     if (coded) return success({ text: coded.text, provider: 'coding-model', model: coded.model, stopReason: 'coding-intent' })
+    // Mid-loop, the conversation is the coder's own tool rounds; handing it to another model would be a silent switch.
+    if (coderLoop) return { success: false, error: classifyError(new Error(`The coding model stopped answering after ${steps} tool round${steps === 1 ? '' : 's'}; nothing further ran. The tool results above are real; ask again to resume.`), 'coding-model') }
   }
   const prior = latestCurrentToolResult(request)
   // A picture comes first: greetings, repository evidence and research would all answer without it.
