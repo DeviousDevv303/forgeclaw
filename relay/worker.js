@@ -931,6 +931,64 @@ function normalizeAiStream(upstream, model, onDone) {
 }
 
 /**
+ * Sealed at rest (owner ruling 2026-12-11: "everything that needs encryption gets encrypted — recoverably, keys in
+ * our hands"). On the owner's device the system prompt carries the owner's private reasoning framework
+ * (src/lib/ownerScaffold.ts), and code records used to store it in plain text. A code record's system messages are
+ * now sealed with PAYLOAD_KEY in the same fcenc:v1 format as the workflow payloads (src/lib/payloadSeal.ts,
+ * .github/scripts/payload_seal.py open_sealed), so the owner can always open them and no one else can read them.
+ * Fail closed: with no usable key, or if sealing throws, the system text is WITHHELD from the record, never
+ * stored plain. The coding call itself is unaffected either way.
+ */
+export const SEALED_PREFIX = 'fcenc:v1:'
+export const SYSTEM_WITHHELD = '[system prompt withheld: the relay had no usable PAYLOAD_KEY, and it is never stored plain]'
+
+function b64FromBytes(bytes) {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(binary)
+}
+
+async function payloadCryptoKey(env) {
+  const b64 = String(env.PAYLOAD_KEY || '').trim()
+  if (!b64) return null
+  try {
+    const raw = Uint8Array.from(atob(b64), c => c.charCodeAt(0))
+    if (raw.length !== 32) return null
+    return await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt'])
+  } catch { return null }
+}
+
+/** fcenc:v1: + base64( iv[12] || AES-256-GCM( deflate-raw( utf-8 text ) ) ) — byte-compatible with payloadSeal.ts. */
+export async function sealAtRest(text, key) {
+  const packed = new Uint8Array(await new Response(new Blob([new TextEncoder().encode(text)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, packed))
+  const out = new Uint8Array(12 + cipher.length)
+  out.set(iv, 0)
+  out.set(cipher, 12)
+  return SEALED_PREFIX + b64FromBytes(out)
+}
+
+/** A copy of messages with every non-empty system message sealed (or withheld); state is what happened. */
+export async function sealSystemMessages(env, messages) {
+  const list = Array.isArray(messages) ? messages : []
+  if (!list.some(m => m && m.role === 'system')) return { messages: list, state: 'none' }
+  const key = await payloadCryptoKey(env)
+  let withheld = false
+  const out = []
+  for (const m of list) {
+    if (!m || m.role !== 'system') { out.push(m); continue }
+    const text = typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? '')
+    if (!text || text.startsWith(SEALED_PREFIX)) { out.push(m); continue }
+    let sealed = null
+    if (key) { try { sealed = await sealAtRest(text, key) } catch { sealed = null } }
+    if (sealed) out.push({ ...m, content: sealed })
+    else { out.push({ ...m, content: SYSTEM_WITHHELD }); withheld = true }
+  }
+  return { messages: out, state: withheld ? 'withheld' : 'sealed' }
+}
+
+/**
  * Capture one completed coding call as a signed kind:"code" record in LEARN, keyed
  * learn:<ts>:<id> exactly like visitor learning and signed with OWNER_KEY over the same
  * canonical form, so the owner's import verifies it the same way. Code records carry
@@ -942,13 +1000,15 @@ function normalizeAiStream(upstream, model, onDone) {
 async function recordCodeLearning(env, entry) {
   try {
     if (!env.LEARN || !env.OWNER_KEY) throw new Error('learning capture is not configured on the relay')
+    const atRest = await sealSystemMessages(env, entry.messages)
     const record = {
       v: 2,
       id: `code-${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
       kind: 'code',
       member: entry.member,
       model: entry.model,
-      messages: entry.messages,
+      messages: atRest.messages,
+      ...(atRest.state !== 'none' ? { system: atRest.state } : {}),
       result: String(entry.text || '').slice(0, MAX_CODE_RESULT_CHARS),
       outcome: entry.outcome || 'completed',
       seconds: Math.max(0, Math.round((Date.now() - entry.startedAt) / 1000)),

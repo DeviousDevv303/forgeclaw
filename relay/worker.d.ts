@@ -17,3 +17,7 @@ export function parseSeatOrdersFile(raw: unknown): { seat: string; entries: Seat
 export function canonicalSeatOrderJson(value: unknown): string
 export function findSeatOrderDuplicate(file: { seat: string; entries: SeatOrderEntry[] }, entry: SeatOrderEntry): number
 export function verifyActionsOidc(token: string, env: Record<string, unknown>, now?: number, fetchImpl?: typeof fetch): Promise<Record<string, unknown> | null>
+export const SEALED_PREFIX: string
+export const SYSTEM_WITHHELD: string
+export function sealAtRest(text: string, key: unknown): Promise<string>
+export function sealSystemMessages(env: Record<string, unknown>, messages: unknown): Promise<{ messages: Array<{ role?: string; content?: unknown }>; state: 'none' | 'sealed' | 'withheld' }>

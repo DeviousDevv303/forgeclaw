@@ -4,7 +4,7 @@
 // input, per-IP and concurrency limits, and results read from the run's own artifact.
 import JSZip from 'jszip'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import worker, { canonicalRecord, verifyActionsOidc, canonicalSeatOrderJson, findSeatOrderDuplicate, manipulationFlags, parseSeatOrderEntry, parseSeatOrdersFile, readZipEntries, sanitizeErrorEntries } from '../../relay/worker.js'
+import worker, { canonicalRecord, SEALED_PREFIX, SYSTEM_WITHHELD, verifyActionsOidc, canonicalSeatOrderJson, findSeatOrderDuplicate, manipulationFlags, parseSeatOrderEntry, parseSeatOrdersFile, readZipEntries, sanitizeErrorEntries } from '../../relay/worker.js'
 import { verifyVisitorRecords } from '../lib/visitorLearning'
 
 const ORIGIN = 'https://deviousdevv303.github.io'
@@ -1099,6 +1099,62 @@ describe('relay worker — family coding routes', () => {
     const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('owner-key-for-tests'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
     const sig = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(canonicalRecord(record))))].map(b => b.toString(16).padStart(2, '0')).join('')
     expect(record.sig).toBe(sig)
+  })
+
+  describe('code records seal the system prompt at rest (owner ruling 2026-12-11)', () => {
+    const KEY_B64 = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, i) => i + 1)))
+    const SCAFFOLD = 'PHASE 1 — ASSUMPTIONS & CONSTRAINTS (private framework)'
+    const withSystem = { messages: [{ role: 'system', content: SCAFFOLD }, { role: 'user', content: 'say hi' }] }
+    const stored = (e: Record<string, unknown>) => {
+      const learn = e.LEARN as MemoryKV
+      const key = [...learn.store.keys()].find(k => k.startsWith('learn:'))!
+      return { raw: learn.store.get(key)!, record: JSON.parse(learn.store.get(key)!) as { system?: string; sig: string; messages: Array<{ role: string; content: string }> } }
+    }
+
+    it('seals it with PAYLOAD_KEY so the owner can open it, and keeps the rest readable and signed', async () => {
+      const e = codeEnv({ PAYLOAD_KEY: KEY_B64 })
+      expect((await chat(e, FAMILY, withSystem)).status).toBe(200)
+      const { raw, record } = stored(e)
+      expect(raw).not.toContain('ASSUMPTIONS')
+      expect(record.system).toBe('sealed')
+      expect(record.messages[0].content.startsWith(SEALED_PREFIX)).toBe(true)
+      expect(record.messages[1]).toEqual({ role: 'user', content: 'say hi' })
+      // Opened exactly as src/lib/payloadSeal.ts openWithKey does: iv[12] || AES-GCM(deflate-raw(text)).
+      const bytes = Uint8Array.from(atob(record.messages[0].content.slice(SEALED_PREFIX.length)), c => c.charCodeAt(0))
+      const aes = await crypto.subtle.importKey('raw', Uint8Array.from(atob(KEY_B64), c => c.charCodeAt(0)), 'AES-GCM', false, ['decrypt'])
+      const packed = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12) }, aes, bytes.subarray(12))
+      expect(await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()).toBe(SCAFFOLD)
+      const hk = await crypto.subtle.importKey('raw', new TextEncoder().encode('owner-key-for-tests'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+      const sig = [...new Uint8Array(await crypto.subtle.sign('HMAC', hk, new TextEncoder().encode(canonicalRecord(record))))].map(b => b.toString(16).padStart(2, '0')).join('')
+      expect(record.sig).toBe(sig)
+    })
+
+    it.each([
+      ['no PAYLOAD_KEY', {}],
+      ['a malformed PAYLOAD_KEY', { PAYLOAD_KEY: 'not-a-32-byte-key' }],
+    ])('fails closed with %s: the system text is withheld, never stored plain, and the call still answers', async (_label, extra) => {
+      const e = codeEnv(extra)
+      expect((await chat(e, FAMILY, withSystem)).status).toBe(200)
+      const { raw, record } = stored(e)
+      expect(raw).not.toContain('ASSUMPTIONS')
+      expect(record.system).toBe('withheld')
+      expect(record.messages[0].content).toBe(SYSTEM_WITHHELD)
+    })
+
+    it('a record with no system message is stored as before', async () => {
+      const e = codeEnv({ PAYLOAD_KEY: KEY_B64 })
+      expect((await chat(e, FAMILY)).status).toBe(200)
+      const { record } = stored(e)
+      expect(record.system).toBeUndefined()
+      expect(record.messages).toEqual([{ role: 'user', content: 'say hi' }])
+    })
+
+    it('does not alter what the model receives', async () => {
+      const seen: unknown[] = []
+      const e = codeEnv({ PAYLOAD_KEY: KEY_B64, AI: { run: async (_m: string, input: { messages: unknown[] }) => { seen.push(input.messages); return { response: 'ok' } } } })
+      await chat(e, FAMILY, withSystem)
+      expect(seen[0]).toEqual(withSystem.messages)
+    })
   })
 
   it('serves browser callers from the allowlisted origin with CORS, and only them', async () => {
