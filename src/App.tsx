@@ -228,7 +228,7 @@ import { heuristicsForPrompt } from './lib/nexusHeuristics'
 import { skillForPrompt } from './lib/skills'
 import { browserPlaybooksForPrompt } from './lib/browserLearning'
 import { ensureOwnerKey, publishOwnerProfile, pullFamilyProfile } from './lib/familyProfile'
-import { newerDeployAvailable } from './lib/autoUpdate'
+import { newerDeployAvailable, reloadPage } from './lib/autoUpdate'
 import { getFamilyCode, isFamilyCodeRejection, isStoredFamilyCodeVerified, isVisitor, markFamilyCodeVerified, PUBLIC_RELAY_URL, setFamilyCode, validateFamilyCode } from './lib/publicRelay'
 import { toolFetch } from './lib/githubFetch'
 import { checkGithubReadArgs } from './lib/githubArgCheck'
@@ -259,6 +259,7 @@ import { loadLedger as loadIntuitionLedger } from './lib/intuition/ledger'
 import { ACTIVE_REGISTRY as INTUITION_REGISTRY } from './lib/intuition/patternClasses'
 import { KALSHI_KEY_ID_STORAGE, KALSHI_PRIVATE_KEY_STORAGE, kalshiCredentialPresence, kalshiKeyUsable, loadKalshiEnv, loadKalshiRelayUrl, saveKalshiCredentials, saveKalshiEnv, saveKalshiRelayUrl, type KalshiEnv } from './lib/kalshiAuth'
 import { findInterruptedTask, RESUME_MODEL_NOTE, type InterruptedTask } from './lib/interruptedTask'
+import { loadDraft, mayAutoReload, saveDraft } from './lib/composerDraft'
 import { leftPageSince, visibilityMark, waitMs, waitUntilVisible } from './lib/pageVisibility'
 import { QWEN_RUN_EXPIRED_NOTE, isQwenRunResumable } from './lib/qwenRunResume'
 import { ConnectionToast, type ConnectionNotice } from './components/ConnectionToast'
@@ -788,7 +789,11 @@ function App() {
   // The latest messages for sendPrompt, whose memoized closure would otherwise see the list from its last re-creation.
   const messagesRef = useRef(messages)
   messagesRef.current = messages
-  const [input, setInput] = useState('')
+  // The unsent draft survives a reload and holds off automatic reloads (lib/composerDraft.ts).
+  const [input, setInput] = useState(loadDraft)
+  const inputRef = useRef(input)
+  inputRef.current = input
+  useEffect(() => { saveDraft(input) }, [input])
   // Voice dictation (owner request 2026-11-20, for family who type by talking): the mic
   // button beside Send runs the browser's speech recognition and types what it hears into
   // the composer. Web Speech API; iOS Safari supports it as webkitSpeechRecognition.
@@ -1329,7 +1334,8 @@ function App() {
       if (document.visibilityState === 'hidden' || Date.now() - lastCheck < 60_000) return
       lastCheck = Date.now()
       newerDeployAvailable(`${window.location.origin}${import.meta.env.BASE_URL}index.html`).then(newer => {
-        if (newer && !activeRunRef.current) { try { window.location.reload() } catch { /* not in a browser */ } }
+        // Never mid-run, and never over unsent text in the composer: the next return to the app checks again.
+        if (newer && mayAutoReload({ running: Boolean(activeRunRef.current), draft: inputRef.current })) reloadPage()
       }).catch(() => { /* offline: try again next time */ })
     }
     document.addEventListener('visibilitychange', check)
@@ -1358,7 +1364,9 @@ function App() {
     const pull = () => {
       pullFamilyProfile({ code: familyCode }).then(changed => {
         // Provider and scaffold are read at startup, so a changed setup takes effect on reload.
-        if (changed && !cancelled) { try { window.location.reload() } catch { /* not in a browser */ } }
+        // Same rule as the auto-update: not mid-run, not over unsent text. The setup is already saved, so it applies on
+        // the next reload either way.
+        if (changed && !cancelled && mayAutoReload({ running: Boolean(activeRunRef.current), draft: inputRef.current })) reloadPage()
       }).catch(() => { /* relay unreachable: keep the last applied setup */ })
     }
     pull()
@@ -3365,8 +3373,9 @@ function App() {
       if (done || document.hidden) return
       done = true
       document.removeEventListener('visibilitychange', run)
-      // A re-attached Qwen run may hold the slot; the RESUME button on the reply is the way back then.
-      if (!resumeInterruptedTask(task, 'auto')) {
+      // A re-attached Qwen run may hold the slot, or the owner is mid-message (a restored draft): the RESUME button on
+      // the reply is the way back then.
+      if (inputRef.current.trim() || !resumeInterruptedTask(task, 'auto')) {
         setMessages(prev => prev.map(m => m.id === task.replyId ? { ...m, content: m.content.replace('Resuming it now that you are back.', 'Tap RESUME to run it again.') } : m))
       }
     }
