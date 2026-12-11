@@ -30,3 +30,8 @@ export async function newerDeployAvailable(indexUrl: string, doc: Document = doc
   const live = await liveBundle(indexUrl, fetchImpl)
   return Boolean(live) && live !== running
 }
+
+/** The page reload the auto-update and the family-setup pull use (one place, so tests can observe it). */
+export function reloadPage(): void {
+  try { window.location.reload() } catch { /* not in a browser */ }
+}
