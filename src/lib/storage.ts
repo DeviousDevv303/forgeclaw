@@ -362,3 +362,20 @@ export function strictRemoveItem(key: string): StorageResult<void> {
     return { ok: true }
   } catch (e) { return { ok: false, error: e instanceof Error ? e.message : 'storage_delete_failed' } }
 }
+
+/**
+ * Ask the browser to keep this site's storage (owner report 2026-12-11). Without it every byte ForgeClaw keeps —
+ * the GitHub token, the relay owner key, chat, the corpus — is "best-effort" storage the browser may clear under
+ * disk pressure. Chrome grants it silently to sites the owner uses (installed, bookmarked, engaged) and simply
+ * declines otherwise; nothing breaks either way. Returns the browser's answer, or null where the API is missing.
+ */
+export async function requestPersistentStorage(nav: { storage?: { persisted?: () => Promise<boolean>; persist?: () => Promise<boolean> } } | undefined = typeof navigator === 'undefined' ? undefined : navigator): Promise<boolean | null> {
+  try {
+    const storage = nav?.storage
+    if (!storage?.persist) return null
+    if (storage.persisted && await storage.persisted()) return true
+    return await storage.persist()
+  } catch {
+    return null
+  }
+}

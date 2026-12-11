@@ -448,6 +448,10 @@ function familyAuthorized(request, env) {
   for (const code of familyCodeMap(env).values()) {
     if (sameSecret(auth, `Bearer ${code}`)) return true
   }
+  // The owner's own browser presents the relay owner key when gh_token is missing from its storage (owner report
+  // 2026-12-11: the owner's phone was locked out of images). Same scope as a family code — Actions only, pinned
+  // workflows — and the same credential familyMemberName already honors on the capture and coding routes.
+  if (env.OWNER_KEY && sameSecret(auth, `Bearer ${env.OWNER_KEY}`)) return true
   return false
 }
 

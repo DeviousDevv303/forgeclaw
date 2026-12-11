@@ -9,7 +9,8 @@ import { SpiderRiderOverlay } from './components/SpiderRiderOverlay'
 import { parseAmbientParams } from './components/spiderAmbient'
 // import { SupabaseProvider } from './components/SupabaseProvider'
 import { useErrorBus } from './hooks/useErrorBus'
-import { corpusStorageReady, readCorpusStorageSnapshot, safeGetItem, safeSetItem, safeRemoveItem, safeJsonParse } from './lib/storage'
+import { corpusStorageReady, readCorpusStorageSnapshot, safeGetItem, safeSetItem, safeRemoveItem, safeJsonParse, strictSetItem, requestPersistentStorage } from './lib/storage'
+import { HISTORY_KEY, persistChatHistory } from './lib/chatHistoryPersist'
 import { installErrorHandlers, logError } from './lib/errorLog'
 
 /** Persisted Qwen run for resume after app background/kill. */
@@ -1213,6 +1214,11 @@ function App() {
   // Resolve through the shared auth path so an operator-provided .env seed and the
   // localStorage PAT are both honoured here, not just in the GitHub tool helpers.
   const [ghToken, setGhToken] = useState(() => resolveGithubToken())
+  // The Settings field edits a draft; only SAVE writes storage (owner report 2026-12-11). The field used to persist on
+  // every keystroke, and an empty value removes gh_token: one cleared field (select-all + delete, a keyboard or
+  // password manager emptying a masked field) deleted the owner's token with no SAVE pressed. The family-code field
+  // got this rule in 552653a; the token field never did.
+  const [ghTokenDraft, setGhTokenDraft] = useState(() => ghToken)
   // F-028: WhatsApp status reads credential COMPLETENESS, not key presence — useWhatsApp's
   // persist effect writes the (empty) default blob on mount, so `wa_credentials` exists after
   // Settings is opened once even when nothing is configured. The header dot and the Connectors
@@ -1599,7 +1605,20 @@ function App() {
       return () => window.clearTimeout(t)
     }
   }, [activeTab])
-  useEffect(() => { safeSetItem('forgemind_history', JSON.stringify(messages)) }, [messages])
+  // Owner report 2026-12-11: this write used to be safeSetItem, which swallows a full quota — pictures stored inline
+  // filled it, every later save failed silently, and an in-flight query vanished when the phone reloaded the tab.
+  // persistChatHistory leaves the oldest pictures out of the SAVED copy until the text fits, and a failure that
+  // remains is reported once (lib/chatHistoryPersist.ts).
+  useEffect(() => { void requestPersistentStorage() }, [])
+  const historyWriteReported = useRef<string>('')
+  useEffect(() => {
+    const result = persistChatHistory(messages, value => strictSetItem(HISTORY_KEY, value))
+    const status = !result.ok ? `failed:${result.error}` : result.evictedImages || result.droppedMessages ? 'trimmed' : 'ok'
+    if (status === historyWriteReported.current) return
+    historyWriteReported.current = status
+    if (!result.ok) emitFailure({ source: 'forgemind', severity: 'error', message: `Chat history could not be saved on this device (${result.error}); new messages will not survive a reload.` })
+    else if (status === 'trimmed') emitFailure({ source: 'forgemind', severity: 'warning', message: `Browser storage is full: ${result.evictedImages} older picture(s)${result.droppedMessages ? ` and ${result.droppedMessages} oldest message(s)` : ''} were left out of the chat saved on this device so new messages keep saving.` })
+  }, [messages, emitFailure])
   useEffect(() => { installErrorHandlers() }, [])
   // Auto-settle placed Kalshi positions from Kalshi's own settlements, once per open.
   useEffect(() => {
@@ -4234,19 +4253,23 @@ function App() {
                   <input
                     type={showGhToken ? 'text' : 'password'}
                     placeholder="ghp_… or github_pat_…"
-                    value={ghToken}
+                    value={ghTokenDraft}
+                    name="forgeclaw-github-token"
+                    autoComplete="off"
+                    aria-label={t('settings.githubToken')}
+                    data-testid="github-token-input"
                     onChange={e => {
-                      setGhToken(e.target.value)
-                      persistGithubToken(e.target.value)
+                      setGhTokenDraft(e.target.value)
                       setGhTokenSaved(false)
                     }}
-                    style={{ flex: 1, background: '#0a0a0a', color: '#ccc', border: `1px solid ${ghToken ? '#22c55e44' : '#222'}`, borderRadius: '4px', padding: '8px', fontSize: '12px', fontFamily: 'monospace', outline: 'none' }}
+                    style={{ flex: 1, background: '#0a0a0a', color: '#ccc', border: `1px solid ${ghTokenDraft ? '#22c55e44' : '#222'}`, borderRadius: '4px', padding: '8px', fontSize: '12px', fontFamily: 'monospace', outline: 'none' }}
                   />
                   <button onClick={() => setShowGhToken(v => !v)} style={{ background: '#1a1a1a', border: '1px solid #333', color: '#666', borderRadius: '4px', padding: '0 10px', cursor: 'pointer', fontSize: '11px' }}>
                     {showGhToken ? '🙈' : '👁'}
                   </button>
                   <button
-                    onClick={() => { /* F-030: "SAVED" only on persistGithubToken's read-back verdict — a swallowed write used to flash it anyway */ if (persistGithubToken(ghToken)) { setGhTokenSaved(true); setTimeout(() => setGhTokenSaved(false), 2000) } }}
+                    onClick={() => { /* F-030: "SAVED" only on persistGithubToken's read-back verdict — a swallowed write used to flash it anyway. Saving an empty field is the one deliberate way to clear the token. */ const next = ghTokenDraft.trim(); if (persistGithubToken(next)) { setGhToken(next); setGhTokenDraft(next); setGhTokenSaved(true); setTimeout(() => setGhTokenSaved(false), 2000) } }}
+                    data-testid="github-token-save"
                     style={{ background: ghTokenSaved ? '#14532d' : '#1a1a1a', border: `1px solid ${ghTokenSaved ? '#22c55e' : '#333'}`, color: ghTokenSaved ? '#22c55e' : '#888', borderRadius: '4px', padding: '0 12px', cursor: 'pointer', fontSize: '10px', fontFamily: 'monospace', fontWeight: 'bold', whiteSpace: 'nowrap' }}
                   >
                     {ghTokenSaved ? t('settings.saved') : t('settings.save')}

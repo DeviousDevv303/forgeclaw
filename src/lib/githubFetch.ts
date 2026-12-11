@@ -21,6 +21,14 @@ export interface GithubFetchContext {
    * are set, GitHub Actions API calls are rerouted through the relay's family tier. */
   familyCode?: string
   familyRelayUrl?: string
+  /** The owner's relay owner key (fc_relay_owner_key, #533). The relay's Actions proxy accepts it like a
+   * family code, so the owner's own browser keeps its workflows when gh_token is missing from storage. */
+  ownerRelayKey?: string
+}
+
+/** The credential that opens the relay's Actions proxy: the family code, else the relay owner key. '' when neither. */
+export function relayCredential(ctx: Pick<GithubFetchContext, 'familyCode' | 'ownerRelayKey'>): string {
+  return (ctx.familyCode || '').trim() || (ctx.ownerRelayKey || '').trim()
 }
 
 function getRequestUrl(input: RequestInfo | URL): string {
@@ -80,7 +88,7 @@ export function familyActionsRewrite(
   init: RequestInit,
   ctx: GithubFetchContext,
 ): { input: string; init: RequestInit } | null {
-  const code = (ctx.familyCode || '').trim()
+  const code = relayCredential(ctx)
   const relay = (ctx.familyRelayUrl || '').trim().replace(/\/+$/, '')
   if (!code || !relay) return null
   if (typeof input !== 'string' && !(input instanceof URL)) return null

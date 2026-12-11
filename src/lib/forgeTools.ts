@@ -5,12 +5,12 @@
 // Tool calling is routed through the active provider adapter.
 
 import { safeGetItem, verifiedSetItem } from './storage'
-import { resolveGithubToken } from './githubAuth'
+import { ownerUnlockState, readOwnerRelayKey, resolveGithubToken, type OwnerUnlockState } from './githubAuth'
 import { describeGithubDispatchFailure } from './githubDispatchErrors'
 import { checkUnifiedDiff } from './unifiedDiffCheck'
 import { checkGithubReadArgs } from './githubArgCheck'
 import { checkSpawnAgentArgs } from './spawnAgentArgCheck'
-import { describeGithubHttpFailure, describeGithubTransportFailure, toolFetch } from './githubFetch'
+import { describeGithubHttpFailure, describeGithubTransportFailure, relayCredential, toolFetch } from './githubFetch'
 import { normalizeKnownShellExecutable } from './shellCommand'
 import {
   FORGECLAW_AGENT_ID,
@@ -247,6 +247,10 @@ export interface ToolContext {
    * Actions API calls are then rerouted through the relay's family tier (githubFetch.ts). */
   familyCode?: string
   familyRelayUrl?: string
+  /** The owner's relay owner key: opens the relay's Actions proxy like a family code (githubFetch.ts relayCredential). */
+  ownerRelayKey?: string
+  /** What this page could read of the owner's unlock when the context was built (githubAuth.ts ownerUnlockState). */
+  ownerUnlock?: OwnerUnlockState
   /** Whether the self-sculpt key is unlocked; defaults to the live check in sculptKey.ts. */
   sculptUnlocked?: boolean
   sessionId?: string
@@ -1034,6 +1038,8 @@ export function loadToolContext(): ToolContext {
     publicRelayUrl:  PUBLIC_RELAY_URL || undefined,
     familyCode:      getFamilyCode() || undefined,
     familyRelayUrl:  PUBLIC_RELAY_URL || undefined,
+    ownerRelayKey:   readOwnerRelayKey() || undefined,
+    ownerUnlock:     ownerUnlockState(),
     waPhoneNumberId: wa.phoneNumberId,
     waAccessToken:   wa.accessToken,
     waRecipient:     wa.recipientNumber,
@@ -1065,7 +1071,7 @@ function kalshiToolDeps(ctx: ToolContext): KalshiDeps {
   const base = (url: string, init?: RequestInit) => toolFetch(ctx, url, init)
   return {
     fetcher: relayFallbackFetcher(base, relayUrl), signal: ctx.signal, relayUrl,
-    sign: kalshiReadSigner(isPublicVisitor(ctx.ghToken ?? '', ctx.publicRelayUrl) && !ctx.familyCode),
+    sign: kalshiReadSigner(isPublicVisitor(ctx.ghToken ?? '', ctx.publicRelayUrl) && !relayCredential(ctx)),
   }
 }
 
@@ -1081,7 +1087,7 @@ function kalshiToolDeps(ctx: ToolContext): KalshiDeps {
 export function autoApproveExecutionDeps(ctx: ToolContext): KalshiExecutionDeps {
   return {
     runId: ctx.runId,
-    visitor: isPublicVisitor(ctx.ghToken ?? '', ctx.publicRelayUrl) && !ctx.familyCode,
+    visitor: isPublicVisitor(ctx.ghToken ?? '', ctx.publicRelayUrl) && !relayCredential(ctx),
     onFailure: note => logError('kalshi', note.message, `run ${note.runId ?? ctx.runId ?? 'none'} · position ${note.positionId ?? '?'} · stage ${note.stage}${note.ticker ? ` · ${note.ticker}` : ''}${note.clientOrderId ? ` · key ${note.clientOrderId}` : ''}${note.httpStatus ? ` · http ${note.httpStatus}` : ''}`),
     onPlaced: info => journalRecord(ctx.journal, kalshiOrderPlacedJournalEntry(info)),
   }
@@ -1424,7 +1430,7 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
       case 'github_create_issue': {
         const title = input.title as string
         const body  = input.body  as string
-        if (!token && !ctx.familyCode) throw new Error('No GitHub token configured.')
+        if (!token && !relayCredential(ctx)) throw new Error('No GitHub token configured.')
         const headers = { Authorization: `token ${token}`, Accept: 'application/vnd.github.v3+json', 'Content-Type': 'application/json' }
         const res = await toolFetch(ctx, `https://api.github.com/repos/${owner}/${repo}/issues`, { method: 'POST', headers, body: JSON.stringify({ title, body }) })
         if (!res.ok) throw new Error(`GitHub ${res.status}`)
@@ -1437,7 +1443,7 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
         const workflow = input.workflow as string
         const ref = (input.ref as string) || 'main'
         const inputs = parseWorkflowDispatchInputs(input.inputs)
-        if (!token && !ctx.familyCode) throw new Error('No GitHub token configured.')
+        if (!token && !relayCredential(ctx)) throw new Error('No GitHub token configured.')
         const headers = { Authorization: `token ${token}`, Accept: 'application/vnd.github.v3+json', 'Content-Type': 'application/json' }
         const runWorkflowSince = Date.now()
         const res = await toolFetch(ctx, `https://api.github.com/repos/${owner}/${repo}/actions/workflows/${workflow}/dispatches`, { method: 'POST', headers, body: JSON.stringify(inputs ? { ref, inputs } : { ref }) })
@@ -1477,12 +1483,12 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
         context = stripImages(context)
         // Public visitor (no token in this browser, relay configured for this build): the owner's relay runs
         // the chat model; the owner's token, tools and NEXUS are never involved.
-        if (!token && !ctx.familyCode && ctx.publicRelayUrl) {
+        if (!token && !relayCredential(ctx) && ctx.publicRelayUrl) {
           const answer = await runPublicReasoning(task, { context, relayUrl: ctx.publicRelayUrl, signal: ctx.signal })
           if (isEmptyQwenResponse(answer.result)) return `[TOOL ERROR] The public model run ${answer.invocationId} produced an empty response.`
           return formatQwenResultText(answer.invocationId, owner, repo, 'main', `Stages: dispatch=public-relay; result-retrieval=relay-artifact; checkpoint=${answer.model || 'unknown'}`, '(public relay run)', answer.result)
         }
-        if (!token && !ctx.familyCode) throw new Error('No GitHub token configured.')
+        if (!token && !relayCredential(ctx)) throw new Error('No GitHub token configured.')
         // The NEXUS guidance block is the owner's teaching, not task-matched context: it is set aside here, exempt from
         // the overlap rule below, and put back in front. Before this, "write a poem about cats" reached the 16B with
         // no guidance at all because the whole context string was zeroed.
@@ -1601,7 +1607,7 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
         // workflow_dispatch size limits, and the Nexus workflow is text-only.
         const IMAGE_DATA_PATTERN = /data:image\/[a-zA-Z]+;base64,[A-Za-z0-9+/=]+/g
         task = task.replace(IMAGE_DATA_PATTERN, '[image omitted: not supported via Nexus workflow dispatch]')
-        if (!token && !ctx.familyCode) throw new Error('No GitHub token configured.')
+        if (!token && !relayCredential(ctx)) throw new Error('No GitHub token configured.')
         if (!/^[A-Za-z0-9._/-]+$/.test(ref) || ref.startsWith('/') || ref.includes('..')) {
           throw new Error('Invalid workflow ref.')
         }
@@ -1685,7 +1691,7 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
         if (!/^sculpt\/[a-z0-9][a-z0-9._/-]{0,60}$/.test(branch) || branch.endsWith('/') || branch.includes('..')) {
           throw new Error('Self-sculpt branch is unsafe or protected.')
         }
-        if (!token && !ctx.familyCode) throw new Error('No GitHub token configured.')
+        if (!token && !relayCredential(ctx)) throw new Error('No GitHub token configured.')
         const invocationId = `sculpt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
         const headers = { Authorization: `token ${token}`, Accept: 'application/vnd.github.v3+json', 'Content-Type': 'application/json' }
         // Only a branch that does not exist yet may be deleted by rollback.
@@ -1721,7 +1727,7 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
       // ── Shell patch: guarded shell-repair workflow (branch + pull request proposal) ──
       // ── Merge a pull request (co-signed, key-locked, checks and protected paths enforced by the tool) ──
       case 'github_merge_pr': {
-        if (!token && !ctx.familyCode) throw new Error('No GitHub token configured.')
+        if (!token && !relayCredential(ctx)) throw new Error('No GitHub token configured.')
         const method = input.method === 'merge' || input.method === 'rebase' ? input.method : 'squash'
         return await mergePullRequest((url, init) => toolFetch(ctx, url, init), {
           owner, repo, token, pullNumber: Number(input.pull_number),
@@ -1731,7 +1737,7 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
 
       // ── Cloud browser: click and browse on a real Chromium on a runner (interactive actions are co-signed) ──
       case 'browser_run': {
-        if (!token && !ctx.familyCode) throw new Error('No GitHub token configured; the browser runs as a GitHub Actions workflow.')
+        if (!token && !relayCredential(ctx)) throw new Error('No GitHub token configured; the browser runs as a GitHub Actions workflow.')
         return await runBrowserRound((url, init) => toolFetch(ctx, url, init), {
           owner, repo, token, actions: input.actions, sessionId: typeof input.session_id === 'string' && input.session_id ? input.session_id : undefined,
           goal: typeof input.goal === 'string' ? input.goal.trim().slice(0, 200) : undefined, signal: ctx.signal,
@@ -1761,7 +1767,7 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
         // with the counts, instead of spending a runner job; git apply in the workflow stays the authority on applying.
         const malformedHunk = checkUnifiedDiff(patch)
         if (malformedHunk) throw new Error(`The patch is malformed: ${malformedHunk} Regenerate the diff so each hunk's line counts match its @@ header (for example from \`git diff\`), then call shell_patch again.`)
-        if (!token && !ctx.familyCode) throw new Error('No GitHub token configured.')
+        if (!token && !relayCredential(ctx)) throw new Error('No GitHub token configured.')
         // Preflight with the real `git apply --check` on a runner (owner authorization, #235, 2026-11-12): a malformed
         // model-written patch fails here, in the app, with git's own message, before any repair run is dispatched.
         // It goes through shell_exec (same Guardian path). wait:false is the explicit dispatch-only mode, so it skips the wait.
@@ -2319,7 +2325,7 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
         // above klein's verified 512 is scaled down to fit rather than handed to Stable Diffusion.
         const model: string = IMAGE_ONLY_MODEL
         ;({ width, height } = clampToKleinSize(width, height))
-        if (!token && !ctx.familyCode) throw new Error('No GitHub token configured.')
+        if (!token && !relayCredential(ctx)) throw new Error('No GitHub token configured.')
 
         // Caller settings, validated here and resolved against the model's regime in the
         // runner (build_spec in generate_image.py — the ranges must stay in step; a test
@@ -2421,7 +2427,7 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
       }
 
       case 'analyze_image': {
-        if (!token && !ctx.familyCode) throw new Error('No GitHub token configured. analyze_image runs as a GitHub Actions job and needs gh_token with Contents and Actions: write.')
+        if (!token && !relayCredential(ctx)) throw new Error('No GitHub token configured. analyze_image runs as a GitHub Actions job and needs gh_token with Contents and Actions: write.')
         // Used to return "Dispatched" and never the answer, and could not take an uploaded picture at all.
         const requested = String(input.image_url || '').trim()
         const image = requested && requested !== ATTACHED_IMAGE ? requested : currentAttachedImage()
@@ -2591,7 +2597,7 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
       }
 
       case 'review_code': {
-        if (!token && !ctx.familyCode) throw new Error('No GitHub token configured. review_code runs as a GitHub Actions job and needs gh_token with Actions: write.')
+        if (!token && !relayCredential(ctx)) throw new Error('No GitHub token configured. review_code runs as a GitHub Actions job and needs gh_token with Actions: write.')
         // Used to return "dispatched" and never the review. The workflow lives in ForgeClaw's own repository.
         const result = await runCodeReview(githubRequest, { owner: ctx.ghOwner, repo: ctx.ghRepo, token, code: String(input.code || ''), language: input.language as string | undefined, signal: ctx.signal })
         return formatCodeReview(result)
@@ -2774,11 +2780,11 @@ case 'spawn_agent': {
       // ── Deep research ────────────────────────────────────────────────────────
       case 'deep_research': {
         // Public visitor: the owner's relay runs the same research workflow; no token in this browser.
-        if (!token && !ctx.familyCode && ctx.publicRelayUrl) {
+        if (!token && !relayCredential(ctx) && ctx.publicRelayUrl) {
           const { report, runUrl } = await runPublicResearch(String(input.question || ''), { relayUrl: ctx.publicRelayUrl, signal: ctx.signal })
           return formatResearchResult(report, runUrl)
         }
-        if (!token && !ctx.familyCode) throw new Error('No GitHub token configured. deep_research runs as a GitHub Actions job and needs gh_token with Actions: write.')
+        if (!token && !relayCredential(ctx)) throw new Error('No GitHub token configured. deep_research runs as a GitHub Actions job and needs gh_token with Actions: write.')
         // The workflow lives in ForgeClaw's own repository regardless of any owner/repo in the call.
         const { report, runUrl } = await runDeepResearch(githubRequest, {
           owner: ctx.ghOwner, repo: ctx.ghRepo, token,
@@ -2859,14 +2865,23 @@ case 'spawn_agent': {
 }
 
 /**
- * A family member's browser that has lost (or never had) the family code is a plain visitor:
- * family-capable tools (images, Nexus, workflows) then throw "No GitHub token configured.",
- * which a family member cannot act on. Name the one fix that is theirs to make. Owner-only
- * tools (their message says "Add gh_token") keep their exact text — a family code would not
- * unlock them.
+ * "No GitHub token configured" from a tool that the relay could also serve, told in terms of what this browser
+ * actually holds (owner report 2026-12-11: the owner's own phone was told to enter the family code). Three cases:
+ * - storage unreadable: the token may well be saved, but this page cannot read site storage — say that;
+ * - the relay owner key is saved but gh_token is not: this is the owner's browser and only the token is missing;
+ * - nothing saved: this browser is not unlocked as owner. The owner is told first, how to unlock; the family-code
+ *   step is named second, for a family member. The owner is never addressed as a family-code visitor.
+ * Owner-only tools (their message says "Add gh_token") keep their exact text.
  */
-export function withFamilyUnlockHint(message: string, ctx: Pick<ToolContext, 'ghToken' | 'familyCode' | 'publicRelayUrl'>): string {
+export function withFamilyUnlockHint(message: string, ctx: Pick<ToolContext, 'ghToken' | 'familyCode' | 'publicRelayUrl' | 'ownerRelayKey' | 'ownerUnlock'>): string {
   if (!/^No GitHub token configured\b/.test(message) || /Add gh_token/.test(message)) return message
-  if ((ctx.ghToken ?? '').trim() || ctx.familyCode || !ctx.publicRelayUrl) return message
-  return `${message} This device is not unlocked for family access: tap "Enter the family code" at the top of the chat and type the code the owner shared, then try again.`
+  if ((ctx.ghToken ?? '').trim() || relayCredential(ctx) || !ctx.publicRelayUrl) return message
+  const state = ctx.ownerUnlock
+  if (state && !state.storageReadable) {
+    return `${message} This browser is not letting ForgeClaw read its saved data (site storage is blocked or unavailable in this tab), so a saved GitHub token cannot be read. Allow on-device site data for this site in the browser's site settings, or open ForgeClaw in a normal (not private, not in-app) browser tab, then reload.`
+  }
+  if (state?.hasOwnerRelayKey) {
+    return `${message} This is the owner's browser (the relay owner key is saved here), but the GitHub token is missing from its storage. Enter it again in Settings → Accounts & Connections → GitHub token and press SAVE.`
+  }
+  return `${message} This browser is not unlocked as owner: no GitHub token is saved in it. Owner: enter your GitHub token in Settings → Accounts & Connections → GitHub token and press SAVE. Family member: tap "Enter the family code" at the top of the chat instead.`
 }
