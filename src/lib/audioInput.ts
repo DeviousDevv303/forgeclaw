@@ -102,6 +102,80 @@ export function recognitionServiceDeadEnd(code: string): boolean {
   return code === 'service-not-allowed' || code === 'language-not-supported'
 }
 
+/**
+ * What one Web Speech session actually did, recorded from its own events (owner fact
+ * 2026-12-10: dictation has NEVER worked on the owner's Android Chrome, mic permission
+ * allowed, while it works on iOS). A session that dies without a word used to leave no
+ * evidence at all: onend with no result and no error was treated as a normal stop, so the
+ * button just went quiet. The trace is the evidence: which stages the speech service
+ * reached before it ended, what it said, and what the SITE's mic permission was.
+ */
+export interface RecognitionTrace {
+  /** Events in order: start, audiostart, soundstart, speechstart, result, error:<code>, end. */
+  events: string[]
+  /** Characters of transcript received (0 = nothing heard). */
+  heardChars: number
+  /** How long the session lived, start() to end. */
+  durationMs: number
+  /** navigator.permissions state for the microphone, when the browser reports it. */
+  sitePermission?: 'granted' | 'denied' | 'prompt' | 'unknown'
+}
+
+/**
+ * The diagnosis a session's trace supports. Ordered by the stage the service failed at:
+ *  - serviceMic: the service never opened the mic (no audiostart) although this site may use
+ *    it, or it reported not-allowed/audio-capture while the site permission is granted. On
+ *    Android, Chrome hands recognition to Google's speech service (the Google app / "Speech
+ *    Recognition & Synthesis"), which needs ITS OWN microphone permission — Chrome's site
+ *    permission being Allow does not cover it. This is the fits-the-facts cause for "permission
+ *    enabled, still dead", stated as the likely cause, not a certainty.
+ *  - blocked: the site's own permission is denied (or unknown) and the service said not-allowed.
+ *  - silentMic: the mic opened but no sound ever arrived (muted, wrong input, mic held elsewhere).
+ *  - noWords: sound arrived but the service returned no words (no-speech, or it gave up).
+ *  - network / unsupported: the service itself is unreachable or does not run here.
+ *  - ok: words arrived.
+ */
+export type RecognitionDiagnosis = 'ok' | 'serviceMic' | 'blocked' | 'silentMic' | 'noWords' | 'network' | 'unsupported' | 'aborted' | 'other'
+
+export function diagnoseRecognition(trace: RecognitionTrace): RecognitionDiagnosis {
+  if (trace.heardChars > 0) return 'ok'
+  const error = trace.events.find(e => e.startsWith('error:'))?.slice('error:'.length) ?? ''
+  const reached = (stage: string) => trace.events.includes(stage)
+  if (error === 'aborted') return 'aborted'
+  if (error === 'network') return 'network'
+  if (recognitionServiceDeadEnd(error)) return 'unsupported'
+  if (error === 'not-allowed') return trace.sitePermission === 'granted' ? 'serviceMic' : 'blocked'
+  if (error === 'audio-capture') return trace.sitePermission === 'denied' ? 'blocked' : 'serviceMic'
+  if (!reached('audiostart')) {
+    if (trace.sitePermission === 'denied') return 'blocked'
+    // no-speech is only reported after the service listened for a while, and a session that
+    // lived for seconds had a mic: an engine that simply does not report its audio stages
+    // (possible in WebKit) must not be read as a dead mic.
+    if (error === 'no-speech' || trace.durationMs >= 3000) return 'noWords'
+    // An error the table above does not name still beats a guess when the mic never opened.
+    return error ? 'other' : 'serviceMic'
+  }
+  if (!reached('soundstart') && !reached('speechstart')) return 'silentMic'
+  if (!error || error === 'no-speech') return 'noWords'
+  return 'other'
+}
+
+/** One compact line of evidence for the user to read out or screenshot: "start→end · 140 ms · mic granted". */
+export function formatRecognitionTrace(trace: RecognitionTrace): string {
+  return `${trace.events.join('→') || 'no events'} · ${Math.round(trace.durationMs)} ms · site mic ${trace.sitePermission ?? 'unknown'}`
+}
+
+/** The site's mic permission, where the Permissions API knows it; never throws. */
+export async function readMicPermission(nav: Navigator | undefined): Promise<RecognitionTrace['sitePermission']> {
+  try {
+    const status = await nav?.permissions?.query({ name: 'microphone' as PermissionName })
+    const state = status?.state
+    return state === 'granted' || state === 'denied' || state === 'prompt' ? state : 'unknown'
+  } catch {
+    return 'unknown'
+  }
+}
+
 /** Which plain-language mic message a getUserMedia failure deserves. */
 export type MicErrorKind = 'blocked' | 'noMic' | 'busy' | 'failed'
 
