@@ -6,6 +6,7 @@
 // credentials are never listed, and the relay additionally refuses anything token-shaped.
 
 import { getFamilyCode, PUBLIC_RELAY_URL } from './publicRelay'
+import { mirrorCredential } from './credentialVault'
 
 export const FAMILY_PROFILE_KEYS = [
   'fm_provider',
@@ -91,7 +92,7 @@ export async function ensureOwnerKey(ghToken: string, options: { relayUrl?: stri
     const res = await (options.fetchImpl ?? fetch)(`${relay}/v1/owner/key`, { headers: { Authorization: `Bearer ${ghToken.trim()}` } })
     if (!res.ok) return ''
     const key = String(((await res.json()) as { ownerKey?: string })?.ownerKey || '').trim()
-    if (key) { try { localStorage.setItem('fc_relay_owner_key', key) } catch { /* storage unavailable */ } }
+    if (key) { try { localStorage.setItem('fc_relay_owner_key', key); void mirrorCredential('fc_relay_owner_key', key) } catch { /* storage unavailable */ } }
     return key
   } catch { return '' }
 }
