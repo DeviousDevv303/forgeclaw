@@ -3,6 +3,7 @@
 // Owner-only: import visitors' conversations from the relay into NEXUS (as unapproved candidates)
 // and read the error reports every user's browser sent. Needs the relay's OWNER_KEY.
 import { useState } from 'react'
+import { mirrorCredential } from '../lib/credentialVault'
 import { corpusRepository } from '../lib/corpus'
 import { verifyVisitorRecords, visitorCandidate } from '../lib/visitorLearning'
 import { PUBLIC_RELAY_URL } from '../lib/publicRelay'
@@ -20,7 +21,7 @@ export function VisitorLearningImport() {
   if (!PUBLIC_RELAY_URL) return null
 
   const call = async (path: string) => {
-    try { localStorage.setItem(KEY, ownerKey) } catch { /* not remembered */ }
+    try { localStorage.setItem(KEY, ownerKey); void mirrorCredential(KEY, ownerKey || null) } catch { /* not remembered */ }
     const res = await fetch(`${PUBLIC_RELAY_URL}${path}`, { headers: { Authorization: `Bearer ${ownerKey}` } })
     if (!res.ok) throw new Error(res.status === 401 ? 'Wrong owner key.' : `Relay ${res.status}`)
     return (await res.json() as { records: unknown[] }).records
