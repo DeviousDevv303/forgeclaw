@@ -420,7 +420,12 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
   if ((isQwenProvider(selected) || isNexusIntelligenceProvider(selected)) && (freshCodingTurn || coderLoop)) {
     const steps = coderStepsTaken(sinceUser)
     const budgetSpent = steps >= CODER_MAX_STEPS
-    const coded = await callCodingModel({ systemPrompt: request.systemPrompt, messages: request.messages, tools: coderTools(request.tools), budgetSpent, signal: request.signal })
+    // The coder gets the current turn only — the task plus this turn's own tool rounds. The whole
+    // chat history is noise for a repo task (observed live 2026-12-11: 26 unrelated messages,
+    // ~6.8k prompt tokens of chat, ahead of the directive); the system prompt carries the standing
+    // context the coder needs.
+    const coderMessages = lastUser ? [lastUser, ...sinceUser] : request.messages
+    const coded = await callCodingModel({ systemPrompt: request.systemPrompt, messages: coderMessages, tools: coderTools(request.tools), budgetSpent, signal: request.signal })
     if (coded?.toolCalls?.length) return success({ text: coded.text, provider: 'coding-model', model: coded.model, toolCalls: coded.toolCalls, stopReason: 'coding-tool-call' })
     if (coded) return success({ text: coded.text, provider: 'coding-model', model: coded.model, stopReason: 'coding-intent' })
     // Mid-loop, the conversation is the coder's own tool rounds; handing it to another model would be a silent switch.

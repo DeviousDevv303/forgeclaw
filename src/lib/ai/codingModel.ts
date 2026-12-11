@@ -163,6 +163,9 @@ function toToolCall(raw: { name: string; arguments: unknown }, index: number, st
   return { id, name: raw.name, input: {} }
 }
 
+/** Retries for a step the model answered with neither text nor tool calls (see callCodingModel). */
+export const CODER_EMPTY_STEP_RETRIES = 2
+
 export async function callCodingModel(
   input: { systemPrompt: string; messages: AIMessage[]; tools?: AIToolDef[]; budgetSpent?: boolean; signal?: AbortSignal },
   options: { relayUrl?: string; fetchImpl?: typeof fetch; credential?: string } = {},
@@ -175,6 +178,26 @@ export async function callCodingModel(
   const system = [input.systemPrompt, agentic ? CODER_LOOP_GUIDANCE : '', input.budgetSpent ? CODER_BUDGET_SPENT_NOTE : '']
     .filter(Boolean).join('\n\n')
   const messages = toCoderMessages(system, input.messages)
+  // Workers AI occasionally answers a step with a 200 whose message holds neither text nor tool
+  // calls (observed live 2026-12-11: the coder read its target file, then returned empty and the
+  // run died as "stopped answering"). An empty step is a wobble, not an answer: re-ask the same
+  // step a bounded number of times before giving up. A down/refused route still returns undefined
+  // at once, so the fresh-turn fallback to the selected provider keeps its meaning.
+  for (let attempt = 0; ; attempt++) {
+    const reply = await codingStepOnce(input, options, relay, credential, tools, messages)
+    if (reply !== 'empty') return reply
+    if (attempt >= CODER_EMPTY_STEP_RETRIES) return undefined
+  }
+}
+
+async function codingStepOnce(
+  input: { signal?: AbortSignal },
+  options: { fetchImpl?: typeof fetch },
+  relay: string,
+  credential: string,
+  tools: AIToolDef[],
+  messages: OpenAIMessage[],
+): Promise<CodingModelReply | undefined | 'empty'> {
   try {
     const res = await (options.fetchImpl ?? fetch)(`${relay}/v1/family/chat/completions`, {
       method: 'POST',
@@ -202,7 +225,7 @@ export async function callCodingModel(
     const toolCalls = raw.map((tc, i) => toToolCall(tc, i, stamp))
     const model = body.model || 'coding-model'
     if (toolCalls.length) return { text: parsed.text, model, toolCalls }
-    return parsed.text ? { text: parsed.text, model } : undefined
+    return parsed.text ? { text: parsed.text, model } : 'empty'
   } catch {
     return undefined
   }
