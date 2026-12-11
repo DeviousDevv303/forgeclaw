@@ -1,0 +1,38 @@
+{
+  "_license": "OSINT Framework (https://github.com/lockfale/OSINT-Framework), MIT License, Copyright (c) 2017 Justin Nordine (https://github.com/s0lray). This is a pruned source map; see the upstream project for the full framework.",
+  "username": [
+    { "name": "WhatsMyName Web", "url": "https://whatsmyname.app/", "notes": "Public username enumeration across many sites; coverage is not proof of account ownership." },
+    { "name": "Sherlock", "url": "https://github.com/sherlock-project/sherlock", "notes": "Open-source username search project; local installation is out of scope for v1." },
+    { "name": "GitHub public user events", "url": "https://api.github.com/users/<username>/events/public", "notes": "Public GitHub activity endpoint; replace <username> before use." },
+    { "name": "Keybase", "url": "https://keybase.io/", "notes": "Public profiles may link usernames to verified identities and keys." }
+  ],
+  "email": [
+    { "name": "Hunter", "url": "https://hunter.io/", "notes": "Business email discovery and verification; some features may require an account." },
+    { "name": "Have I Been Pwned", "url": "https://haveibeenpwned.com/", "notes": "Breach-notification service; do not treat a match as proof of current compromise." },
+    { "name": "MIT PGP key server", "url": "https://pgp.mit.edu/", "notes": "Public key lookup by email or name." },
+    { "name": "theHarvester", "url": "https://github.com/laramies/theHarvester", "notes": "Open-source passive collection tool; local installation is out of scope for v1." }
+  ],
+  "phone": [
+    { "name": "OSINT Industries", "url": "https://www.osint.industries/", "notes": "Account-linking service; availability and access requirements must be checked." },
+    { "name": "ThatsThem", "url": "https://thatsthem.com/", "notes": "Public people-search service; results can be stale or wrong." },
+    { "name": "Google search", "url": "https://www.google.com/", "notes": "Use public search queries only; no account-gated or direct platform access." }
+  ],
+  "domain-ip": [
+    { "name": "crt.sh", "url": "https://crt.sh/", "notes": "Certificate Transparency search for domains and subdomains." },
+    { "name": "SecurityTrails", "url": "https://securitytrails.com/", "notes": "DNS and historical infrastructure data; some features may require an account." },
+    { "name": "Shodan", "url": "https://www.shodan.io/", "notes": "Internet-exposed service search; access and result freshness vary." },
+    { "name": "theHarvester", "url": "https://github.com/laramies/theHarvester", "notes": "Passive domain, email, subdomain and URL collection project." }
+  ],
+  "person-name": [
+    { "name": "Google search", "url": "https://www.google.com/", "notes": "Public web search for disambiguation and source discovery." },
+    { "name": "LinkedIn", "url": "https://www.linkedin.com/", "notes": "Public pages may be visible without login; account-gated pages remain unchecked." },
+    { "name": "ThatsThem", "url": "https://thatsthem.com/", "notes": "People-search aggregation; corroborate before reporting as a finding." },
+    { "name": "Keybase", "url": "https://keybase.io/", "notes": "Public cryptographic identity profiles." }
+  ],
+  "topic": [
+    { "name": "Google search", "url": "https://www.google.com/", "notes": "Public web search for source discovery." },
+    { "name": "Internet Archive", "url": "https://web.archive.org/", "notes": "Public archive snapshots; snapshot availability is not guaranteed." },
+    { "name": "Wikidata", "url": "https://www.wikidata.org/", "notes": "Structured public knowledge graph; entries require source checking." },
+    { "name": "Google News", "url": "https://news.google.com/", "notes": "Public news search and source discovery." }
+  ]
+}
