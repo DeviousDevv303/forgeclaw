@@ -1392,6 +1392,8 @@ function App() {
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [copiedCode, setCopiedCode] = useState<string | null>(null)
   const [speakingId, setSpeakingId] = useState<string | null>(null)
+  // The speaking message is paused (tap pauses/resumes; only the 5-second hold stops).
+  const [speechPaused, setSpeechPaused] = useState(false)
   // Full-size viewer for a generated image (tap the image to open, tap anywhere to close).
   const [viewerImage, setViewerImage] = useState<{ url: string; id: string } | null>(null)
   useEffect(() => {
@@ -1413,6 +1415,7 @@ function App() {
       : { speak: () => {}, cancel: () => {}, resume: () => {} }) as unknown as SpeechSynthLike,
     createUtterance: text => new SpeechSynthesisUtterance(text) as unknown as SpeechUtteranceLike,
     onChange: setSpeakingId,
+    onPausedChange: setSpeechPaused,
   }), [])
   const [openReasoningIds, setOpenReasoningIds] = useState<Set<string>>(new Set())
   const [hoveredStepId, setHoveredStepId] = useState<string | null>(null)
@@ -3528,8 +3531,9 @@ function App() {
   }
 
   const handleSpeak = (id: string, text: string) => {
-    // Pressing the message that is already speaking stops it.
-    if (speakingId === id) { speech.stop(); return }
+    // A tap on the message that is already speaking pauses it; a tap on the paused one resumes it
+    // (resume speaks inside this tap, so mobile engines accept it). Stopping is the hold, below.
+    if (speakingId === id) { if (speech.isPaused()) speech.resume(); else speech.pause(); return }
     const clean = cleanForSpeech(text)
     if (!clean) return
     const voice = getVoiceForLanguage(selectedLanguage)
@@ -4822,9 +4826,10 @@ function App() {
                             <button onClick={() => handleCopy(msg.id, msg.content)} style={actionButtonStyle}>{copiedId === msg.id ? '✓' : t('chat.copy')}</button>
                             {speakingId === msg.id ? (
                               // Stopping a read-aloud takes a deliberate 5-second hold (owner, 2026-12-10):
-                              // Layla kept killing her stories with one accidental tap on the stop. Play stays
-                              // one tap; only the stop is guarded, and the button's fill shows the hold filling.
-                              <HoldToConfirmButton onConfirm={() => handleSpeak(msg.id, msg.content)} holdMs={5000} title="Hold to stop" style={{ ...actionButtonStyle, fontSize: '13px', WebkitTouchCallout: 'none', userSelect: 'none' }}>⏸</HoldToConfirmButton>
+                              // Layla kept killing her stories with one accidental tap on the stop. A tap
+                              // pauses / resumes (owner, 2026-12-11, replaces Manus PR #556); only the full
+                              // hold stops, and the button's fill shows the hold filling.
+                              <HoldToConfirmButton onTap={() => handleSpeak(msg.id, msg.content)} onConfirm={() => speech.stop()} holdMs={5000} title={speechPaused ? 'Tap to resume · hold 5 s to stop' : 'Tap to pause · hold 5 s to stop'} style={{ ...actionButtonStyle, fontSize: '13px', WebkitTouchCallout: 'none', userSelect: 'none' }}>{speechPaused ? '▶' : '⏸'}</HoldToConfirmButton>
                             ) : (
                               <button onClick={() => handleSpeak(msg.id, msg.content)} style={{ ...actionButtonStyle, fontSize: '13px' }}>▶</button>
                             )}
