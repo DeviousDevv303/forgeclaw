@@ -252,6 +252,8 @@ import { FundsPanel } from './components/FundsPanel'
 import { IntuitionPanel } from './components/IntuitionPanel'
 import { parseSwarmCommand, SWARM_VISITOR_NOTICE } from './lib/swarm'
 import { runSwarmRequest } from './lib/swarmRunner'
+import { parseOsintCommand, OSINT_VISITOR_NOTICE } from './lib/osint'
+import { runOsintRequest } from './lib/osintRunner'
 import { intuitionSummary, parseIntuitionCommand } from './lib/intuition/command'
 import { loadLedger as loadIntuitionLedger } from './lib/intuition/ledger'
 import { ACTIVE_REGISTRY as INTUITION_REGISTRY } from './lib/intuition/patternClasses'
@@ -536,7 +538,7 @@ const ON_SCREEN_RETRY_DELAYS_MS = [1500, 4000] as const
 
 /** A prompt that runs a fixed command rather than the model: re-running it could repeat a side effect, so it waits for a tap. */
 function isFixedCommandPrompt(prompt: string): boolean {
-  return Boolean(parseDirectQwenCommand(prompt) || parseSculptCommand(prompt) || parseFundsCommand(prompt) || parseSwarmCommand(prompt)) || isExplicitShellRequest(prompt) || isExplicitToolRequest(prompt)
+  return Boolean(parseDirectQwenCommand(prompt) || parseSculptCommand(prompt) || parseFundsCommand(prompt) || parseSwarmCommand(prompt) || parseOsintCommand(prompt)) || isExplicitShellRequest(prompt) || isExplicitToolRequest(prompt)
 }
 
 function cleanStoredMessage(message: Message): Message {
@@ -2420,6 +2422,52 @@ function App() {
               ...(ran.provider ? { provider: ran.provider, model: ran.model } : {}),
               agentPhase: ran.ok ? 'COMPLETE' : 'BLOCKED',
             }
+          : message))
+        emitForge(ran.ok ? { type: 'MISSION_COMPLETE' } : { type: 'MISSION_BLOCKED', reason: ran.text.slice(0, 140) })
+        setRequestStatus(ran.ok ? 'success' : 'blocked')
+        setLastRequestError(ran.ok ? '' : ran.text)
+        setLastRequestLatencyMs(Math.round(performance.now() - requestStartedAt))
+        resolveTask(taskId)
+        return
+      }
+
+      // /osint <target>: owner-only public-source research. The hosted model plans the lanes,
+      // read-only agents run in parallel, and the synthesis preserves fetched-vs-snippet-vs-unchecked labels.
+      const osintCommand = imageUrl ? null : parseOsintCommand(promptText)
+      if (osintCommand) {
+        const osint = isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) ? { ok: false, text: OSINT_VISITOR_NOTICE }
+          : osintCommand.kind === 'usage' ? { ok: false, text: osintCommand.message }
+          : await runOsintRequest(osintCommand.target, osintCommand.targetType, {
+              active: activeProvider,
+              keys: { moonshot: moonshotApiKey, openrouter: openrouterApiKey },
+              models: { moonshot: moonshotModel, openrouter: openrouterModel.trim() },
+              allTools: ATTRIBUTED_TOOLS,
+              toolCtx,
+              signal: controller.signal,
+              onAgent: event => {
+                if (event.phase !== 'end' || !event.result) return
+                const result = event.result
+                void recordLearningEvent({
+                  channel: 'tool', toolName: 'spawn_agent', actor: 'operator', runId: learningRunRef.current || undefined,
+                  runtime: event.provider, model: event.model || 'default model',
+                  input: `[osint agent: ${result.agent.role}; target type: ${osintCommand.kind === 'run' ? result.agent.task.slice(0, 80) : 'unknown'}; tools: ${result.agent.tools.join(', ') || 'none'}] ${result.agent.task}`,
+                  result: result.status === 'returned' ? result.text : `[TOOL ERROR] ${result.text}`,
+                  outcome: result.status === 'returned' ? 'completed' : 'failed',
+                })
+              },
+            }).catch((error: unknown): { ok: boolean; text: string; provider?: string; model?: string; results?: unknown[] } =>
+              ({ ok: false, text: `No OSINT pass was completed: ${error instanceof Error ? error.message : String(error)}` }))
+        if (controller.signal.aborted || activeRunRef.current?.id !== runId) return
+        const ran = osint as { ok: boolean; text: string; provider?: string; model?: string }
+        if (osintCommand.kind === 'run' && ran.provider) {
+          void recordLearningEvent({
+            channel: 'tool', toolName: 'osint', actor: 'operator', runId: learningRunRef.current || undefined,
+            runtime: ran.provider, model: ran.model || 'default model', input: promptText, result: ran.text,
+            outcome: ran.ok ? 'completed' : 'failed',
+          })
+        }
+        setMessages(prev => prev.map(message => message.id === msgId
+          ? { ...message, content: withForgeClawSignature(ran.text), streaming: false, ...(ran.provider ? { provider: ran.provider, model: ran.model } : {}), agentPhase: ran.ok ? 'COMPLETE' : 'BLOCKED' }
           : message))
         emitForge(ran.ok ? { type: 'MISSION_COMPLETE' } : { type: 'MISSION_BLOCKED', reason: ran.text.slice(0, 140) })
         setRequestStatus(ran.ok ? 'success' : 'blocked')

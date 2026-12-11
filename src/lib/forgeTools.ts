@@ -241,6 +241,8 @@ export interface ToolContext {
   ghToken: string
   ghOwner: string
   ghRepo: string
+  /** Restricts child-agent http_fetch calls to public GET requests only. */
+  readOnlyHttpGet?: boolean
   /** Public relay for visitors without a GitHub token (src/lib/publicRelay.ts); empty for the owner. */
   publicRelayUrl?: string
   /** Family mode: the shared family code and relay base URL, when this browser entered one.
@@ -1817,6 +1819,12 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
       case 'http_fetch': {
         const url    = input.url    as string
         const method = (input.method as string) || 'GET'
+        if (ctx.readOnlyHttpGet && method.toUpperCase() !== 'GET') {
+          return `[TOOL ERROR] http_fetch is restricted to GET for this read-only agent; ${method.toUpperCase()} was not executed.`
+        }
+        if (ctx.readOnlyHttpGet && input.body) {
+          return '[TOOL ERROR] http_fetch bodies are not allowed for this read-only agent.'
+        }
         const hdrs   = input.headers ? JSON.parse(input.headers as string) as Record<string, string> : {}
         const body   = input.body   as string | undefined
         const res = await toolFetch(ctx, url, { method, headers: hdrs, body })
