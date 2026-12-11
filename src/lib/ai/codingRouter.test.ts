@@ -167,6 +167,41 @@ describe('coder execution loop (2026-12-11)', () => {
     if (result.success) return
     expect(result.error.message).toContain('stopped answering after 1 tool round')
   })
+
+  it('retries an empty coder step mid-loop instead of dying on it', async () => {
+    const fetchMock = relayReturning(
+      { model: 'qwen', choices: [{ message: { content: '' } }] },
+      { model: 'qwen', choices: [{ message: { content: 'Done: fix verified.' } }] },
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const { sendViaRouter } = await import('./providerRouter')
+    const result = await sendViaRouter({
+      model: 'qwen3-8b', systemPrompt: 'sys', tools: OFFERED, messages: [
+        { role: 'user', content: ASK },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'coder-z-0', name: 'github_read_file', input: { path: 'a.ts' } }] },
+        { role: 'tool', content: 'file body', tool_call_id: 'coder-z-0' },
+      ],
+    }, '', 'qwen')
+    expect(result.success && result.response).toMatchObject({ provider: 'coding-model', text: 'Done: fix verified.' })
+    expect(fetchMock.mock.calls.length).toBe(2)
+  })
+
+  it('hands the coder only the current turn, not the whole chat history', async () => {
+    const fetchMock = relayReturning({ model: 'qwen', choices: [{ message: { content: '', tool_calls: [{ function: { name: 'github_read_file', arguments: '{"path":"src/lib/codingRequest.ts"}' } }] } }] })
+    vi.stubGlobal('fetch', fetchMock)
+    const { sendViaRouter } = await import('./providerRouter')
+    await sendViaRouter({
+      model: 'qwen3-8b', systemPrompt: 'sys', tools: OFFERED, messages: [
+        { role: 'user', content: 'what is the capital of France' },
+        { role: 'assistant', content: 'Paris.' },
+        { role: 'user', content: ASK },
+      ],
+    }, '', 'qwen')
+    const body = bodyOf(fetchMock.mock.calls[0])
+    expect(body.messages.map(m => m.role)).toEqual(['system', 'user'])
+    expect(body.messages[1].content).toBe(ASK)
+    expect(JSON.stringify(body.messages)).not.toContain('capital of France')
+  })
 })
 
 describe('codingModel helpers', () => {
@@ -191,5 +226,13 @@ describe('codingModel helpers', () => {
     const fetchImpl = vi.fn(async () => Response.json({ model: 'm', choices: [{ message: { content: '', tool_calls: [{ function: { name: 'shell_exec', arguments: '{"command": "npx vit' } }] } }] }))
     const reply = await callCodingModel({ systemPrompt: '', messages: [{ role: 'user', content: 'x' }], tools: [{ name: 'shell_exec', description: '', parameters: {} }] }, { relayUrl: RELAY, credential: 'k', fetchImpl })
     expect(reply?.toolCalls?.[0].parseError).toBeTruthy()
+  })
+
+  it('gives up after bounded retries when every coder step comes back empty', async () => {
+    const { callCodingModel, CODER_EMPTY_STEP_RETRIES } = await import('./codingModel')
+    const fetchImpl = vi.fn(async () => Response.json({ model: 'm', choices: [{ message: { content: '' } }] }))
+    const reply = await callCodingModel({ systemPrompt: '', messages: [{ role: 'user', content: 'x' }], tools: [{ name: 'shell_exec', description: '', parameters: {} }] }, { relayUrl: RELAY, credential: 'k', fetchImpl })
+    expect(reply).toBeUndefined()
+    expect(fetchImpl.mock.calls.length).toBe(1 + CODER_EMPTY_STEP_RETRIES)
   })
 })
