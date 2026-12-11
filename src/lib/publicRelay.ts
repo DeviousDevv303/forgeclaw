@@ -6,6 +6,7 @@
 // browser has a token and never uses the relay. Nothing of the owner's session (keys, NEXUS, tools) is
 // involved: the relay only runs the chat model and returns its text.
 
+import { mirrorCredential } from './credentialVault'
 import type { ResearchReport } from './deepResearch'
 import { translate } from './i18n'
 
@@ -36,8 +37,9 @@ export function setFamilyCode(code: string): void {
     const previous = (localStorage.getItem(FAMILY_CODE_KEY) || '').trim()
     if (value) localStorage.setItem(FAMILY_CODE_KEY, value)
     else localStorage.removeItem(FAMILY_CODE_KEY)
+    void mirrorCredential(FAMILY_CODE_KEY, value || null)
     // A different code has not been verified yet.
-    if (value !== previous) localStorage.removeItem(FAMILY_CODE_VERIFIED_KEY)
+    if (value !== previous) { localStorage.removeItem(FAMILY_CODE_VERIFIED_KEY); void mirrorCredential(FAMILY_CODE_VERIFIED_KEY, null) }
   } catch { /* storage unavailable: family mode simply stays off */ }
 }
 
@@ -56,6 +58,7 @@ export function markFamilyCodeVerified(verified: boolean): void {
   try {
     if (verified) localStorage.setItem(FAMILY_CODE_VERIFIED_KEY, '1')
     else localStorage.removeItem(FAMILY_CODE_VERIFIED_KEY)
+    void mirrorCredential(FAMILY_CODE_VERIFIED_KEY, verified ? '1' : null)
   } catch { /* storage unavailable */ }
 }
 

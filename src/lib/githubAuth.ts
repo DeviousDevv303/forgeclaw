@@ -14,6 +14,8 @@
 // - Local `.env` is gitignored. Prefer fine-scoped PATs.
 // - localStorage is readable by any script on this origin (XSS risk).
 
+import { mirrorCredential } from './credentialVault'
+
 const LS_KEY = 'gh_token'
 
 function readEnvToken(): string {
@@ -45,7 +47,10 @@ function writeStoredToken(token: string): boolean {
     if (typeof localStorage === 'undefined') return false
     if (token) localStorage.setItem(LS_KEY, token)
     else localStorage.removeItem(LS_KEY)
-    return readStoredToken() === token
+    const ok = readStoredToken() === token
+    // Backup copy (credentialVault.ts): a saved token comes back by itself if localStorage loses it; a clear clears both.
+    if (ok) void mirrorCredential(LS_KEY, token || null)
+    return ok
   } catch {
     // private mode / blocked storage — the write did not happen; say so
     return false
