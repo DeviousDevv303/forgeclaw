@@ -585,6 +585,20 @@ describe('relay worker family tier', () => {
     expect(calls.filter(c => c.url.endsWith('/dispatches'))).toHaveLength(1)
   })
 
+  // Owner report 2026-12-11: the owner's phone, with gh_token missing from its storage, was locked out of images.
+  // The relay owner key (already a member credential on the capture and coding routes) opens the same Actions scope.
+  it('accepts the relay owner key on the proxy routes, with the same workflow pinning', async () => {
+    const calls = stubGithub(() => null)
+    const e = famEnv({ OWNER_KEY: 'owner-relay-key' })
+    const asOwner = (path: string, init: RequestInit = {}) =>
+      req(path, { ...init, headers: { Authorization: 'Bearer owner-relay-key', ...(init.headers || {}) } })
+    expect((await worker.fetch(asOwner(`${FAM}/workflows/generate-image.yml/dispatches`, { method: 'POST', body: '{}' }), e)).status).toBe(204)
+    expect((await worker.fetch(asOwner('/v1/family/repos/DeviousDevv303/forgeclaw/contents/src/App.tsx'), e)).status).toBe(403)
+    expect(calls.filter(c => c.url.endsWith('/dispatches'))).toHaveLength(1)
+    // No OWNER_KEY configured: that bearer opens nothing.
+    expect((await worker.fetch(asOwner(`${FAM}/workflows/generate-image.yml/dispatches`, { method: 'POST', body: '{}' }), famEnv())).status).toBe(401)
+  })
+
   it('dispatches an allowlisted workflow with the relay token and passes the body through', async () => {
     const calls = stubGithub(() => null)
     const body = JSON.stringify({ ref: 'main', inputs: { prompt: 'a lighthouse', invocation_id: 'sd-1' } })

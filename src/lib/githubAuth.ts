@@ -78,3 +78,37 @@ export function githubTokenSource(): 'env' | 'localStorage' | 'none' {
 }
 
 export const GITHUB_TOKEN_STORAGE_KEY = LS_KEY
+
+/** The relay owner key (#533): provisioned once from the owner's GitHub token, never re-fetched while saved. */
+export const OWNER_RELAY_KEY_STORAGE_KEY = 'fc_relay_owner_key'
+
+/**
+ * What this page can see of the owner's unlock, for errors that must say the truth (2026-12-11).
+ * readStoredToken() turns "storage threw" into '' — the same value as "never saved" — so a browser
+ * that blocks site storage used to be told it was a family visitor. This keeps the two apart.
+ */
+export interface OwnerUnlockState {
+  /** False when localStorage itself is missing or throws on read (site data blocked, sandboxed frame). */
+  storageReadable: boolean
+  hasGithubToken: boolean
+  /** The relay owner key is saved: this browser was unlocked as owner at some point. */
+  hasOwnerRelayKey: boolean
+}
+
+export function ownerUnlockState(): OwnerUnlockState {
+  try {
+    if (typeof localStorage === 'undefined') return { storageReadable: false, hasGithubToken: !!readEnvToken(), hasOwnerRelayKey: false }
+    return {
+      storageReadable: true,
+      hasGithubToken: !!(readEnvToken() || String(localStorage.getItem(LS_KEY) || '').trim()),
+      hasOwnerRelayKey: !!String(localStorage.getItem(OWNER_RELAY_KEY_STORAGE_KEY) || '').trim(),
+    }
+  } catch {
+    return { storageReadable: false, hasGithubToken: !!readEnvToken(), hasOwnerRelayKey: false }
+  }
+}
+
+/** The saved relay owner key, or ''. */
+export function readOwnerRelayKey(): string {
+  try { return typeof localStorage === 'undefined' ? '' : String(localStorage.getItem(OWNER_RELAY_KEY_STORAGE_KEY) || '').trim() } catch { return '' }
+}

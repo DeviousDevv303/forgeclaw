@@ -104,7 +104,16 @@ export async function validateFamilyCode(code: string, options: FamilyCodeValida
 
 /** True when this browser is a plain visitor: public-visitor conditions and no family code. */
 export function isVisitor(ghToken: string, relayUrl = PUBLIC_RELAY_URL, verifiedFamilyCode?: string): boolean {
-  return isPublicVisitor(ghToken, relayUrl) && !(verifiedFamilyCode === undefined ? getFamilyCode() : verifiedFamilyCode.trim())
+  return isPublicVisitor(ghToken, relayUrl) && !(verifiedFamilyCode === undefined ? getFamilyCode() : verifiedFamilyCode.trim()) && !hasOwnerRelayKey()
+}
+
+/**
+ * The relay owner key (fc_relay_owner_key) is provisioned only from the owner's own GitHub token (#533) and is never
+ * on a family or visitor device. A browser holding it is the owner's, even when gh_token is missing from its storage
+ * (owner report 2026-12-11): it is not shown the visitor surface or told to enter the family code.
+ */
+export function hasOwnerRelayKey(): boolean {
+  try { return !!(localStorage.getItem('fc_relay_owner_key') || '').trim() } catch { return false }
 }
 
 export const PUBLIC_MODE_NOTICE = translate('en', 'public.notice')
