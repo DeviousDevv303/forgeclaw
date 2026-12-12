@@ -27,7 +27,7 @@ describe('parseMatchup: who fights whom, from the owner\'s own wording', () => {
   })
 })
 
-describe('pickSimulationProvider: a capable hosted model, whichever provider is selected', () => {
+describe('pickSimulationProvider: the Nexus/Qwen route by default (owner ruling 2026-12-12), a hosted model only when the owner selected it', () => {
   const keys = { moonshot: 'sk-m', openrouter: 'sk-o' }
   const models = { moonshot: 'kimi-k2.7-code', openrouter: 'x/y' }
 
@@ -35,13 +35,14 @@ describe('pickSimulationProvider: a capable hosted model, whichever provider is 
     expect(pickSimulationProvider({ active: 'openrouter', keys, models })).toEqual({ provider: 'openrouter', model: 'x/y', apiKey: 'sk-o' })
     expect(pickSimulationProvider({ active: 'moonshot', keys, models })).toEqual({ provider: 'moonshot', model: 'kimi-k2.7-code', apiKey: 'sk-m' })
   })
-  it('under Nexus (or any non-hosted provider) falls back by priority: Kimi, then OpenRouter', () => {
-    expect(pickSimulationProvider({ active: 'nexus-intelligence', keys, models })?.provider).toBe('moonshot')
-    expect(pickSimulationProvider({ active: 'corpus', keys: { openrouter: 'sk-o' }, models })?.provider).toBe('openrouter')
+  it('under Nexus or Qwen runs on the Qwen route (Nexus hands its answers to Qwen), and never reaches for a saved hosted key behind the selection', () => {
+    for (const active of ['nexus-intelligence', 'qwen', 'corpus', 'nexus']) {
+      expect(pickSimulationProvider({ active, keys, models })).toEqual({ provider: 'qwen', model: 'qwen3-8b', apiKey: '' })
+    }
   })
-  it('ignores blank keys and returns null when no hosted key exists', () => {
-    expect(pickSimulationProvider({ active: 'nexus-intelligence', keys: { moonshot: '  ', openrouter: '' }, models })).toBeNull()
-    expect(pickSimulationProvider({ active: 'openrouter', keys: {}, models })).toBeNull()
+  it('a selected hosted provider with a blank key runs on the Qwen route instead of failing', () => {
+    expect(pickSimulationProvider({ active: 'moonshot', keys: { moonshot: '  ', openrouter: 'sk-o' }, models }).provider).toBe('qwen')
+    expect(pickSimulationProvider({ active: 'openrouter', keys: {}, models }).provider).toBe('qwen')
   })
 })
 

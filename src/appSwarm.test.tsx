@@ -40,6 +40,8 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.resetModules() })
 
+const qwenDispatches = () => fetchMock.mock.calls.filter(([url, init]) =>
+  String(url).includes('/actions/workflows/qwen3-8b.yml/dispatches') && (init as RequestInit | undefined)?.method === 'POST')
 const nexusDispatches = () => fetchMock.mock.calls.filter(([url, init]) =>
   String(url).includes('/actions/workflows/nexus-intelligence.yml/dispatches') && (init as RequestInit | undefined)?.method === 'POST')
 
@@ -52,11 +54,12 @@ async function send(prompt: string) {
 }
 
 describe('/swarm under the Nexus provider, through the real app', () => {
-  it('RUNS on Kimi: plan, two read-only agents, combined answer; Nexus is never dispatched', async () => {
+  it('RUNS on Kimi when Kimi is selected and keyed: plan, two read-only agents, combined answer; Nexus is never dispatched', async () => {
+    localStorage.setItem('fm_provider', 'moonshot')
     localStorage.setItem('fm_moonshot_key', 'sk-test-kimi-key-0123456789abcdef')
     await send('/swarm find where the image learning warning is built and where it is shown')
     await screen.findByText(/Swarm: 2 of 2 agents returned\./, {}, { timeout: 20000 })
-    expect(screen.getByText(/The Nexus checkpoint did not form this swarm and was not asked/)).toBeTruthy()
+    expect(screen.getByText(/Planned and run by Moonshot \(Kimi\)/)).toBeTruthy()
     expect(screen.getByText(/Built in forgeTools\.ts \(agent 1\), shown in App\.tsx \(agent 2\)\./)).toBeTruthy()
     expect(screen.getByText(/not granted: shell_exec/)).toBeTruthy()
     expect(nexusDispatches()).toHaveLength(0)
@@ -75,11 +78,11 @@ describe('/swarm under the Nexus provider, through the real app', () => {
     }, { timeout: 8000 })
   }, 40_000)
 
-  it('with no hosted key nothing runs and the reply says what to add', async () => {
+  it('under Nexus (the default, owner ruling 2026-12-12) the swarm runs on the Qwen route (where Nexus sends its answers) and never calls Kimi, even with a saved Kimi key', async () => {
+    localStorage.setItem('fm_moonshot_key', 'sk-test-kimi-key-0123456789abcdef')
     await send('/swarm find where the image learning warning is built and where it is shown')
-    await screen.findAllByText(/No swarm was run\. The swarm needs a hosted model/, {}, { timeout: 20000 })
+    await waitFor(() => expect(qwenDispatches().length).toBeGreaterThanOrEqual(1), { timeout: 20000 })
     expect(kimiBodies()).toHaveLength(0)
-    expect(nexusDispatches()).toHaveLength(0)
   }, 40_000)
 
   it('/swarm with no task shows the usage line', async () => {

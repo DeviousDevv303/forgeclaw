@@ -9,13 +9,15 @@
  * does, and a child is offered only its read-only tools, so nothing here writes, spends or spawns. A child that throws is
  * reported as failed; it never takes the others down and is never retried silently.
  */
-import { callProvider, PROVIDERS } from './modelProviders'
+import { PROVIDERS } from './modelProviders'
+import type { callProvider } from './modelProviders'
 import type { ProviderId } from './modelProviders'
 import { runSubAgent } from './managedAgent'
 import type { ToolContext, ToolDef } from './forgeTools'
 import { pickSimulationProvider, type HostedId } from './fightSimulation'
+import { askRunModel } from './runModel'
 import {
-  childSystemPrompt, formatSwarm, parseSwarmPlan, PLANNER_SYSTEM, plannerTask, SWARM_NEEDS_KEY_NOTICE, SYNTHESIS_SYSTEM, synthesisTask,
+  childSystemPrompt, formatSwarm, parseSwarmPlan, PLANNER_SYSTEM, plannerTask, SYNTHESIS_SYSTEM, synthesisTask,
   type SwarmChildResult,
 } from './swarm'
 
@@ -47,14 +49,13 @@ const SYNTHESIS_MAX_TOKENS = 700
 
 export async function runSwarmRequest(task: string, deps: SwarmRequestDeps): Promise<SwarmRequestResult> {
   const choice = pickSimulationProvider({ active: deps.active, keys: deps.keys, models: deps.models })
-  if (!choice) return { ok: false, text: SWARM_NEEDS_KEY_NOTICE }
   const subAgent = deps.runSubAgentFn ?? runSubAgent
-  const call = deps.callProviderFn ?? callProvider
+  const ask = (system: string, task: string, maxTokens: number) => askRunModel(choice, system, task, maxTokens, deps)
   const providerId = choice.provider as ProviderId
   const label = `${PROVIDERS[providerId]?.name ?? choice.provider} · ${choice.model || 'default model'}`
   const attributed = { provider: choice.provider, model: choice.model }
 
-  const planReply = (await call(providerId, choice.model, PLANNER_SYSTEM, [{ role: 'user', content: plannerTask(task) }], choice.apiKey, { signal: deps.signal, maxTokens: PLAN_MAX_TOKENS })).text
+  const planReply = await ask(PLANNER_SYSTEM, plannerTask(task), PLAN_MAX_TOKENS)
   const plan = parseSwarmPlan(planReply)
   if (!plan.ok) return { ok: false, text: `No swarm was run: ${plan.reason}. Planned by ${label}; no agent was started.`, ...attributed }
 
@@ -76,7 +77,7 @@ export async function runSwarmRequest(task: string, deps: SwarmRequestDeps): Pro
   let synthesis: string | null = null
   let synthesisError: string | undefined
   try {
-    synthesis = (await call(providerId, choice.model, SYNTHESIS_SYSTEM, [{ role: 'user', content: synthesisTask(task, results) }], choice.apiKey, { signal: deps.signal, maxTokens: SYNTHESIS_MAX_TOKENS })).text.trim() || null
+    synthesis = (await ask(SYNTHESIS_SYSTEM, synthesisTask(task, results), SYNTHESIS_MAX_TOKENS)).trim() || null
     if (!synthesis) synthesisError = 'the combining step returned nothing'
   } catch (error) {
     synthesisError = `the combining step failed (${error instanceof Error ? error.message : String(error)})`

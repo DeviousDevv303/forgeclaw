@@ -3,24 +3,32 @@
 // two read-only tools) and the single-shot persona calls. Model calls are injected, so this tests the real decisions.
 import { describe, expect, it, vi } from 'vitest'
 import { runSimulationRequest } from './simulationRunner'
-import { PERSONAS, SIMULATION_NEEDS_KEY_NOTICE, SIMULATION_NEEDS_SIDES_NOTICE } from './fightSimulation'
+import { PERSONAS, SIMULATION_NEEDS_SIDES_NOTICE } from './fightSimulation'
 
 const reply = (p: number) => JSON.stringify({ winner: p > 0.5 ? 'A' : 'B', probability_a: p, reason: 'because' })
 const base = {
-  active: 'nexus-intelligence',
+  active: 'moonshot',
   keys: { moonshot: 'sk-m' }, models: { moonshot: 'kimi-k2.7-code' },
   allTools: [] as never[], toolCtx: {} as never, signal: undefined,
 }
 
 describe('runSimulationRequest', () => {
-  it('names the missing piece instead of running: no two sides, or no hosted key', async () => {
+  it('names the missing piece instead of running when there are not two sides', async () => {
     const runSubAgentFn = vi.fn(); const callProviderFn = vi.fn()
     const noSides = await runSimulationRequest('run a simulation', { ...base, runSubAgentFn, callProviderFn })
     expect(noSides).toMatchObject({ ok: false, text: SIMULATION_NEEDS_SIDES_NOTICE })
-    const noKey = await runSimulationRequest('run a simulation of Hokit vs Gane', { ...base, keys: {}, runSubAgentFn, callProviderFn })
-    expect(noKey).toMatchObject({ ok: false, text: SIMULATION_NEEDS_KEY_NOTICE })
     expect(runSubAgentFn).not.toHaveBeenCalled()
     expect(callProviderFn).not.toHaveBeenCalled()
+  })
+
+  it('under Nexus (the default) the research and all five personas run on the Qwen route; a saved Kimi key is never used', async () => {
+    const callProviderFn = vi.fn()
+    const runSubAgentFn = vi.fn(async (...args: unknown[]) => String(args[0]).startsWith('You are the research step') ? 'packet' : reply(0.6))
+    const result = await runSimulationRequest('run a simulation of Hokit vs Gane', { ...base, active: 'nexus-intelligence', runSubAgentFn: runSubAgentFn as never, callProviderFn })
+    expect(callProviderFn).not.toHaveBeenCalled()
+    expect(runSubAgentFn).toHaveBeenCalledTimes(1 + PERSONAS.length)
+    for (const call of runSubAgentFn.mock.calls) expect(call[3]).toBe('qwen')
+    expect(result).toMatchObject({ ok: true, provider: 'qwen' })
   })
 
   it('runs on the hosted model even though Nexus is the selected provider: research with two read-only tools, then five persona calls', async () => {

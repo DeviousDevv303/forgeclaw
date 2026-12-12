@@ -2046,7 +2046,7 @@ function App() {
       parseFundsCommand(promptText) !== null ||
       // /intuition is a read-only view of the local Synthetic Intuition ledger, also with no model.
       parseIntuitionCommand(promptText) !== null ||
-      // /swarm brings its own hosted model by the keys in Settings and says so when none is set.
+      // /swarm picks its own model (pickSimulationProvider: Nexus by default, a hosted model only when selected and keyed).
       parseSwarmCommand(promptText) !== null ||
       isExplicitToolRequest(promptText) ||
       (isExplicitShellRequest(promptText) && extractExplicitShellCommand(promptText) !== null)
@@ -2393,9 +2393,9 @@ function App() {
         return
       }
 
-      // /swarm <task>: the owner runs a swarm directly (swarm.ts). A hosted model plans it, the agents run on the existing
-      // sub-agent loop with read-only tools (every call still through executeTool and Guardian), and the reply says the Nexus
-      // checkpoint did not form it. Each agent's brief and report is recorded as a learning record, attributed to the
+      // /swarm <task>: the owner runs a swarm directly (swarm.ts). Nexus Intelligence plans it by default (owner ruling 2026-12-12;
+      // a hosted model only when the owner selected it and it is keyed), the agents run on the existing sub-agent loop with
+      // read-only tools (every call still through executeTool and Guardian), and the reply names the model that ran it. Each agent's brief and report is recorded as a learning record, attributed to the
       // provider that ran it, so real swarm work reaches CORPUS whichever model did it.
       const swarmCommand = imageUrl ? null : parseSwarmCommand(promptText)
       if (swarmCommand) {
@@ -2489,8 +2489,8 @@ function App() {
       }
 
       // An explicit "run a simulation" request: the in-house fight simulation (fightSimulation.ts), which replaced MiroFish. It runs on a
-      // capable HOSTED model by the keys in Settings, whichever provider is selected for chat (the Nexus checkpoint cannot run it and is
-      // not asked). Its report says it is not evidence about the fight; it moves no stake, weight or position.
+      // model chosen by pickSimulationProvider: Nexus Intelligence by default (owner ruling 2026-12-12), a hosted model only when the
+      // owner selected it and it is keyed. Its report says it is not evidence about the fight; it moves no stake, weight or position.
       if (!imageUrl && isSimulationRequest(promptText)) {
         const simulation = await runSimulationRequest(promptText, {
           active: activeProvider,

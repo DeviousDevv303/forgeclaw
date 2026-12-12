@@ -110,7 +110,7 @@ export function formatSwarm(outcome: SwarmOutcome, label: string): string {
   const returned = outcome.results.filter(r => r.status === 'returned').length
   const lines = [
     `Swarm: ${returned} of ${outcome.results.length} agents returned.`,
-    `Planned and run by ${label}. The Nexus checkpoint did not form this swarm and was not asked. Agents hold read-only tools.`,
+    `Planned and run by ${label}. Agents hold read-only tools.`,
     '',
   ]
   outcome.results.forEach((r, i) => {

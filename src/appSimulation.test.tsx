@@ -46,6 +46,8 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.resetModules() })
 
+const dispatchesOf = (workflow: string) => fetchMock.mock.calls.filter(([url, init]) =>
+  String(url).includes(`/actions/workflows/${workflow}/dispatches`) && (init as RequestInit | undefined)?.method === 'POST')
 const nexusDispatches = () => fetchMock.mock.calls.filter(([url, init]) =>
   String(url).includes('/actions/workflows/nexus-intelligence.yml/dispatches') && (init as RequestInit | undefined)?.method === 'POST')
 
@@ -58,7 +60,8 @@ async function send(prompt: string) {
 }
 
 describe('a simulation request under the Nexus provider, through the real app', () => {
-  it('RUNS: with a Kimi key set, the personas run on Kimi and the report is shown; Nexus is never dispatched', async () => {
+  it('RUNS: with Kimi selected and keyed, the personas run on Kimi and the report is shown; Nexus is never dispatched', async () => {
+    localStorage.setItem('fm_provider', 'moonshot')
     localStorage.setItem('fm_moonshot_key', 'sk-test-kimi-key-0123456789abcdef')
     await send(OWNER_MESSAGE)
     await screen.findByText(/Fight simulation: Josh Hokit vs Ciryl Gane/, {}, { timeout: 20000 })
@@ -77,12 +80,15 @@ describe('a simulation request under the Nexus provider, through the real app', 
     }
   }, 40_000)
 
-  it('with no hosted key, says what is missing, runs nothing, and does not ask Nexus', async () => {
+  it('under Nexus (the default, owner ruling 2026-12-12) the simulation runs on the Qwen route (where Nexus sends its answers) and never calls Kimi, even with a saved Kimi key', async () => {
+    localStorage.setItem('fm_moonshot_key', 'sk-test-kimi-key-0123456789abcdef')
     await send(OWNER_MESSAGE)
-    await waitFor(() => expect(screen.getAllByText(/add a Kimi or OpenRouter key/).length).toBeGreaterThanOrEqual(1), { timeout: 15000 })
-    expect(kimiBodies()).toHaveLength(0)
+    // The research step goes through the Qwen route's own research workflow (real search + page fetches) before Qwen writes.
+    await waitFor(() => expect(dispatchesOf('deep-research.yml').length).toBeGreaterThanOrEqual(1), { timeout: 15000 })
     expect(nexusDispatches()).toHaveLength(0)
-  }, 30_000)
+    expect(kimiBodies()).toHaveLength(0)
+    expect(screen.queryByText(/small tool-call specialist/)).toBeNull()
+  }, 40_000)
 
   it('with no two sides named, asks for them and runs nothing', async () => {
     localStorage.setItem('fm_moonshot_key', 'sk-test-kimi-key-0123456789abcdef')

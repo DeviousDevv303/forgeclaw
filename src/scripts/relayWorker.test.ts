@@ -1147,7 +1147,7 @@ describe('relay worker — family coding routes', () => {
   const rowsWithPrefix = async (e: Record<string, unknown>, prefix: string) => {
     const kv = e.LEARN as InstanceType<typeof MemoryKV>
     const { keys } = await kv.list({ prefix })
-    return keys.map(k => JSON.parse(kv.store.get(k.name)!) as Record<string, any>)
+    return keys.map(k => JSON.parse(kv.store.get(k.name)!) as Record<string, unknown>)
   }
 
   it('records a raw-shape row paired with the learning record for a normal step', async () => {

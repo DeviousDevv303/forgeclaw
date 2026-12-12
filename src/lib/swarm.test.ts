@@ -2,7 +2,7 @@
 // Proprietary source-available license. Commercial use requires written permission. See LICENSE.
 import { describe, expect, it, vi } from 'vitest'
 import { FORGE_TOOLS } from './forgeTools'
-import { formatSwarm, parseSwarmCommand, parseSwarmPlan, SWARM_CHILD_TOOLS, SWARM_NEEDS_KEY_NOTICE } from './swarm'
+import { formatSwarm, parseSwarmCommand, parseSwarmPlan, SWARM_CHILD_TOOLS } from './swarm'
 import { runSwarmRequest, type SwarmRequestDeps } from './swarmRunner'
 
 const plan = (agents: unknown[]) => JSON.stringify({ agents })
@@ -47,7 +47,7 @@ describe('the plan', () => {
 
 function deps(over: Partial<SwarmRequestDeps> = {}): SwarmRequestDeps {
   return {
-    active: 'nexus-intelligence', keys: { moonshot: 'sk-test' }, models: { moonshot: 'kimi-k2.6' }, allTools: FORGE_TOOLS, toolCtx: { spawnAgent: async () => 'nested' } as never,
+    active: 'moonshot', keys: { moonshot: 'sk-test' }, models: { moonshot: 'kimi-k2.6' }, allTools: FORGE_TOOLS, toolCtx: { spawnAgent: async () => 'nested' } as never,
     callProviderFn: vi.fn(async (_p, _m, system: string) => ({ text: system.includes('split one task') ? plan([A, B]) : 'The warning is built in forgeTools (agent 1) and shown in App (agent 2).' })) as never,
     runSubAgentFn: vi.fn(async (_s: string, task: string) => `report for: ${task.slice(0, 30)}`) as never,
     ...over,
@@ -55,11 +55,12 @@ function deps(over: Partial<SwarmRequestDeps> = {}): SwarmRequestDeps {
 }
 
 describe('running a swarm', () => {
-  it('with no hosted key nothing runs, and the notice says Nexus was not asked', async () => {
-    const d = deps({ keys: {} })
-    expect(await runSwarmRequest('task text here', d)).toEqual({ ok: false, text: SWARM_NEEDS_KEY_NOTICE })
+  it('under Nexus (the default) never calls a hosted provider, even with a saved Kimi key', async () => {
+    const d = deps({ active: 'nexus-intelligence', runSubAgentFn: vi.fn(async (system: string) => system.includes('split one task') ? plan([A, B]) : 'report') as never })
+    const result = await runSwarmRequest('task text here', d)
     expect(d.callProviderFn).not.toHaveBeenCalled()
-    expect(d.runSubAgentFn).not.toHaveBeenCalled()
+    expect(result.provider).toBe('qwen')
+    for (const call of (d.runSubAgentFn as unknown as ReturnType<typeof vi.fn>).mock.calls) expect(call[3]).toBe('qwen')
   })
   it('plans once, runs each agent with only its granted read-only tools and no way to spawn, then combines', async () => {
     const events: string[] = []
@@ -75,7 +76,7 @@ describe('running a swarm', () => {
     for (const c of calls) expect((c[7] as { spawnAgent?: unknown }).spawnAgent).toBeUndefined()
     expect(events.sort()).toEqual(['end0:moonshot', 'end1:moonshot', 'start0:moonshot', 'start1:moonshot'])
     expect(r.text).toContain('Swarm: 2 of 2 agents returned.')
-    expect(r.text).toContain('The Nexus checkpoint did not form this swarm and was not asked.')
+    expect(r.text).toContain('Planned and run by Moonshot (Kimi) · kimi-k2.6. Agents hold read-only tools.')
     expect(r.text).toContain('(not granted: shell_exec)')
     expect(r.text).toContain('Combined answer:')
   })
