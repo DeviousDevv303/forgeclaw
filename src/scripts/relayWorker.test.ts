@@ -1144,6 +1144,83 @@ describe('relay worker — family coding routes', () => {
     expect(JSON.parse(body.choices[0].message.tool_calls[0].function.arguments)).toEqual({ city: 'Oklahoma City' })
   })
 
+  const rowsWithPrefix = async (e: Record<string, unknown>, prefix: string) => {
+    const kv = e.LEARN as InstanceType<typeof MemoryKV>
+    const { keys } = await kv.list({ prefix })
+    return keys.map(k => JSON.parse(kv.store.get(k.name)!) as Record<string, any>)
+  }
+
+  it('records a raw-shape row paired with the learning record for a normal step', async () => {
+    const e = codeEnv()
+    const res = await chat(e, FAMILY)
+    expect(res.status).toBe(200)
+    const shapes = await rowsWithPrefix(e, 'shape:')
+    expect(shapes).toHaveLength(1)
+    expect(shapes[0].raw.choices_present).toBe(false)
+    expect(shapes[0].raw.response_present).toBe(true)
+    expect(shapes[0].raw.response_type).toBe('string')
+    expect(shapes[0].raw.response_length).toBe('hello from the model'.length)
+    expect(shapes[0].raw.result_keys).toContain('response')
+    expect(shapes[0].normalized).toEqual({ text_length: 'hello from the model'.length, tool_calls_count: 0, empty: false })
+    expect(shapes[0].continuation_retry).toBe(false)
+    const learns = await rowsWithPrefix(e, 'learn:')
+    expect(learns).toHaveLength(1)
+    expect(learns[0].step).toBe(shapes[0].id)
+  })
+
+  it('exposes content the normalizer dropped (answer in an unexpected field)', async () => {
+    const e = codeEnv({ AI: { run: async () => ({ answer_text: 'the model said plenty', usage: { total_tokens: 5 } }) } })
+    const res = await chat(e, FAMILY)
+    expect(res.status).toBe(200)
+    const body = await res.json() as { choices: Array<{ message: { content: string } }> }
+    expect(body.choices[0].message.content).toBe('')
+    const shapes = await rowsWithPrefix(e, 'shape:')
+    expect(shapes).toHaveLength(1)
+    expect(shapes[0].raw.result_keys).toContain('answer_text')
+    expect(shapes[0].raw.response_present).toBe(false)
+    expect(shapes[0].normalized.empty).toBe(true)
+  })
+
+  it('marks a genuinely empty upstream answer as empty at the raw layer too', async () => {
+    const e = codeEnv({ AI: { run: async () => ({ response: '', usage: { total_tokens: 2 } }) } })
+    const res = await chat(e, FAMILY)
+    expect(res.status).toBe(200)
+    const shapes = await rowsWithPrefix(e, 'shape:')
+    expect(shapes).toHaveLength(1)
+    expect(shapes[0].raw.response_present).toBe(true)
+    expect(shapes[0].raw.response_length).toBe(0)
+    expect(shapes[0].normalized.empty).toBe(true)
+  })
+
+  it('reads an OpenAI-shaped upstream result at the raw layer (choices, finish_reason)', async () => {
+    const e = codeEnv({ AI: { run: async () => ({ choices: [{ index: 0, message: { role: 'assistant', content: 'hi', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'get_weather', arguments: '{}' } }] }, finish_reason: 'tool_calls' }], usage: { total_tokens: 9 } }) } })
+    const res = await chat(e, FAMILY)
+    expect(res.status).toBe(200)
+    const shapes = await rowsWithPrefix(e, 'shape:')
+    expect(shapes).toHaveLength(1)
+    expect(shapes[0].raw.choices_present).toBe(true)
+    expect(shapes[0].raw.finish_reason).toBe('tool_calls')
+    expect(shapes[0].raw.response_length).toBe(2)
+    expect(shapes[0].raw.tool_calls_count).toBe(1)
+    expect(shapes[0].normalized.empty).toBe(false)
+  })
+
+  it('observes a continuation retry in the request on the shape row', async () => {
+    const e = codeEnv()
+    const res = await chat(e, FAMILY, {
+      messages: [
+        { role: 'user', content: 'fix the thing in src/lib/ai/responseFilter.ts and open a PR' },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'coder-1', type: 'function', function: { name: 'github_read_file', arguments: '{"path":"src/lib/ai/responseFilter.ts"}' } }] },
+        { role: 'tool', content: 'file body', tool_call_id: 'coder-1' },
+        { role: 'user', content: '[CODER CONTINUATION] Your last response was empty after the tool result above. Continue the repository task now.' },
+      ],
+    })
+    expect(res.status).toBe(200)
+    const shapes = await rowsWithPrefix(e, 'shape:')
+    expect(shapes).toHaveLength(1)
+    expect(shapes[0].continuation_retry).toBe(true)
+  })
+
   it('refuses a wrong or missing code with the family error shape, and 503s when no codes are configured', async () => {
     const e = codeEnv()
     const wrong = await chat(e, 'not-a-code')
