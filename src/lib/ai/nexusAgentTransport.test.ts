@@ -4,7 +4,7 @@ import type { ChatMessage } from '../modelProviders'
 vi.mock('./providerRouter', () => ({ sendViaRouter: vi.fn() }))
 
 import { sendViaRouter } from './providerRouter'
-import { callNexusViaRouter } from './nexusAgentTransport'
+import { callNexusViaRouter, callQwenViaRouter } from './nexusAgentTransport'
 
 const mockedSend = vi.mocked(sendViaRouter)
 
@@ -42,5 +42,25 @@ describe('callNexusViaRouter', () => {
     await callNexusViaRouter('nexus-run39', '  ', messages, '', {}, [])
     const request = mockedSend.mock.calls[0][0]
     expect(request.messages[0].content).toBe('Just the task.')
+  })
+})
+
+describe('callQwenViaRouter', () => {
+  beforeEach(() => {
+    mockedSend.mockReset()
+  })
+
+  it('dispatches through the router under the selected Qwen-route id, with the same role-line fold', async () => {
+    mockedSend.mockResolvedValue(okResponse())
+    const messages: ChatMessage[] = [{ role: 'user', content: 'Plan the lanes.' }]
+    await callQwenViaRouter('qwen', '', 'You split one OSINT target.', messages, '', {}, [])
+    expect(mockedSend.mock.calls[0][2]).toBe('qwen')
+    expect(mockedSend.mock.calls[0][0].model).toBe('qwen3-8b')
+    expect(mockedSend.mock.calls[0][0].messages[0].content).toBe('You split one OSINT target.\nPlan the lanes.')
+  })
+
+  it('surfaces a router failure as an error instead of an empty answer', async () => {
+    mockedSend.mockResolvedValue({ success: false, error: { message: 'qwen-not-dispatched' } } as unknown as Awaited<ReturnType<typeof sendViaRouter>>)
+    await expect(callQwenViaRouter('qwen', 'qwen3-8b', '', [{ role: 'user', content: 'x' }], '', {}, [])).rejects.toThrow('qwen-not-dispatched')
   })
 })

@@ -9,14 +9,16 @@
  * (web_search, espn_fight_stats), so every tool call still goes through executeTool and Guardian. The persona calls are single-shot
  * text calls with no tools. Nothing here writes anything, spends money through a tool, or touches the funds ledger.
  */
-import { callProvider, PROVIDERS } from './modelProviders'
+import { PROVIDERS } from './modelProviders'
+import type { callProvider } from './modelProviders'
 import type { ProviderId } from './modelProviders'
 import { runSubAgent } from './managedAgent'
 import type { ToolContext, ToolDef } from './forgeTools'
 import {
-  formatSimulation, parseMatchup, pickSimulationProvider, runFightSimulation, SIMULATION_NEEDS_KEY_NOTICE, SIMULATION_NEEDS_SIDES_NOTICE,
+  formatSimulation, parseMatchup, pickSimulationProvider, runFightSimulation, SIMULATION_NEEDS_SIDES_NOTICE,
   type HostedId, type Matchup,
 } from './fightSimulation'
+import { askRunModel } from './runModel'
 
 export interface SimulationRequestDeps {
   active: string
@@ -55,15 +57,13 @@ export async function runSimulationRequest(promptText: string, deps: SimulationR
   const matchup = parseMatchup(promptText)
   if (!matchup) return { ok: false, text: SIMULATION_NEEDS_SIDES_NOTICE }
   const choice = pickSimulationProvider({ active: deps.active, keys: deps.keys, models: deps.models })
-  if (!choice) return { ok: false, text: SIMULATION_NEEDS_KEY_NOTICE }
 
   const subAgent = deps.runSubAgentFn ?? runSubAgent
-  const call = deps.callProviderFn ?? callProvider
   const providerId = choice.provider as ProviderId
   const outcome = await runFightSimulation(matchup, {
     signal: deps.signal,
     research: () => subAgent(RESEARCH_SYSTEM, researchTask(matchup), RESEARCH_TOOLS, providerId, choice.model, choice.apiKey, deps.allTools, { ...deps.toolCtx, signal: deps.signal }),
-    ask: async (system, task) => (await call(providerId, choice.model, system, [{ role: 'user', content: task }], choice.apiKey, { signal: deps.signal, maxTokens: PERSONA_MAX_TOKENS })).text,
+    ask: (system, task) => askRunModel(choice, system, task, PERSONA_MAX_TOKENS, deps),
   })
   const label = `${PROVIDERS[providerId]?.name ?? choice.provider} · ${choice.model || 'default model'}`
   return { ok: !outcome.inconclusive, text: formatSimulation(outcome, label), provider: choice.provider, model: choice.model }

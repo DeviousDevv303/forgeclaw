@@ -11,7 +11,10 @@ import {
   toToolCalls,
 } from './ai/manualToolMode'
 import { boundPrefixByBudget, conservativeTokenCount } from './ai/nexusContext'
-import { callNexusViaRouter } from './ai/nexusAgentTransport'
+import { callNexusViaRouter, callQwenViaRouter } from './ai/nexusAgentTransport'
+
+/** Tools that search or read the public web; under the Qwen route they are served by the router's deep_research step. */
+const WEB_SEARCH_TOOLS: ReadonlySet<string> = new Set(['web_search', 'http_fetch', 'http_get', 'espn_fight_stats'])
 import { toolCallRefusal } from './toolExposure'
 
 // ─── Agent capability profiles ───────────────────────────────────────────────
@@ -202,21 +205,23 @@ export async function runSubAgent(
   // toolCallRefusal admission the main chat loop applies), so a capability
   // profile binds what runs, not only what the prompt describes.
   const isNexus = provider === 'nexus-intelligence'
+  // The Qwen route ('qwen', 'corpus', legacy 'nexus') is a workflow provider like Nexus: its adapter throws by design and a turn
+  // runs only as a router-driven qwen_reason dispatch. Before this, a sub-agent under Qwen died on that throw.
+  const isQwen = provider === 'qwen' || provider === 'corpus' || provider === 'nexus'
   const offeredToolNames: ReadonlySet<string> = new Set(tools.map(t => t.name))
-  // Under the Nexus provider, nexus_reason is transport, not a capability
-  // grant: it is how a Nexus turn dispatches at all (the router refuses a
-  // Nexus request without it, and the provider adapter throws by design).
-  // The router's bootstrap call and any re-dispatch must therefore be
-  // admitted here, while every real tool call the model emits inside its
-  // segments is still refused unless the capability offered it.
-  const executionToolNames: ReadonlySet<string> = isNexus
-    ? new Set([...offeredToolNames, 'nexus_reason'])
-    : offeredToolNames
-  // The tool set placed on the router request for a Nexus turn: the agent's
-  // own tools plus the nexus_reason definition the router dispatches through.
-  const nexusDispatchTools: ToolDef[] = isNexus
-    ? [...tools, ...allTools.filter(t => t.name === 'nexus_reason' && !offeredToolNames.has(t.name))]
-    : tools
+  // Under a workflow provider the dispatch tool is transport, not a capability grant: it is how the turn dispatches at all
+  // (the router refuses a Nexus or Qwen request without it). Qwen cannot emit tool calls itself, so an agent granted web search
+  // reaches the web through the Qwen route's own research step instead (deep_research: server-side search + GET page fetches,
+  // read-only), which the router runs before Qwen answers from the fetched sources. Every real tool call the model emits inside
+  // its segments is still refused unless the capability offered it.
+  const transportToolNames: string[] = isNexus
+    ? ['nexus_reason']
+    : isQwen
+      ? ['qwen_reason', ...([...offeredToolNames].some(name => WEB_SEARCH_TOOLS.has(name)) ? ['deep_research'] : [])]
+      : []
+  const executionToolNames: ReadonlySet<string> = new Set([...offeredToolNames, ...transportToolNames])
+  // The tool set placed on the router request for a workflow turn: the agent's own tools plus the transport definitions.
+  const routerDispatchTools: ToolDef[] = [...tools, ...allTools.filter(t => transportToolNames.includes(t.name) && !offeredToolNames.has(t.name))]
 
   const supportsNativeTools = modelSupportsTools(provider, model)
 
@@ -259,8 +264,11 @@ export async function runSubAgent(
   // budgeting, dispatch and Guardian behavior around it are unchanged.
   const sendToProvider = options.callProviderFn ?? (isNexus
     ? (_provider: ProviderId, model: string, systemPrompt: string, msgs: ChatMessage[], apiKey: string, opts?: { tools?: ToolDef[]; signal?: AbortSignal; maxTokens?: number }) =>
-        callNexusViaRouter(model, systemPrompt, msgs, apiKey, { signal: opts?.signal, maxTokens: opts?.maxTokens }, nexusDispatchTools)
-    : callProvider)
+        callNexusViaRouter(model, systemPrompt, msgs, apiKey, { signal: opts?.signal, maxTokens: opts?.maxTokens }, routerDispatchTools)
+    : isQwen
+      ? (providerId: ProviderId, model: string, systemPrompt: string, msgs: ChatMessage[], apiKey: string, opts?: { tools?: ToolDef[]; signal?: AbortSignal; maxTokens?: number }) =>
+          callQwenViaRouter(providerId, model, systemPrompt, msgs, apiKey, { signal: opts?.signal, maxTokens: opts?.maxTokens }, routerDispatchTools)
+      : callProvider)
 
   for (let i = 0; i < maxIters; i++) {
     if (toolCtx.signal?.aborted) return '[SUB-AGENT ABORTED]'

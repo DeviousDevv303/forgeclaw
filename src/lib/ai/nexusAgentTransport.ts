@@ -12,12 +12,17 @@
 // under its own allowlist + Guardian path, and appends the results to the
 // message history the router reads on the next call.
 import type { ToolCall, ToolDef } from '../forgeTools'
-import type { CallResult, ChatMessage } from '../modelProviders'
+import type { CallResult, ChatMessage, ProviderId } from '../modelProviders'
 import { sendViaRouter } from './providerRouter'
 import type { AIRequest } from './types'
 import { NEXUS_MODEL_ID } from './nexusSeat'
 
-export async function callNexusViaRouter(
+/**
+ * The Qwen route (provider ids 'qwen', 'corpus', legacy 'nexus') has the same contract as Nexus: its adapter throws by design and
+ * every turn is a qwen_reason workflow dispatch driven by the router (optionally after a deep_research step). Same fold, same shape.
+ */
+export function callQwenViaRouter(
+  providerId: ProviderId,
   model: string,
   systemPrompt: string,
   messages: ChatMessage[],
@@ -25,14 +30,36 @@ export async function callNexusViaRouter(
   options: { signal?: AbortSignal; maxTokens?: number },
   dispatchTools: ToolDef[],
 ): Promise<CallResult> {
-  // The router's Nexus branch builds its dispatch from request.messages alone —
+  return callViaRouter(providerId, model || 'qwen3-8b', systemPrompt, messages, apiKey, options, dispatchTools)
+}
+
+export function callNexusViaRouter(
+  model: string,
+  systemPrompt: string,
+  messages: ChatMessage[],
+  apiKey: string,
+  options: { signal?: AbortSignal; maxTokens?: number },
+  dispatchTools: ToolDef[],
+): Promise<CallResult> {
+  return callViaRouter('nexus-intelligence', model || NEXUS_MODEL_ID, systemPrompt, messages, apiKey, options, dispatchTools)
+}
+
+async function callViaRouter(
+  providerId: ProviderId,
+  model: string,
+  systemPrompt: string,
+  messages: ChatMessage[],
+  apiKey: string,
+  options: { signal?: AbortSignal; maxTokens?: number },
+  dispatchTools: ToolDef[],
+): Promise<CallResult> {
+  // The router's workflow branches build their dispatch from request.messages alone —
   // request.systemPrompt never reaches the workflow on this path, so a spawned
   // child's role line was silently dropped and the child ran on the bare task
-  // (a hosted child gets its role line; a Nexus child did not). Fold the role
-  // line into the child's first user message — role line + task is exactly what
-  // the Nexus prompt flattening carries into the dispatch. A new array is built
-  // per call, so the caller's history is never mutated and the fold never
-  // stacks across the sub-agent loop's iterations.
+  // (a hosted child gets its role line; a workflow child did not). Fold the role
+  // line into the child's first user message. A new array is built per call,
+  // so the caller's history is never mutated and the fold never stacks across
+  // the sub-agent loop's iterations.
   const roleLine = systemPrompt.trim()
   const firstUser = messages.findIndex(m => m.role === 'user')
   const foldedMessages = roleLine && firstUser >= 0
@@ -41,17 +68,17 @@ export async function callNexusViaRouter(
   const request: AIRequest = {
     systemPrompt,
     messages: foldedMessages,
-    model: model || NEXUS_MODEL_ID,
+    model,
     tools: dispatchTools,
     signal: options.signal,
     maxTokens: options.maxTokens,
   }
-  const result = await sendViaRouter(request, apiKey, 'nexus-intelligence')
+  const result = await sendViaRouter(request, apiKey, providerId)
   if (!result.success) throw new Error(result.error.message)
   const { response } = result
   return {
     text: response.text,
-    provider: 'nexus-intelligence',
+    provider: providerId,
     model: response.model,
     toolCalls: response.toolCalls?.map((tc): ToolCall => ({ id: tc.id, name: tc.name, input: tc.input })),
     stopReason: response.stopReason,

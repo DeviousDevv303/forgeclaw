@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { runOsintRequest } from './osintRunner'
+import { OSINT_SYNTHESIS_SYSTEM } from './osint'
 import type { ToolContext, ToolDef } from './forgeTools'
 import type { CallResult } from './modelProviders'
 
@@ -29,7 +30,7 @@ describe('runOsintRequest', () => {
     })
 
     const result = await runOsintRequest('example.org', 'domain-ip', {
-      active: 'nexus-intelligence', keys: { moonshot: 'sk-test' }, models: { moonshot: 'kimi-test' },
+      active: 'moonshot', keys: { moonshot: 'sk-test' }, models: { moonshot: 'kimi-test' },
       allTools: tools, toolCtx: context, runSubAgentFn, callProviderFn,
     })
     expect(result.ok).toBe(true)
@@ -43,13 +44,23 @@ describe('runOsintRequest', () => {
     expect(result.results?.[1].agent.droppedTools).toEqual(['shell_exec'])
   })
 
-  it('does not call a provider without a hosted key', async () => {
+  it('under Nexus (the default) never calls a hosted provider: planner, agents and synthesis all run on the Qwen route', async () => {
     const callProviderFn = vi.fn()
+    const plan = JSON.stringify({ agents: [
+      { role: 'searcher', task: 'Search public pages for the target and report URLs.', tools: ['web_search'] },
+      { role: 'reader', task: 'Fetch public pages for the target and report URLs.', tools: ['http_fetch'] },
+    ] })
+    const runSubAgentFn = vi.fn(async (...args: unknown[]) => String(args[0]).includes('split one OSINT target') ? plan : args[0] === OSINT_SYNTHESIS_SYSTEM ? 'Combined.' : 'CONFIRMED FINDING: x')
     const result = await runOsintRequest('example.org', 'domain-ip', {
-      active: 'nexus-intelligence', keys: {}, models: {}, allTools: tools, toolCtx: context, callProviderFn,
+      active: 'nexus-intelligence', keys: { moonshot: 'sk-stale' }, models: { moonshot: 'kimi-test' }, allTools: tools, toolCtx: context, callProviderFn, runSubAgentFn: runSubAgentFn as never,
     })
-    expect(result.ok).toBe(false)
-    expect(result.text).toContain('No OSINT pass was run')
     expect(callProviderFn).not.toHaveBeenCalled()
+    expect(result.provider).toBe('qwen')
+    expect(result.ok).toBe(true)
+    expect(runSubAgentFn).toHaveBeenCalledTimes(4)
+    for (const call of runSubAgentFn.mock.calls) {
+      expect(call[3]).toBe('qwen')
+      expect(call[5]).toBe('')
+    }
   })
 })

@@ -15,6 +15,7 @@
  * Pure of storage and network: `research` and `ask` are supplied by the caller (App.tsx wires them to a hosted provider).
  */
 
+
 export interface Matchup { a: string; b: string }
 
 const SEP = '(?:vs\\.?|versus|v\\.?)'
@@ -40,17 +41,25 @@ export function parseMatchup(text: string): Matchup | null {
 }
 
 export type HostedId = 'moonshot' | 'openrouter'
-export interface HostedChoice { provider: HostedId; model: string; apiKey: string }
-const HOSTED_PRIORITY: readonly HostedId[] = ['moonshot', 'openrouter']
+/** Where a multi-agent run (simulation, swarm, OSINT) goes: a keyed hosted provider the owner selected, or the Qwen route. */
+export type RunProviderId = HostedId | 'qwen'
+export interface HostedChoice { provider: RunProviderId; model: string; apiKey: string }
+const HOSTED: readonly HostedId[] = ['moonshot', 'openrouter']
 
 /**
- * The hosted model a simulation runs on: the active provider when it is hosted and keyed, otherwise the first keyed one (Kimi, then
- * OpenRouter, which also routes to Claude models). The Nexus checkpoint cannot run this, whatever provider is selected for chat.
+ * The model a simulation, swarm or OSINT run uses. Owner ruling 2026-12-12: these runs go where Nexus Intelligence goes — "Nexus is
+ * Qwen until it is trained up" — and this holds for anything else built on this picker until the owner says otherwise. Concretely
+ * that is the Qwen route: the seated Nexus checkpoint hands its text answers to Qwen (seat.json direct_answers: "qwen") and the
+ * router refuses research requests under the Nexus provider outright ("a small tool-call specialist"), so a run sent to the Nexus
+ * provider would be refused at every research step. A hosted provider (Kimi, OpenRouter) is used ONLY when the owner has selected it
+ * as the active provider and it has a key; a saved hosted key is never reached for behind his back when Nexus or Qwen is selected
+ * (that silent fallback produced "Moonshot 401: Incorrect API key" for /osint under Nexus).
  */
-export function pickSimulationProvider(input: { active: string; keys: Partial<Record<HostedId, string>>; models: Partial<Record<HostedId, string>> }): HostedChoice | null {
-  const keyed = (id: HostedId) => (input.keys[id] ?? '').trim().length > 0
-  const id = HOSTED_PRIORITY.includes(input.active as HostedId) && keyed(input.active as HostedId) ? (input.active as HostedId) : HOSTED_PRIORITY.find(keyed)
-  return id ? { provider: id, model: input.models[id] ?? '', apiKey: (input.keys[id] ?? '').trim() } : null
+export function pickSimulationProvider(input: { active: string; keys: Partial<Record<HostedId, string>>; models: Partial<Record<HostedId, string>> }): HostedChoice {
+  const active = input.active as HostedId
+  const key = (input.keys[active] ?? '').trim()
+  if (HOSTED.includes(active) && key) return { provider: active, model: input.models[active] ?? '', apiKey: key }
+  return { provider: 'qwen', model: 'qwen3-8b', apiKey: '' }
 }
 
 export const SIMULATION_MIN_VALID = 3
