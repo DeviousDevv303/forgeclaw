@@ -10,7 +10,7 @@ import { pickSimulationProvider, type HostedId } from './fightSimulation'
 import { askRunModel } from './runModel'
 import {
   osintChildSystemPrompt, formatOsint, OSINT_PLANNER_SYSTEM, osintImageTask, osintPlannerTask, parseOsintPlan,
-  OSINT_SYNTHESIS_SYSTEM, osintSynthesisTask, type OsintChildResult, type OsintTargetType,
+  OSINT_SYNTHESIS_SYSTEM, osintSynthesisTask, type OsintChildResult, type OsintStage, type OsintTargetType,
 } from './osint'
 import { isSendableImage } from './imageInput'
 
@@ -24,6 +24,8 @@ export interface OsintRequestDeps {
   imageUrl?: string
   signal?: AbortSignal
   onAgent?: (event: { phase: 'start' | 'end'; index: number; provider: string; model: string; result?: OsintChildResult }) => void
+  /** Called as each step starts (and as each agent returns), so the caller can show where a minutes-long pass is. */
+  onStage?: (progress: OsintStage, route: { workflowRoute: boolean }) => void
   runSubAgentFn?: typeof runSubAgent
   callProviderFn?: typeof import('./modelProviders').callProvider
   executeToolFn?: typeof executeTool
@@ -47,6 +49,7 @@ export async function runOsintRequest(target: string, targetType: OsintTargetTyp
   const providerId = choice.provider as ProviderId
   const label = `${PROVIDERS[providerId]?.name ?? choice.provider} · ${choice.model || 'default model'}`
   const attributed = { provider: choice.provider, model: choice.model }
+  const stage = (progress: OsintStage) => { try { deps.onStage?.(progress, { workflowRoute: choice.provider === 'qwen' }) } catch { /* a progress display must never stop the pass */ } }
 
   // Image analysis uses the existing GitHub Actions vision workflow rather than the selected
   // text provider. This keeps the path keyless for Qwen/Nexus and makes failures explicit.
@@ -56,6 +59,7 @@ export async function runOsintRequest(target: string, targetType: OsintTargetTyp
     if (!isSendableImage(deps.imageUrl)) {
       imageError = 'the attached image is not in a format the vision workflow can receive'
     } else {
+      stage({ stage: 'image' })
       try {
         const analyze = deps.executeToolFn ?? executeTool
         imageAnalysis = (await analyze({
@@ -76,10 +80,13 @@ export async function runOsintRequest(target: string, targetType: OsintTargetTyp
     }
   }
 
+  stage({ stage: 'plan' })
   const planReply = await ask(OSINT_PLANNER_SYSTEM, osintPlannerTask(target, targetType, imageAnalysis), PLAN_MAX_TOKENS)
   const plan = parseOsintPlan(planReply)
   if (!plan.ok) return { ok: false, text: `No OSINT pass was run: ${plan.reason}. Planned by ${label}; no agent was started.`, ...attributed }
 
+  let agentsDone = 0
+  stage({ stage: 'agents', total: plan.agents.length, done: 0 })
   const results = await Promise.all(plan.agents.map(async (agent, index): Promise<OsintChildResult> => {
     deps.onAgent?.({ phase: 'start', index, ...attributed })
     let result: OsintChildResult
@@ -93,6 +100,7 @@ export async function runOsintRequest(target: string, targetType: OsintTargetTyp
       result = { agent, status: 'failed', text: error instanceof Error ? error.message : String(error) }
     }
     deps.onAgent?.({ phase: 'end', index, ...attributed, result })
+    stage({ stage: 'agents', total: plan.agents.length, done: ++agentsDone })
     return result
   }))
 
@@ -100,6 +108,7 @@ export async function runOsintRequest(target: string, targetType: OsintTargetTyp
   if (returned.length === 0) return { ok: false, text: formatOsint({ target, targetType, results, synthesis: null, imageAnalysis, imageError }, label), ...attributed, results }
   let synthesis: string | null = null
   let synthesisError: string | undefined
+  stage({ stage: 'synthesis' })
   try {
     synthesis = (await ask(OSINT_SYNTHESIS_SYSTEM, osintSynthesisTask(target, targetType, results, imageAnalysis), SYNTHESIS_MAX_TOKENS)).trim() || null
     if (!synthesis) synthesisError = 'the synthesis step returned nothing'

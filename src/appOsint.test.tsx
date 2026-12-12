@@ -33,3 +33,23 @@ describe('/osint visitor gate', () => {
     expect(externalCalls).toHaveLength(0)
   })
 })
+
+describe('/osint progress while the pass runs', () => {
+  it('shows the running step and the expected duration in the bubble instead of a bare "Still working"', async () => {
+    vi.stubEnv('VITE_GITHUB_TOKEN', 'ghp_owner_test_token')
+    vi.doMock('./lib/osintRunner', () => ({
+      runOsintRequest: (_target: string, _type: string, deps: { onStage?: (p: { stage: string }, r: { workflowRoute: boolean }) => void }) => {
+        deps.onStage?.({ stage: 'plan' }, { workflowRoute: true })
+        return new Promise(() => {})  // a Qwen pass that is still running: never settles inside the test
+      },
+    }))
+    const { default: App } = await import('./App')
+    render(<App />)
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: '/osint example.org' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect((await screen.findAllByText(/Step: Planning the research lanes\./)).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText(/10–20 minutes/).length).toBeGreaterThanOrEqual(1)
+    vi.doUnmock('./lib/osintRunner')
+  })
+})
