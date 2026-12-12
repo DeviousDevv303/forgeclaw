@@ -9,7 +9,7 @@ import { executeTool } from './forgeTools'
 import { pickSimulationProvider, type HostedId } from './fightSimulation'
 import { askRunModel } from './runModel'
 import {
-  osintChildSystemPrompt, formatOsint, OSINT_IMAGE_SYSTEM, OSINT_PLANNER_SYSTEM, osintImageTask, osintPlannerTask, parseOsintPlan,
+  osintChildSystemPrompt, formatOsint, OSINT_PLANNER_SYSTEM, osintImageTask, osintPlannerTask, parseOsintPlan,
   OSINT_SYNTHESIS_SYSTEM, osintSynthesisTask, type OsintChildResult, type OsintTargetType,
 } from './osint'
 import { isSendableImage } from './imageInput'
@@ -39,7 +39,6 @@ export interface OsintRequestResult {
 
 const PLAN_MAX_TOKENS = 900
 const SYNTHESIS_MAX_TOKENS = 900
-const IMAGE_MAX_TOKENS = 1_200
 
 export async function runOsintRequest(target: string, targetType: OsintTargetType, deps: OsintRequestDeps): Promise<OsintRequestResult> {
   const choice = pickSimulationProvider({ active: deps.active, keys: deps.keys, models: deps.models })

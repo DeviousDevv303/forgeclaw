@@ -90,7 +90,7 @@ describe('runOsintRequest', () => {
     const runSubAgentFn = vi.fn(subAgentOk)
 
     const result = await runOsintRequest('@alice', 'username', {
-      active: 'nexus-intelligence', keys: { moonshot: 'sk-test' }, models: { moonshot: 'kimi-test' },
+      active: 'moonshot', keys: { moonshot: 'sk-test' }, models: { moonshot: 'kimi-test' },
       allTools: tools, toolCtx: context, imageUrl: IMAGE_URL, runSubAgentFn, callProviderFn, executeToolFn: executeToolFn as never,
     })
     expect(result.ok).toBe(true)
@@ -106,7 +106,7 @@ describe('runOsintRequest', () => {
 
   it('fails an image-only pass legibly when the vision step fails, without starting agents', async () => {
     const executeToolFn = vi.fn(async () => { throw new Error('vision boom') })
-    const callProviderFn = vi.fn(async (...args: Parameters<typeof import('./modelProviders').callProvider>): Promise<CallResult> => ({
+    const callProviderFn = vi.fn(async (): Promise<CallResult> => ({
       provider: 'moonshot', model: 'kimi-test', text: planJson,
     }))
     const runSubAgentFn = vi.fn(subAgentOk)
@@ -131,7 +131,7 @@ describe('runOsintRequest', () => {
     const runSubAgentFn = vi.fn(subAgentOk)
 
     const result = await runOsintRequest('example.org', 'domain-ip', {
-      active: 'nexus-intelligence', keys: { moonshot: 'sk-test' }, models: { moonshot: 'kimi-test' },
+      active: 'moonshot', keys: { moonshot: 'sk-test' }, models: { moonshot: 'kimi-test' },
       allTools: tools, toolCtx: context, imageUrl: IMAGE_URL, runSubAgentFn, callProviderFn, executeToolFn: executeToolFn as never,
     })
     expect(result.ok).toBe(true)
