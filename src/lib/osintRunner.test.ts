@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { runOsintRequest } from './osintRunner'
-import { OSINT_SYNTHESIS_SYSTEM } from './osint'
+import { OSINT_SYNTHESIS_SYSTEM, formatOsintProgress, type OsintStage } from './osint'
 import type { ToolContext, ToolDef } from './forgeTools'
 import type { CallResult } from './modelProviders'
 
@@ -62,6 +62,57 @@ describe('runOsintRequest', () => {
       expect(call[3]).toBe('qwen')
       expect(call[5]).toBe('')
     }
+  })
+
+  it('reports each step as it starts on the Qwen route, so a minutes-long pass never reads as a hang', async () => {
+    const plan = JSON.stringify({ agents: [
+      { role: 'searcher', task: 'Search public pages for the target and report URLs.', tools: ['web_search'] },
+      { role: 'reader', task: 'Fetch public pages for the target and report URLs.', tools: ['http_fetch'] },
+    ] })
+    const runSubAgentFn = vi.fn(async (...args: unknown[]) => String(args[0]).includes('split one OSINT target') ? plan : args[0] === OSINT_SYNTHESIS_SYSTEM ? 'Combined.' : 'CONFIRMED FINDING: x')
+    const seen: Array<{ progress: OsintStage; workflowRoute: boolean }> = []
+    const result = await runOsintRequest('example.org', 'domain-ip', {
+      active: 'nexus-intelligence', keys: {}, models: {}, allTools: tools, toolCtx: context, runSubAgentFn: runSubAgentFn as never,
+      onStage: (progress, route) => { seen.push({ progress, workflowRoute: route.workflowRoute }) },
+    })
+    expect(result.ok).toBe(true)
+    expect(seen.map(s => s.progress)).toEqual([
+      { stage: 'plan' },
+      { stage: 'agents', total: 2, done: 0 },
+      { stage: 'agents', total: 2, done: 1 },
+      { stage: 'agents', total: 2, done: 2 },
+      { stage: 'synthesis' },
+    ])
+    expect(seen.every(s => s.workflowRoute)).toBe(true)
+  })
+
+  it('a throwing progress callback never stops the pass, and a keyed hosted provider is not the workflow route', async () => {
+    const plan = JSON.stringify({ agents: [
+      { role: 'searcher', task: 'Search public pages for the target and report URLs.', tools: ['web_search'] },
+      { role: 'reader', task: 'Fetch public pages for the target and report URLs.', tools: ['http_fetch'] },
+    ] })
+    const callProviderFn = vi.fn(async (...args: Parameters<typeof import('./modelProviders').callProvider>): Promise<CallResult> =>
+      ({ provider: 'moonshot', model: 'kimi-test', text: args[2].includes('split one OSINT target') ? plan : 'Combined.' }))
+    const routes: boolean[] = []
+    const result = await runOsintRequest('example.org', 'domain-ip', {
+      active: 'moonshot', keys: { moonshot: 'sk-live' }, models: { moonshot: 'kimi-test' }, allTools: tools, toolCtx: context,
+      callProviderFn, runSubAgentFn: (async () => 'CLAIM: x https://example.org') as never,
+      onStage: (_progress, route) => { routes.push(route.workflowRoute); throw new Error('render failed') },
+    })
+    expect(result.ok).toBe(true)
+    expect(routes.length).toBe(5)
+    expect(routes.every(r => r === false)).toBe(true)
+  })
+
+  it('formats the in-progress text with the step and, on the workflow route, the expected duration', () => {
+    const qwen = formatOsintProgress('example.org', { stage: 'agents', total: 3, done: 1 }, true)
+    expect(qwen).toContain('OSINT pass on example.org')
+    expect(qwen).toContain('1 of 3 returned')
+    expect(qwen).toContain('10–20 minutes')
+    expect(qwen).toContain('STOP')
+    const hosted = formatOsintProgress('example.org', { stage: 'image' }, false)
+    expect(hosted).toContain('Analyzing the attached image')
+    expect(hosted).not.toContain('GitHub Actions')
   })
 
   const IMAGE_URL = 'https://example.org/profile-shot.png'

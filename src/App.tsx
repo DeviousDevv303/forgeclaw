@@ -252,7 +252,7 @@ import { FundsPanel } from './components/FundsPanel'
 import { IntuitionPanel } from './components/IntuitionPanel'
 import { parseSwarmCommand, SWARM_VISITOR_NOTICE } from './lib/swarm'
 import { runSwarmRequest } from './lib/swarmRunner'
-import { parseOsintCommand, OSINT_VISITOR_NOTICE } from './lib/osint'
+import { parseOsintCommand, formatOsintProgress, OSINT_VISITOR_NOTICE } from './lib/osint'
 import { runOsintRequest } from './lib/osintRunner'
 import { intuitionSummary, parseIntuitionCommand } from './lib/intuition/command'
 import { loadLedger as loadIntuitionLedger } from './lib/intuition/ledger'
@@ -2458,6 +2458,13 @@ function App() {
               toolCtx,
               imageUrl,
               signal: controller.signal,
+              // Each step on the Qwen route is its own Actions run (minutes), so the bubble says which step is running
+              // instead of a bare "Still working" for a quarter of an hour (Manus live test 2026-12-12 cancelled at ~1 min).
+              onStage: (progress, route) => {
+                if (controller.signal.aborted || activeRunRef.current?.id !== runId) return
+                const text = formatOsintProgress(osintCommand.target, progress, route.workflowRoute)
+                setMessages(prev => prev.map(message => message.id === msgId && message.streaming ? { ...message, content: text } : message))
+              },
               onAgent: event => {
                 if (event.phase !== 'end' || !event.result) return
                 const result = event.result

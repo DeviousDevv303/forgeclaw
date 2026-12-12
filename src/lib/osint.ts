@@ -159,3 +159,25 @@ export function formatOsint(outcome: OsintOutcome, label: string): string {
   lines.push('', 'Limitations: sources that require an account or were not successfully fetched remain UNCHECKED SOURCE links; no claim here establishes identity or wrongdoing.')
   return lines.join('\n')
 }
+
+/** Where an OSINT pass is, reported while it runs so a long pass never reads as a hang. */
+export type OsintStage =
+  | { stage: 'image' }
+  | { stage: 'plan' }
+  | { stage: 'agents'; total: number; done: number }
+  | { stage: 'synthesis' }
+
+/**
+ * The in-progress text for a running /osint pass. On the Qwen route every step is its own GitHub Actions run (measured 2026-12-12:
+ * Qwen/Qwen3-8B runs about 3.3 min each, Analyze Image about 2.5 min), and the steps chain: image, plan, agents in parallel, synthesis.
+ * A whole pass therefore takes minutes, not seconds; the message says so, and says which step is running.
+ */
+export function formatOsintProgress(target: string, progress: OsintStage, workflowRoute: boolean): string {
+  const step = progress.stage === 'image' ? 'Analyzing the attached image'
+    : progress.stage === 'plan' ? 'Planning the research lanes'
+    : progress.stage === 'agents' ? `Research agents running: ${progress.done} of ${progress.total} returned`
+    : 'Writing the synthesized report'
+  const lines = [`OSINT pass on ${target}`, `Step: ${step}.`]
+  if (workflowRoute) lines.push('Each step is a GitHub Actions run of about 3–4 minutes, so a full pass usually takes 10–20 minutes. Leave it running; press STOP to cancel.')
+  return lines.join('\n')
+}
