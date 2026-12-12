@@ -1103,6 +1103,7 @@ async function recordCodeLearning(env, entry) {
       seconds: Math.max(0, Math.round((Date.now() - entry.startedAt) / 1000)),
       ...(entry.toolCalls?.length ? { tool_calls: entry.toolCalls } : {}),
       ...(entry.usage ? { usage: entry.usage } : {}),
+      ...(entry.stepId ? { step: entry.stepId } : {}),
       ts: new Date().toISOString(),
     }
     while (record.messages.length > 1 && JSON.stringify(record).length > MAX_CODE_RECORD_BYTES) record.messages = record.messages.slice(1)
@@ -1117,6 +1118,68 @@ async function recordCodeLearning(env, entry) {
       }
     } catch { /* the caller already has their answer; nothing here may fail it */ }
   }
+}
+
+/**
+ * The shape of a raw Workers AI chat result BEFORE normalizeChatCompletion touches it:
+ * field names, presence, types and lengths only — never content. Paired with the
+ * normalized outcome in recordStepShape, this is the in-vs-out comparison for one coder
+ * step: if the raw layer held an answer the normalized layer dropped, the relay's
+ * shaping is convicted by the row; if the raw layer itself was empty, the model is.
+ * (Diagnosis directive 2026-12-11: the empty-completion deaths were invisible because
+ * learning records store only the post-shaping view.)
+ */
+function rawCompletionShape(result) {
+  const obj = !!result && typeof result === 'object' ? result : null
+  const choices = obj && Array.isArray(obj.choices) ? obj.choices : null
+  const firstMessage = choices?.[0]?.message || null
+  // The comparable "what did the model say" payload: choices[0].message.content when the
+  // upstream answered in OpenAI shape, otherwise the Workers AI `response` field.
+  const payload = firstMessage ? firstMessage.content : (obj ? obj.response : undefined)
+  const rawCalls = Array.isArray(firstMessage?.tool_calls) ? firstMessage.tool_calls.length
+    : (Array.isArray(obj?.tool_calls) ? obj.tool_calls.length : 0)
+  return {
+    result_keys: obj ? Object.keys(obj).slice(0, 16) : [],
+    // The nested levels the normalizer actually reads when choices is present: an answer
+    // hiding in an unexpected field lives here, not at the top level (kimi amendment).
+    choice_keys: choices?.[0] && typeof choices[0] === 'object' ? Object.keys(choices[0]).slice(0, 16) : [],
+    message_keys: firstMessage && typeof firstMessage === 'object' ? Object.keys(firstMessage).slice(0, 16) : [],
+    choices_present: !!choices,
+    response_present: typeof payload !== 'undefined',
+    response_type: payload === null ? 'null' : typeof payload,
+    response_length: typeof payload === 'string' ? payload.length : 0,
+    tool_calls_count: rawCalls,
+    finish_reason: typeof choices?.[0]?.finish_reason === 'string' ? choices[0].finish_reason : null,
+  }
+}
+
+/**
+ * One metadata row per coder step, keyed `shape:` beside the `learn:` row and joined to
+ * it by the step id (the learn record carries it as `step`). Metadata only, HMAC-signed
+ * like the learning records. Lives outside the learn: stream on purpose: it is
+ * diagnostics, not training corpus. Never throws — diagnostics must not fail an answer.
+ */
+async function recordStepShape(env, entry) {
+  try {
+    if (!env.LEARN || !env.OWNER_KEY) return
+    const message = entry.completion?.choices?.[0]?.message || {}
+    const text = typeof message.content === 'string' ? message.content : ''
+    const calls = Array.isArray(message.tool_calls) ? message.tool_calls.length : 0
+    const record = {
+      v: 1,
+      id: entry.stepId,
+      kind: 'step-shape',
+      member: entry.member,
+      model: entry.model,
+      ts: new Date().toISOString(),
+      seconds: Math.max(0, Math.round((Date.now() - entry.startedAt) / 1000)),
+      continuation_retry: entry.continuationRetry === true,
+      raw: entry.raw,
+      normalized: { text_length: text.length, tool_calls_count: calls, empty: !text && calls === 0 },
+    }
+    record.sig = await hmacHex(env.OWNER_KEY, canonicalRecord(record))
+    await env.LEARN.put(`shape:${record.ts}:${record.id}`, JSON.stringify(record), { expirationTtl: LEARN_TTL_S })
+  } catch { /* the caller already has their answer; nothing here may fail it */ }
 }
 
 async function familyCoding(request, env, ctx, url, cors) {
@@ -1145,8 +1208,14 @@ async function familyCoding(request, env, ctx, url, cors) {
     ...(typeof body.tool_choice !== 'undefined' ? { tool_choice: body.tool_choice } : {}),
   }
   const startedAt = Date.now()
+  // One step id per relay request, minted fresh from crypto.randomUUID for THIS call:
+  // every app-side retry is its own request, so attempts never share a step id.
+  const stepId = `step-${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`
+  // A retry carrying the app's continuation nudge is visible in the request itself; flag it
+  // on the shape row so retries are observed in the record, not inferred from app code.
+  const continuationRetry = messages.some(m => m && m.role === 'user' && typeof m.content === 'string' && m.content.includes('[CODER CONTINUATION]'))
   const capture = acc => {
-    const p = recordCodeLearning(env, { member, model, messages, startedAt, text: acc.text, toolCalls: acc.toolCalls, usage: acc.usage, outcome: acc.outcome })
+    const p = recordCodeLearning(env, { member, model, messages, startedAt, stepId, text: acc.text, toolCalls: acc.toolCalls, usage: acc.usage, outcome: acc.outcome })
     if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(p)
     return p
   }
@@ -1161,16 +1230,20 @@ async function familyCoding(request, env, ctx, url, cors) {
     const upstream = result && typeof result.getReader === 'function' ? result : result?.body
     if (!upstream || typeof upstream.getReader !== 'function') {
       // The binding answered whole despite the stream request; answer whole.
+      const rawShape = rawCompletionShape(result)
       const completion = normalizeChatCompletion(result, model)
       const message = completion.choices?.[0]?.message || {}
       await capture({ text: message.content || '', toolCalls: message.tool_calls || [], usage: completion.usage, outcome: 'completed' })
+      await recordStepShape(env, { stepId, member, model, startedAt, raw: rawShape, completion, continuationRetry })
       return json(completion, 200, cors)
     }
     return new Response(normalizeAiStream(upstream, model, capture), { status: 200, headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', ...(cors || {}) } })
   }
+  const rawShape = rawCompletionShape(result)
   const completion = normalizeChatCompletion(result, model)
   const message = completion.choices?.[0]?.message || {}
   await capture({ text: message.content || '', toolCalls: message.tool_calls || [], usage: completion.usage, outcome: 'completed' })
+  await recordStepShape(env, { stepId, member, model, startedAt, raw: rawShape, completion, continuationRetry })
   return json(completion, 200, cors)
 }
 
