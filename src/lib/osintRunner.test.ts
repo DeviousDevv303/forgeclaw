@@ -63,4 +63,79 @@ describe('runOsintRequest', () => {
       expect(call[5]).toBe('')
     }
   })
+
+  const IMAGE_URL = 'https://example.org/profile-shot.png'
+  const planJson = JSON.stringify({ agents: [
+    { role: 'searcher', task: 'Search public pages for the target and report URLs.', tools: ['web_search'] },
+    { role: 'reader', task: 'Fetch public pages for the target and report URLs.', tools: ['http_fetch'] },
+  ] })
+  const subAgentOk = async () => 'CLAIM: Search snippet for the target https://example.org/search'
+
+  it('analyzes an attached image first and feeds the analysis to the planner and the report', async () => {
+    let plannerBrief = ''
+    let visionImageUrl: string | undefined
+    const executeToolFn = vi.fn(async (call: { input: Record<string, unknown> }) => {
+      visionImageUrl = String(call.input.image_url)
+      return 'Visible text: @alice. Screenshot of a profile page. Identifiers: @alice'
+    })
+    const callProviderFn = vi.fn(async (...args: Parameters<typeof import('./modelProviders').callProvider>): Promise<CallResult> => {
+      const system = args[2]
+      const messages = args[3] as Array<{ content: string }>
+      if (system.includes('split one OSINT target')) {
+        plannerBrief = messages[0].content
+        return { provider: 'moonshot', model: 'kimi-test', text: planJson }
+      }
+      return { provider: 'moonshot', model: 'kimi-test', text: 'CONFIRMED FINDING: Public page fetched https://example.org/target.' }
+    })
+    const runSubAgentFn = vi.fn(subAgentOk)
+
+    const result = await runOsintRequest('@alice', 'username', {
+      active: 'moonshot', keys: { moonshot: 'sk-test' }, models: { moonshot: 'kimi-test' },
+      allTools: tools, toolCtx: context, imageUrl: IMAGE_URL, runSubAgentFn, callProviderFn, executeToolFn: executeToolFn as never,
+    })
+    expect(result.ok).toBe(true)
+    expect(visionImageUrl).toBe(IMAGE_URL)
+    expect(plannerBrief).toContain('Attached image analysis')
+    expect(plannerBrief).toContain('Visible text: @alice')
+    expect(result.text).toContain('Attached image analysis (user-supplied image, analyzed directly by the hosted model):')
+    expect(result.text).toContain('Visible text: @alice')
+    expect(callProviderFn).toHaveBeenCalledTimes(2)
+    expect(executeToolFn).toHaveBeenCalledTimes(1)
+    expect(runSubAgentFn).toHaveBeenCalledTimes(2)
+  })
+
+  it('fails an image-only pass legibly when the vision step fails, without starting agents', async () => {
+    const executeToolFn = vi.fn(async () => { throw new Error('vision boom') })
+    const callProviderFn = vi.fn(async (): Promise<CallResult> => ({
+      provider: 'moonshot', model: 'kimi-test', text: planJson,
+    }))
+    const runSubAgentFn = vi.fn(subAgentOk)
+
+    const result = await runOsintRequest('attached image', 'image', {
+      active: 'nexus-intelligence', keys: { moonshot: 'sk-test' }, models: { moonshot: 'kimi-test' },
+      allTools: tools, toolCtx: context, imageUrl: IMAGE_URL, runSubAgentFn, callProviderFn, executeToolFn: executeToolFn as never,
+    })
+    expect(result.ok).toBe(false)
+    expect(result.text).toContain('Attached image analysis FAILED: the image analysis step failed (vision boom)')
+    expect(runSubAgentFn).not.toHaveBeenCalled()
+    expect(callProviderFn).not.toHaveBeenCalled()
+  })
+
+  it('still completes a text-target pass when the image analysis fails, and says so in the report', async () => {
+    const executeToolFn = vi.fn(async () => { throw new Error('vision boom') })
+    const callProviderFn = vi.fn(async (...args: Parameters<typeof import('./modelProviders').callProvider>): Promise<CallResult> => {
+      const system = args[2]
+      if (system.includes('split one OSINT target')) return { provider: 'moonshot', model: 'kimi-test', text: planJson }
+      return { provider: 'moonshot', model: 'kimi-test', text: 'CONFIRMED FINDING: Public page fetched https://example.org/target.' }
+    })
+    const runSubAgentFn = vi.fn(subAgentOk)
+
+    const result = await runOsintRequest('example.org', 'domain-ip', {
+      active: 'moonshot', keys: { moonshot: 'sk-test' }, models: { moonshot: 'kimi-test' },
+      allTools: tools, toolCtx: context, imageUrl: IMAGE_URL, runSubAgentFn, callProviderFn, executeToolFn: executeToolFn as never,
+    })
+    expect(result.ok).toBe(true)
+    expect(result.text).toContain('Attached image analysis FAILED: the image analysis step failed (vision boom)')
+    expect(runSubAgentFn).toHaveBeenCalledTimes(2)
+  })
 })

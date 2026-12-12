@@ -2,16 +2,17 @@
 // Proprietary source-available license. Commercial use requires written permission. See LICENSE.
 
 import { PROVIDERS } from './modelProviders'
-import type { callProvider } from './modelProviders'
 import type { ProviderId } from './modelProviders'
 import { runSubAgent } from './managedAgent'
 import type { ToolContext, ToolDef } from './forgeTools'
+import { executeTool } from './forgeTools'
 import { pickSimulationProvider, type HostedId } from './fightSimulation'
 import { askRunModel } from './runModel'
 import {
-  osintChildSystemPrompt, formatOsint, OSINT_PLANNER_SYSTEM, osintPlannerTask, parseOsintPlan,
+  osintChildSystemPrompt, formatOsint, OSINT_PLANNER_SYSTEM, osintImageTask, osintPlannerTask, parseOsintPlan,
   OSINT_SYNTHESIS_SYSTEM, osintSynthesisTask, type OsintChildResult, type OsintTargetType,
 } from './osint'
+import { isSendableImage } from './imageInput'
 
 export interface OsintRequestDeps {
   active: string
@@ -19,10 +20,13 @@ export interface OsintRequestDeps {
   models: Partial<Record<HostedId, string>>
   allTools: ToolDef[]
   toolCtx: ToolContext
+  /** The message's attached image (data URL or https), when the /osint message carried one. */
+  imageUrl?: string
   signal?: AbortSignal
   onAgent?: (event: { phase: 'start' | 'end'; index: number; provider: string; model: string; result?: OsintChildResult }) => void
   runSubAgentFn?: typeof runSubAgent
-  callProviderFn?: typeof callProvider
+  callProviderFn?: typeof import('./modelProviders').callProvider
+  executeToolFn?: typeof executeTool
 }
 
 export interface OsintRequestResult {
@@ -44,7 +48,35 @@ export async function runOsintRequest(target: string, targetType: OsintTargetTyp
   const label = `${PROVIDERS[providerId]?.name ?? choice.provider} · ${choice.model || 'default model'}`
   const attributed = { provider: choice.provider, model: choice.model }
 
-  const planReply = await ask(OSINT_PLANNER_SYSTEM, osintPlannerTask(target, targetType), PLAN_MAX_TOKENS)
+  // Image analysis uses the existing GitHub Actions vision workflow rather than the selected
+  // text provider. This keeps the path keyless for Qwen/Nexus and makes failures explicit.
+  let imageAnalysis: string | null = null
+  let imageError: string | undefined
+  if (deps.imageUrl) {
+    if (!isSendableImage(deps.imageUrl)) {
+      imageError = 'the attached image is not in a format the vision workflow can receive'
+    } else {
+      try {
+        const analyze = deps.executeToolFn ?? executeTool
+        imageAnalysis = (await analyze({
+          id: `osint-image-${Date.now()}`,
+          name: 'analyze_image',
+          input: {
+            image_url: deps.imageUrl.startsWith('https://') ? deps.imageUrl : 'attached',
+            prompt: osintImageTask(target, targetType),
+          },
+        }, { ...deps.toolCtx, signal: deps.signal, actor: 'operator', actingProvider: providerId })).trim() || null
+        if (!imageAnalysis) imageError = 'the vision workflow returned no image analysis'
+      } catch (error) {
+        imageError = `the image analysis step failed (${error instanceof Error ? error.message : String(error)})`
+      }
+    }
+    if (imageError && targetType === 'image') {
+      return { ok: false, text: formatOsint({ target, targetType, results: [], synthesis: null, imageError }, label), ...attributed, results: [] }
+    }
+  }
+
+  const planReply = await ask(OSINT_PLANNER_SYSTEM, osintPlannerTask(target, targetType, imageAnalysis), PLAN_MAX_TOKENS)
   const plan = parseOsintPlan(planReply)
   if (!plan.ok) return { ok: false, text: `No OSINT pass was run: ${plan.reason}. Planned by ${label}; no agent was started.`, ...attributed }
 
@@ -65,15 +97,15 @@ export async function runOsintRequest(target: string, targetType: OsintTargetTyp
   }))
 
   const returned = results.filter(result => result.status === 'returned')
-  if (returned.length === 0) return { ok: false, text: formatOsint({ target, targetType, results, synthesis: null }, label), ...attributed, results }
+  if (returned.length === 0) return { ok: false, text: formatOsint({ target, targetType, results, synthesis: null, imageAnalysis, imageError }, label), ...attributed, results }
   let synthesis: string | null = null
   let synthesisError: string | undefined
   try {
-    synthesis = (await ask(OSINT_SYNTHESIS_SYSTEM, osintSynthesisTask(target, targetType, results), SYNTHESIS_MAX_TOKENS)).trim() || null
+    synthesis = (await ask(OSINT_SYNTHESIS_SYSTEM, osintSynthesisTask(target, targetType, results, imageAnalysis), SYNTHESIS_MAX_TOKENS)).trim() || null
     if (!synthesis) synthesisError = 'the synthesis step returned nothing'
   } catch (error) {
     synthesisError = `the synthesis step failed (${error instanceof Error ? error.message : String(error)})`
   }
   const ok = synthesis !== null && returned.length === results.length
-  return { ok, text: formatOsint({ target, targetType, results, synthesis, synthesisError }, label), ...attributed, results }
+  return { ok, text: formatOsint({ target, targetType, results, synthesis, synthesisError, imageAnalysis, imageError }, label), ...attributed, results }
 }
