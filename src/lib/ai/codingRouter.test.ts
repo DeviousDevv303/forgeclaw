@@ -190,6 +190,25 @@ describe('coder execution loop (2026-12-11)', () => {
     expect(fetchMock.mock.calls.length).toBe(2)
   })
 
+  it('nudges an empty post-tool completion instead of repeating the identical prompt', async () => {
+    const fetchMock = relayReturning(
+      { model: 'qwen', choices: [{ message: { content: '' } }] },
+      { model: 'qwen', choices: [{ message: { content: 'Continued: report complete.' } }] },
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const { sendViaRouter } = await import('./providerRouter')
+    const result = await sendViaRouter({
+      model: 'qwen3-8b', systemPrompt: 'sys', tools: OFFERED, messages: [
+        { role: 'user', content: ASK },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'coder-nudge-0', name: 'github_read_file', input: { path: 'src/lib/codingRequest.ts' } }] },
+        { role: 'tool', content: 'file body', tool_call_id: 'coder-nudge-0' },
+      ],
+    }, '', 'qwen')
+    expect(result.success && result.response.text).toBe('Continued: report complete.')
+    const retryBody = bodyOf(fetchMock.mock.calls[1])
+    expect(retryBody.messages.at(-1)).toMatchObject({ role: 'user', content: expect.stringContaining('[CODER CONTINUATION]') })
+  })
+
   it('hands the coder only the current turn, not the whole chat history', async () => {
     const fetchMock = relayReturning({ model: 'qwen', choices: [{ message: { content: '', tool_calls: [{ function: { name: 'github_read_file', arguments: '{"path":"src/lib/codingRequest.ts"}' } }] } }] })
     vi.stubGlobal('fetch', fetchMock)

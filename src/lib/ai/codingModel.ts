@@ -165,6 +165,9 @@ function toToolCall(raw: { name: string; arguments: unknown }, index: number, st
 
 /** Retries for a step the model answered with neither text nor tool calls (see callCodingModel). */
 export const CODER_EMPTY_STEP_RETRIES = 2
+const CODER_EMPTY_STEP_NUDGE =
+  '[CODER CONTINUATION] Your last response was empty after the tool result above. Continue the repository task now. ' +
+  'Use another offered tool if needed, or provide the verified report; do not stop silently.'
 
 export async function callCodingModel(
   input: { systemPrompt: string; messages: AIMessage[]; tools?: AIToolDef[]; budgetSpent?: boolean; signal?: AbortSignal },
@@ -184,7 +187,10 @@ export async function callCodingModel(
   // step a bounded number of times before giving up. A down/refused route still returns undefined
   // at once, so the fresh-turn fallback to the selected provider keeps its meaning.
   for (let attempt = 0; ; attempt++) {
-    const reply = await codingStepOnce(input, options, relay, credential, tools, messages)
+    // A repeated identical request can reproduce a provider-side empty completion. Make retries
+    // actual continuations so the model is told why it is being asked again and can finish/report.
+    const retryMessages = attempt === 0 ? messages : [...messages, { role: 'user' as const, content: CODER_EMPTY_STEP_NUDGE }]
+    const reply = await codingStepOnce(input, options, relay, credential, tools, retryMessages)
     if (reply !== 'empty') return reply
     if (attempt >= CODER_EMPTY_STEP_RETRIES) return undefined
   }
