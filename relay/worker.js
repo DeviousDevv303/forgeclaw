@@ -1140,6 +1140,10 @@ function rawCompletionShape(result) {
     : (Array.isArray(obj?.tool_calls) ? obj.tool_calls.length : 0)
   return {
     result_keys: obj ? Object.keys(obj).slice(0, 16) : [],
+    // The nested levels the normalizer actually reads when choices is present: an answer
+    // hiding in an unexpected field lives here, not at the top level (kimi amendment).
+    choice_keys: choices?.[0] && typeof choices[0] === 'object' ? Object.keys(choices[0]).slice(0, 16) : [],
+    message_keys: firstMessage && typeof firstMessage === 'object' ? Object.keys(firstMessage).slice(0, 16) : [],
     choices_present: !!choices,
     response_present: typeof payload !== 'undefined',
     response_type: payload === null ? 'null' : typeof payload,
@@ -1204,6 +1208,8 @@ async function familyCoding(request, env, ctx, url, cors) {
     ...(typeof body.tool_choice !== 'undefined' ? { tool_choice: body.tool_choice } : {}),
   }
   const startedAt = Date.now()
+  // One step id per relay request, minted fresh from crypto.randomUUID for THIS call:
+  // every app-side retry is its own request, so attempts never share a step id.
   const stepId = `step-${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`
   // A retry carrying the app's continuation nudge is visible in the request itself; flag it
   // on the shape row so retries are observed in the record, not inferred from app code.

@@ -1202,6 +1202,8 @@ describe('relay worker — family coding routes', () => {
     expect(shapes[0].raw.finish_reason).toBe('tool_calls')
     expect(shapes[0].raw.response_length).toBe(2)
     expect(shapes[0].raw.tool_calls_count).toBe(1)
+    expect(shapes[0].raw.choice_keys).toEqual(expect.arrayContaining(['message', 'finish_reason']))
+    expect(shapes[0].raw.message_keys).toEqual(expect.arrayContaining(['content', 'tool_calls']))
     expect(shapes[0].normalized.empty).toBe(false)
   })
 
