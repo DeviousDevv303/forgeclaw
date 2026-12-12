@@ -16,6 +16,7 @@ describe('isCodingRequest', () => {
     'can you debug my function',
     '```js\nconsole.log(1)\n```',
     'hazme un videojuego de carros',
+    'In src/lib/ai/responseFilter.ts, fix the narration leak, add a regression test, run the tests, and open a PR with the fix',
   ])('routes %s', text => expect(isCodingRequest(text)).toBe(true))
 
   it.each([
@@ -25,6 +26,9 @@ describe('isCodingRequest', () => {
     'what is the capital of France',
     'write an email to my teacher',
     'hi',
+    'What does src/lib/ai/responseFilter.ts do?',
+    'Write a report about the changes in src/lib/ai/responseFilter.ts',
+    'Please explain whether src/lib/ai/responseFilter.ts is safe',
   ])('keeps %s on Qwen', text => expect(isCodingRequest(text)).toBe(false))
 })
 
