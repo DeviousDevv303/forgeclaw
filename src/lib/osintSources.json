@@ -34,5 +34,11 @@
     { "name": "Internet Archive", "url": "https://web.archive.org/", "notes": "Public archive snapshots; snapshot availability is not guaranteed." },
     { "name": "Wikidata", "url": "https://www.wikidata.org/", "notes": "Structured public knowledge graph; entries require source checking." },
     { "name": "Google News", "url": "https://news.google.com/", "notes": "Public news search and source discovery." }
+  ],
+  "image": [
+    { "name": "Google Lens", "url": "https://lens.google.com/", "notes": "Reverse image search; interactive upload, so from the read-only lanes it stays an UNCHECKED SOURCE — the user's image is never uploaded by the agents." },
+    { "name": "TinEye", "url": "https://tineye.com/", "notes": "Reverse image search for earlier copies of an image; interactive upload, unchecked from the lanes." },
+    { "name": "Yandex Images", "url": "https://yandex.com/images/", "notes": "Reverse image and similar-image search; interactive, unchecked from the lanes." },
+    { "name": "Bing Visual Search", "url": "https://www.bing.com/images", "notes": "Visual search and similar-image discovery; interactive, unchecked from the lanes." }
   ]
 }

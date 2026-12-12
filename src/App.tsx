@@ -2444,7 +2444,9 @@ function App() {
 
       // /osint <target>: owner-only public-source research. The hosted model plans the lanes,
       // read-only agents run in parallel, and the synthesis preserves fetched-vs-snippet-vs-unchecked labels.
-      const osintCommand = imageUrl ? null : parseOsintCommand(promptText)
+      // An attached image no longer suppresses the command: the runner analyzes it with the hosted
+      // model and folds the analysis into the pass (a bare /osint with an image targets the image).
+      const osintCommand = parseOsintCommand(promptText, { hasImage: Boolean(imageUrl) })
       if (osintCommand) {
         const osint = isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) ? { ok: false, text: OSINT_VISITOR_NOTICE }
           : osintCommand.kind === 'usage' ? { ok: false, text: osintCommand.message }
@@ -2454,6 +2456,7 @@ function App() {
               models: { moonshot: moonshotModel, openrouter: openrouterModel.trim() },
               allTools: ATTRIBUTED_TOOLS,
               toolCtx,
+              imageUrl,
               signal: controller.signal,
               onAgent: event => {
                 if (event.phase !== 'end' || !event.result) return

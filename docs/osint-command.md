@@ -13,6 +13,9 @@ Branch: `feat/osint-command`
 | `web_search` plus GET-only `http_fetch` | `OSINT_CHILD_TOOLS` in `src/lib/osint.ts`; `ToolContext.readOnlyHttpGet` and the `http_fetch` guard in `src/lib/forgeTools.ts` reject non-GET/body requests for the child context |
 | Honest evidence labels and unchecked account-gated sources | OSINT planner/child/synthesis prompts plus `formatOsint`; every report explicitly defines confirmed finding, claim and unchecked source |
 | Owner/family-only command | `src/App.tsx` visitor gate beside `/swarm`; `src/appOsint.test.tsx` verifies no provider/research request is made for a public visitor |
+| Attached image is analyzed as part of the pass | `src/App.tsx` passes the message's `imageUrl` into the runner (an image no longer suppresses the command); `src/lib/osintRunner.ts` runs one vision call (`OSINT_IMAGE_SYSTEM` in `src/lib/osint.ts`) on the same hosted provider/model before planning; the analysis feeds `osintPlannerTask` and `osintSynthesisTask` and prints as its own labeled section in `formatOsint` |
+| Bare `/osint` with an attached image runs an image-target pass | `parseOsintCommand(text, { hasImage })` returns the `image` target type with the `attached image` target label; reverse-image sources in `src/lib/osintSources.json` stay UNCHECKED SOURCE links — the image is never uploaded anywhere by the agents |
+| A failed image analysis is reported, never dropped | the runner records `imageError`, `formatOsint` prints an `Attached image analysis FAILED:` line, and an image-only pass with a failed analysis returns `ok: false` without starting agents |
 | CORPUS provider/model attribution | `src/App.tsx` records child results and the final OSINT report with the hosted provider/model that actually ran it |
 
 ## Verification
@@ -28,4 +31,4 @@ The local full-suite verification identifier is `local-vitest-2026-12-11T04:49:0
 
 ## Scope limit
 
-Version 1 never logs in, submits forms, performs bulk scraping, or treats a search snippet as a fetched page. Account-gated sources remain visible as unchecked links. The bundled map is intentionally a pruned subset of the upstream framework.
+Version 1 never logs in, submits forms, performs bulk scraping, or treats a search snippet as a fetched page. Account-gated sources remain visible as unchecked links. The bundled map is intentionally a pruned subset of the upstream framework. An attached image is sent only to the hosted model that runs the pass (the same provider path normal chat vision uses); it is never uploaded to a third-party OSINT source, and the image analysis describes what is visible without identifying any person by face.

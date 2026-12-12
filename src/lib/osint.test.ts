@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyOsintTarget, OSINT_CHILD_TOOLS, OSINT_SOURCES, OSINT_USAGE, osintChildSystemPrompt, parseOsintCommand, parseOsintPlan } from './osint'
+import { classifyOsintTarget, formatOsint, OSINT_CHILD_TOOLS, OSINT_IMAGE_TARGET, OSINT_SOURCES, OSINT_USAGE, osintChildSystemPrompt, parseOsintCommand, parseOsintPlan, type OsintOutcome } from './osint'
 
 describe('parseOsintCommand', () => {
   it('requires the whole message and returns usage for bare or too-short commands', () => {
@@ -25,11 +25,22 @@ describe('parseOsintCommand', () => {
     expect(result?.kind).toBe('run')
     if (result?.kind === 'run') expect(result.target.length).toBe(1_200)
   })
+
+  it('runs an image pass for a bare or too-short command when an image is attached', () => {
+    expect(parseOsintCommand('/osint', { hasImage: true })).toEqual({ kind: 'run', target: OSINT_IMAGE_TARGET, targetType: 'image' })
+    expect(parseOsintCommand('/osint x', { hasImage: true })).toEqual({ kind: 'run', target: OSINT_IMAGE_TARGET, targetType: 'image' })
+    expect(parseOsintCommand('/osint')).toEqual({ kind: 'usage', message: OSINT_USAGE })
+  })
+
+  it('keeps the text target classification when an image rides along as evidence', () => {
+    expect(parseOsintCommand('/osint @alice', { hasImage: true })).toEqual({ kind: 'run', target: '@alice', targetType: 'username' })
+    expect(parseOsintCommand('/osint example.org', { hasImage: true })).toEqual({ kind: 'run', target: 'example.org', targetType: 'domain-ip' })
+  })
 })
 
 describe('OSINT target rules and source map', () => {
-  it('keeps only the six supported target categories', () => {
-    expect(Object.keys(OSINT_SOURCES).sort()).toEqual(['domain-ip', 'email', 'person-name', 'phone', 'topic', 'username'])
+  it('keeps only the seven supported target categories', () => {
+    expect(Object.keys(OSINT_SOURCES).sort()).toEqual(['domain-ip', 'email', 'image', 'person-name', 'phone', 'topic', 'username'])
     expect(OSINT_CHILD_TOOLS).toEqual(['web_search', 'http_fetch'])
   })
 
@@ -62,5 +73,25 @@ describe('parseOsintPlan', () => {
 describe('classifyOsintTarget', () => {
   it('does not mistake a sentence for a username', () => {
     expect(classifyOsintTarget('who is Ada Lovelace')).toBe('topic')
+  })
+})
+
+describe('formatOsint image analysis', () => {
+  const base: OsintOutcome = { target: OSINT_IMAGE_TARGET, targetType: 'image', results: [], synthesis: null }
+
+  it('prints the image analysis as its own labeled section', () => {
+    const text = formatOsint({ ...base, imageAnalysis: 'Visible text: @alice. A profile screenshot.' }, 'Kimi · test')
+    expect(text).toContain('Attached image analysis (user-supplied image, analyzed directly by the hosted model):')
+    expect(text).toContain('Visible text: @alice.')
+  })
+
+  it('prints a legible FAILED line instead of dropping a failed analysis', () => {
+    const text = formatOsint({ ...base, imageError: 'the image analysis step failed (boom)' }, 'Kimi · test')
+    expect(text).toContain('Attached image analysis FAILED: the image analysis step failed (boom)')
+  })
+
+  it('prints no image section when the pass had no image', () => {
+    const text = formatOsint({ target: 'example.org', targetType: 'domain-ip', results: [], synthesis: null }, 'Kimi · test')
+    expect(text).not.toContain('Attached image analysis')
   })
 })
