@@ -566,3 +566,64 @@ describe('Nexus text answers are written by Qwen while the seat says so', () => 
     expect(prompt).toBe('Life is a record.\nand death?')
   })
 })
+
+// Owner's live turn 2026-12-13 ("Good morning tell me the interesting fact of the day", nexus-1797187174001-p5imfo):
+// the first segment called web_search with a subword-loop query, DuckDuckGo found nothing (ddg-1797187225446-n5lhsn),
+// and the second segment's garbage was shown under STATUS: BLOCKED.
+describe('a Nexus tool call that cannot carry the answer goes to Qwen', () => {
+  const ASK = 'Good morning tell me the interesting fact of the day like in advancing technology'
+  const LOOP_CALL = '<|route:tool|><|call|>{"name":"web_search","arguments":{"query":"tay likevancing factvationvationvationvationvationvation."}}<|/call|>'
+  const GARBAGE = '<|route:direct|><|answer|>Not tokenhe]: file: the owner\'satehe]: the smallest state first<|/answer|><|end|>'
+  const SEARCH_TOOLS = [...TOOLS, { name: 'web_search', description: 'search', parameters: {} }]
+
+  it('a first call whose arguments are a decoder loop is never run: Qwen answers instead', async () => {
+    const result = await sendViaRouter({
+      model: 'nexus-run39', systemPrompt: '', tools: SEARCH_TOOLS,
+      messages: [
+        { role: 'user', content: ASK },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'n1', name: 'nexus_reason', input: { task: ASK } }] },
+        { role: 'tool', tool_call_id: 'n1', content: nexusResult(LOOP_CALL) },
+      ],
+    }, '', 'nexus-intelligence')
+    expect(result).toMatchObject({ success: true, response: { stopReason: NEXUS_QWEN_ANSWER_STOP_REASON } })
+    if (!result.success) return
+    expect(result.response.toolCalls?.map(c => c.name)).toEqual(['qwen_reason'])
+    expect(String(result.response.toolCalls?.[0].input.task)).toContain(ASK)
+    expect(JSON.stringify(result.response.toolCalls?.[0].input)).not.toContain('vationvation')
+  })
+
+  it('a well-formed first call still runs', async () => {
+    const result = await sendViaRouter({
+      model: 'nexus-run39', systemPrompt: '', tools: SEARCH_TOOLS,
+      messages: [
+        { role: 'user', content: ASK },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'n1', name: 'nexus_reason', input: { task: ASK } }] },
+        { role: 'tool', tool_call_id: 'n1', content: nexusResult('<|route:tool|><|call|>{"name":"web_search","arguments":{"query":"technology news today"}}<|/call|>') },
+      ],
+    }, '', 'nexus-intelligence')
+    expect(result).toMatchObject({ success: true, response: { stopReason: 'nexus-tool-call' } })
+    if (result.success) expect(result.response.toolCalls?.[0]).toMatchObject({ name: 'web_search', input: { query: 'technology news today' } })
+  })
+
+  it('text after tool calls that all failed is not shown: Qwen answers, without the failed result', async () => {
+    const result = await sendViaRouter({
+      model: 'nexus-run39', systemPrompt: '', tools: SEARCH_TOOLS,
+      messages: [
+        { role: 'user', content: ASK },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'n1', name: 'nexus_reason', input: { task: ASK } }] },
+        { role: 'tool', tool_call_id: 'n1', content: nexusResult('<|route:tool|><|call|>{"name":"web_search","arguments":{"query":"technology fact"}}<|/call|>') },
+        { role: 'assistant', content: '', tool_calls: [{ id: 's1', name: 'web_search', input: { query: 'technology fact' } }] },
+        { role: 'tool', tool_call_id: 's1', content: '[TOOL ERROR] web_search: DDGSException: No results found.' },
+        { role: 'assistant', content: '', tool_calls: [{ id: 'n2', name: 'nexus_reason', input: { task: ASK } }] },
+        { role: 'tool', tool_call_id: 'n2', content: nexusResult(GARBAGE, 'nexus-2') },
+      ],
+    }, '', 'nexus-intelligence')
+    expect(result).toMatchObject({ success: true, response: { stopReason: NEXUS_QWEN_ANSWER_STOP_REASON } })
+    if (!result.success) return
+    expect(result.response.text).toBe('')
+    const input = JSON.stringify(result.response.toolCalls?.[0].input)
+    expect(result.response.toolCalls?.[0].name).toBe('qwen_reason')
+    expect(input).not.toContain('tokenhe')
+    expect(input).not.toContain('DDGSException')
+  })
+})
