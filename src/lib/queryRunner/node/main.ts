@@ -85,24 +85,8 @@ async function main(): Promise<void> {
   const { runSubAgent } = await import('../../managedAgent')
   const allTools = applyAttributionContract(FORGE_TOOLS)
   type Ctx = Parameters<typeof executeTool>[1]
-  const ctx: Ctx = {
-    ...loadToolContext(),
-    agentId: FORGECLAW_AGENT_ID,
-    runId,
-    providerId: request.provider,
-    actingProvider: request.provider,
-    guardianPosture: request.guardianPosture ?? 'autonomous',
-    // Nobody is at the page to co-sign: a tool that needs it is refused, and the step log says so.
-    requestGuardianApproval: async () => false,
-    sculptUnlocked: !!request.sculptUnlocked,
-    // GitHub calls go straight to GitHub with this job's own token (it may dispatch workflows). The relay credential stays
-    // in storage for the coding model only: with it in the tool context, every Actions call was rerouted to the relay's
-    // family proxy, which refuses a caller with no browser Origin ("origin not allowed", owner report 2026-12-13: the
-    // image and the Nexus/Qwen dispatches of every background run that carried the owner relay key).
-    familyCode: undefined,
-    ownerRelayKey: undefined,
-    familyRelayUrl: undefined,
-  }
+  const { runnerToolContext } = await import('../runnerContext')
+  const ctx: Ctx = runnerToolContext(loadToolContext(), request, runId, FORGECLAW_AGENT_ID)
   // spawn_agent: a sub-agent on the same provider and key, with the same context (the page's spawnAgent).
   ctx.spawnAgent = (systemPrompt: string, task: string, tools?: string[]) =>
     runSubAgent(systemPrompt, task, tools, request.provider as Parameters<typeof runSubAgent>[3], request.model, '', allTools, { ...ctx })

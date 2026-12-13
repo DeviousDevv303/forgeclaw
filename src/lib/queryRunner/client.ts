@@ -5,6 +5,7 @@
 // which runs this device is waiting on so a page opened later picks them back up.
 
 import { getPayloadKey, openWithKey, sealWithKey } from '../payloadSeal'
+import { shrinkImageForInline, VISION_INLINE_MAX_CHARS } from '../visionInput'
 import { ensureRunsBranch, readRunFile, writeRunFile, type BranchStore } from './branchStore'
 import {
   BACKGROUND_PROVIDERS, finalPath, QUERY_RUNNER_WORKFLOW, requestPath, stepPath,
@@ -43,6 +44,16 @@ export function backgroundRefusal(provider: string, ghToken: string): string | n
   if (!ghToken.trim()) return 'Background runs need the owner\'s GitHub token on this device.'
   if (!BACKGROUND_PROVIDERS.has(provider)) return `Background runs work with Nexus Intelligence and Qwen; ${provider} keeps its key on this device, so it runs here.`
   return null
+}
+
+/**
+ * The attached picture as the background runner can use it. The runner has no canvas, and the vision workflow takes at most
+ * VISION_INLINE_MAX_CHARS of JPEG, so the picture is resized here, in the page, before it travels (sealed). A public https
+ * URL travels as it is. If this device cannot resize it either, the original goes and the runner says why it cannot send it.
+ */
+export async function pictureForBackground(image: string | undefined, shrink = shrinkImageForInline): Promise<string | undefined> {
+  if (!image || !image.startsWith('data:')) return image
+  try { return `data:image/jpeg;base64,${await shrink(image, VISION_INLINE_MAX_CHARS)}` } catch { return image }
 }
 
 export function loadPendingRuns(): PendingQueryRun[] {

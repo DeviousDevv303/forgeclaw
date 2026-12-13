@@ -280,7 +280,7 @@ import { qwenRunLabel } from './lib/qwenCheckpoints'
 import { mcpToolsForMessage, refreshMcpTools } from './lib/mcp/mcpRuntime'
 import { readOwnerRelayKey } from './lib/githubAuth'
 import { useQueryRuns } from './lib/queryRunner/useQueryRuns'
-import { backgroundQueriesEnabled, backgroundRefusal, loadPendingRuns, setBackgroundQueriesEnabled, type PendingQueryRun } from './lib/queryRunner/client'
+import { backgroundQueriesEnabled, backgroundRefusal, loadPendingRuns, pictureForBackground, setBackgroundQueriesEnabled, type PendingQueryRun } from './lib/queryRunner/client'
 import { newQueryRunId, QUERY_RUNNER_PROTOCOL, type QueryRunFinal, type QueryRunStep } from './lib/queryRunner/protocol'
 
 /** toolAttempts marker for a call that never ran because its arguments were cut off or malformed. */
@@ -1970,7 +1970,8 @@ function App() {
           relayCredential: getFamilyCode() || readOwnerRelayKey() || undefined,
           guardianPosture,
           sculptUnlocked: isSculptUnlocked(),
-          ...(imageUrl ? { imageUrl } : {}),
+          // Resized here: the runner has no canvas (client.ts pictureForBackground).
+          ...(imageUrl ? { imageUrl: await pictureForBackground(imageUrl) } : {}),
         })
         setBackgroundRunIds(ids => [...ids.filter(id => id !== commandRun.runId), commandRun.runId])
         void recordLearning({ channel: 'tool', input: promptText, result: `Started background run ${commandRun.runId} (${runnerCommand})`, outcome: 'attempted', actor: 'operator', origin: promptOrigin(promptText), lineage: 'none' })
@@ -2840,6 +2841,11 @@ function App() {
         } else {
           const backgroundRun: PendingQueryRun = { runId: newQueryRunId(), messageId: msgId, question: promptText, provider: activeProvider, startedAt: Date.now() }
           try {
+            // The picture travels resized (the runner has no canvas), and the conversation carries that same copy.
+            const backgroundImage = await pictureForBackground(attachedImage)
+            const backgroundMessages = backgroundImage && backgroundImage !== attachedImage
+              ? conversationMessages.map(m => (m.image_url === attachedImage ? { ...m, image_url: backgroundImage } : m))
+              : conversationMessages
             await queryRuns.start(backgroundRun, {
               v: QUERY_RUNNER_PROTOCOL,
               runId: backgroundRun.runId,
@@ -2847,7 +2853,7 @@ function App() {
               provider: activeProvider,
               model: normalizedActiveModel,
               systemPrompt: activeSystemPrompt,
-              messages: conversationMessages,
+              messages: backgroundMessages,
               tools: runtimeTools,
               responseLanguage: selectedLanguage,
               owner: CANONICAL_IDENTITY.owner,
@@ -2859,7 +2865,7 @@ function App() {
               repositoryTask: usesCodingAgentState,
               // The attached picture travels sealed with the turn, so a picture question runs in the background too
               // (owner order 2026-12-13: "every single query … image, coding, whatever").
-              ...(attachedImage ? { imageUrl: attachedImage } : {}),
+              ...(backgroundImage ? { imageUrl: backgroundImage } : {}),
             })
             setBackgroundRunIds(ids => [...ids.filter(id => id !== backgroundRun.runId), backgroundRun.runId])
             void recordLearning({ channel: 'chat', input: promptText, result: `Started background run ${backgroundRun.runId}`, outcome: 'attempted', actor: 'user', origin: promptOrigin(promptText), lineage: 'none' })
