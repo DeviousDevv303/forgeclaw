@@ -276,6 +276,10 @@ import { compactToolHistory } from './lib/historyCompaction'
 import { clearKeyVerified, isKeyRejection, isKeyVerified, markKeyVerified } from './lib/keyVerification'
 import { qwenRunLabel } from './lib/qwenCheckpoints'
 import { mcpToolsForMessage, refreshMcpTools } from './lib/mcp/mcpRuntime'
+import { readOwnerRelayKey } from './lib/githubAuth'
+import { useQueryRuns } from './lib/queryRunner/useQueryRuns'
+import { backgroundQueriesEnabled, backgroundRefusal, loadPendingRuns, setBackgroundQueriesEnabled, type PendingQueryRun } from './lib/queryRunner/client'
+import { newQueryRunId, QUERY_RUNNER_PROTOCOL, type QueryRunFinal, type QueryRunStep } from './lib/queryRunner/protocol'
 
 /** toolAttempts marker for a call that never ran because its arguments were cut off or malformed. */
 const TRUNCATED_ATTEMPT = '[truncated-arguments]'
@@ -1485,6 +1489,40 @@ function App() {
   const [resumePrompt, setResumePrompt] = useState<string | null>(null)
   const coSignResolvers = useRef<Map<string, (approved: boolean) => void>>(new Map())
   const [guardianPosture, setGuardianPosture] = useState<GuardianPosture>(DEFAULT_GUARDIAN_POSTURE)
+  // Query Runner (owner order 2026-12-13): with BACKGROUND on, a query runs on GitHub Actions and keeps going after
+  // the app is closed; this page (or the next one opened) renders it (src/lib/queryRunner).
+  const [backgroundQueries, setBackgroundQueries] = useState(() => backgroundQueriesEnabled())
+  const [backgroundRunIds, setBackgroundRunIds] = useState<string[]>(() => loadPendingRuns().map(run => run.runId))
+  const queryRunStore = useCallback(() => (ghToken.trim()
+    ? { token: ghToken.trim(), owner: CANONICAL_IDENTITY.owner, repo: CANONICAL_IDENTITY.repository }
+    : null), [ghToken])
+  const putRunBubble = useCallback((run: PendingQueryRun, patch: Partial<Message>) => {
+    setMessages(prev => prev.some(m => m.id === run.messageId)
+      ? prev.map(m => (m.id === run.messageId ? { ...m, ...patch } : m))
+      : [...prev, { id: run.messageId, role: 'assistant', content: '', timestamp: run.startedAt, source: 'cloud', ...patch }])
+  }, [])
+  const queryRuns = useQueryRuns(queryRunStore, {
+    onProgress: (run, text) => putRunBubble(run, { content: text, streaming: false, agentPhase: 'EXECUTION' }),
+    onFinal: (run: PendingQueryRun, final: QueryRunFinal, steps: QueryRunStep[]) => {
+      setBackgroundRunIds(ids => ids.filter(id => id !== run.runId))
+      const blocked = final.status !== 'complete'
+      const notice = blocked ? `STATUS: ${final.status === 'stopped' ? 'STOPPED' : 'BLOCKED'}\n${final.notice}` : ''
+      putRunBubble(run, {
+        content: [final.text.trim(), notice].filter(Boolean).join('\n\n') || final.notice,
+        streaming: false,
+        agentPhase: blocked ? 'BLOCKED' : 'COMPLETE',
+        provider: final.provider,
+        model: final.model,
+        trace: `Background run ${run.runId}: ${steps.length} steps.`,
+        toolResults: final.toolResults.map((r, i) => ({ toolCallId: `${run.runId}-${i}`, name: r.name, output: r.output, isError: !r.ok })),
+      })
+      void logToCorpus(run.question, final.text, `${final.provider}:${final.model}`, { lineage: 'none', outcome: blocked ? 'failed' : 'completed' })
+    },
+    onFailed: (run, message) => {
+      setBackgroundRunIds(ids => ids.filter(id => id !== run.runId))
+      putRunBubble(run, { content: message, streaming: false, agentPhase: 'BLOCKED' })
+    },
+  })
   const [newerBuild, setNewerBuild] = useState<DeployedBuild | null>(null)
   useEffect(() => {
     let cancelled = false
@@ -2738,6 +2776,48 @@ function App() {
         requiresRepositoryTool: codingTask,
       })}`
       const conversationMessages: AIMessage[] = [...historyMessages, { role: 'user', content: effectivePrompt, ...(attachedImage ? { image_url: attachedImage } : {}) }]
+      // Query Runner: with BACKGROUND on, this turn — exactly as built above (prompt, conversation, offered tools) — runs on
+      // GitHub Actions instead of this page, and the bubble follows it (useQueryRuns). A turn that cannot (a provider whose key
+      // lives only here, an attached picture, no token) runs here as before, and the execution panel says why.
+      if (backgroundQueries && !attachedImage) {
+        const refusal = backgroundRefusal(activeProvider, ghToken)
+        if (refusal) {
+          emitFailure({ source: 'forgemind', severity: 'info', message: `Running here, not in the background: ${refusal}` })
+        } else {
+          const backgroundRun: PendingQueryRun = { runId: newQueryRunId(), messageId: msgId, question: promptText, provider: activeProvider, startedAt: Date.now() }
+          try {
+            await queryRuns.start(backgroundRun, {
+              v: QUERY_RUNNER_PROTOCOL,
+              runId: backgroundRun.runId,
+              createdAt: new Date(backgroundRun.startedAt).toISOString(),
+              provider: activeProvider,
+              model: normalizedActiveModel,
+              systemPrompt: activeSystemPrompt,
+              messages: conversationMessages,
+              tools: runtimeTools,
+              responseLanguage: selectedLanguage,
+              owner: CANONICAL_IDENTITY.owner,
+              repo: CANONICAL_IDENTITY.repository,
+              question: promptText,
+              relayCredential: getFamilyCode() || readOwnerRelayKey() || undefined,
+              guardianPosture,
+              sculptUnlocked: isSculptUnlocked(),
+              repositoryTask: usesCodingAgentState,
+            })
+            setBackgroundRunIds(ids => [...ids.filter(id => id !== backgroundRun.runId), backgroundRun.runId])
+            void recordLearning({ channel: 'chat', input: promptText, result: `Started background run ${backgroundRun.runId}`, outcome: 'attempted', actor: 'user', origin: promptOrigin(promptText), lineage: 'none' })
+            setRequestStatus('success')
+            setLastRequestError('')
+            setLastRequestLatencyMs(Math.round(performance.now() - requestStartedAt))
+            resolveTask(taskId)
+            return
+          } catch (error) {
+            const reason = error instanceof Error ? error.message : String(error)
+            emitFailure({ source: 'forgemind', severity: 'warning', message: `${reason} Running here instead.` })
+            setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, content: `${reason} Running here instead…`, streaming: true } : m)))
+          }
+        }
+      }
       const allToolResults: ToolResult[] = runToolResults
       const toolAttempts: Array<{ name: string; input: string }> = []
       const chainSteps: import('./types/reasoning').ReasoningStep[] = []
@@ -4973,6 +5053,38 @@ function App() {
                     : t('guardian.autonomousDesc')}
                 </span>
               </div>
+
+              {/* ── Query Runner: run queries in the background (src/lib/queryRunner) ── */}
+              {!isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '6px' }}>
+                  <button
+                    onClick={() => setBackgroundQueries(on => { setBackgroundQueriesEnabled(!on); return !on })}
+                    aria-pressed={backgroundQueries}
+                    title="Run each query on GitHub Actions so it keeps working after you leave the app"
+                    style={{
+                      background: backgroundQueries ? '#0b1530' : '#0a0f0a',
+                      border: `1px solid ${backgroundQueries ? '#3b82f6' : '#1e3a1e'}`,
+                      color: backgroundQueries ? '#93c5fd' : '#3a5c3a',
+                      borderRadius: '5px', padding: '4px 10px', fontSize: '9px', fontWeight: 'bold', cursor: 'pointer',
+                      letterSpacing: '1.5px', textTransform: 'uppercase', fontFamily: 'monospace', whiteSpace: 'nowrap', flexShrink: 0,
+                    }}
+                  >
+                    {backgroundQueries ? '🌙 Background on' : '🌙 Background off'}
+                  </button>
+                  <span style={{ color: '#3a5c3a', fontSize: '9px', fontFamily: 'monospace', letterSpacing: '0.5px', minWidth: 0, flex: '1 1 140px' }}>
+                    {backgroundQueries ? 'queries keep running after you leave the app' : 'queries run in this page'}
+                    {backgroundRunIds.length > 0 ? ` · ${backgroundRunIds.length} running` : ''}
+                  </span>
+                  {backgroundRunIds.length > 0 && (
+                    <button
+                      onClick={() => { for (const id of backgroundRunIds) void queryRuns.stop(id).then(() => queryRuns.pollNow()) }}
+                      style={{ background: '#1a0808', border: '1px solid #7f1d1d', color: '#fca5a5', borderRadius: '5px', padding: '4px 10px', fontSize: '9px', fontWeight: 'bold', cursor: 'pointer', letterSpacing: '1.5px', textTransform: 'uppercase', fontFamily: 'monospace' }}
+                    >
+                      ■ Stop background
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* ── Guardian Gate ── */}
               {pendingCoSigns.map(cs => (
