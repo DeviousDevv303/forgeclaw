@@ -209,6 +209,19 @@ function toolResultFor(request: AIRequest, toolName: string): string | undefined
 
 const isFailure = (content: string) => /^\s*\[(?:TOOL ERROR|GUARDIAN)/i.test(content)
 
+/** A string argument holding a subword loop of 3+ characters repeated 4+ times back-to-back ("vationvationvationvation"). */
+function hasDegenerateArguments(input: Record<string, unknown>): boolean {
+  return Object.values(input).some(value => typeof value === 'string' && /(\S{3,}?)\1{3,}/.test(value))
+}
+/** This turn's non-nexus_reason tool calls (Nexus's own calls) all came back as failures, and there was at least one. */
+function nexusToolCallsAllFailed(request: AIRequest): boolean {
+  const turn = currentTurnMessages(request)
+  const ids = new Set<string>()
+  for (const m of turn) if (m.role === 'assistant') for (const call of m.tool_calls ?? []) if (call.name !== 'nexus_reason' && call.name !== 'qwen_reason') ids.add(call.id)
+  const results = turn.filter(m => m.role === 'tool' && m.tool_call_id && ids.has(m.tool_call_id))
+  return results.length > 0 && results.every(m => isFailure(m.content))
+}
+
 /**
  * Picture chain: analyze_image (Qwen2-VL on Actions) -> its answer. The text model never sees
  * the picture. In particular, Nexus is a text-only tool-call checkpoint: asking it to interpret
@@ -425,11 +438,15 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
     // ~6.8k prompt tokens of chat, ahead of the directive); the system prompt carries the standing
     // context the coder needs.
     const coderMessages = lastUser ? [lastUser, ...sinceUser] : request.messages
-    const coded = await callCodingModel({ systemPrompt: request.systemPrompt, messages: coderMessages, tools: coderTools(request.tools), budgetSpent, signal: request.signal })
-    if (coded?.toolCalls?.length) return success({ text: coded.text, provider: 'coding-model', model: coded.model, toolCalls: coded.toolCalls, stopReason: 'coding-tool-call' })
-    if (coded) return success({ text: coded.text, provider: 'coding-model', model: coded.model, stopReason: 'coding-intent' })
+    const coded = await callCodingModel({ systemPrompt: request.systemPrompt, messages: coderMessages, tools: coderTools(request.tools), budgetSpent, signal: request.signal, retryTransient: coderLoop })
+    const codingFailure = coded && 'failure' in coded ? coded.failure : undefined
+    if (coded && !('failure' in coded)) {
+      if (coded.toolCalls?.length) return success({ text: coded.text, provider: 'coding-model', model: coded.model, toolCalls: coded.toolCalls, stopReason: 'coding-tool-call' })
+      return success({ text: coded.text, provider: 'coding-model', model: coded.model, stopReason: 'coding-intent' })
+    }
     // Mid-loop, the conversation is the coder's own tool rounds; handing it to another model would be a silent switch.
-    if (coderLoop) return { success: false, error: classifyError(new Error(`The coding model stopped answering after ${steps} tool round${steps === 1 ? '' : 's'}; nothing further ran. The tool results above are real; ask again to resume.`), 'coding-model') }
+    // The reason rides in the message: "stopped answering" alone left the 2026-12-13 failure undiagnosable.
+    if (coderLoop) return { success: false, error: classifyError(new Error(`The coding model stopped answering after ${steps} tool round${steps === 1 ? '' : 's'}${codingFailure ? ` (${codingFailure})` : ''}; nothing further ran. The tool results above are real; ask again to resume.`), 'coding-model') }
   }
   const prior = latestCurrentToolResult(request)
   // A picture comes first: greetings, repository evidence and research would all answer without it.
@@ -544,6 +561,14 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
       }
       if (parsed.kind === 'call') {
         const { calls } = buildNexusTranscript(currentTurnMessages(request))
+        // 2026-12-13 (owner's live turn, "Good morning tell me the interesting fact of the day", nexus-1797187174001-p5imfo):
+        // the first segment called web_search with a subword-loop query ("tay likevancing factvationvationvation…"), the
+        // search found nothing, and the next segment's garbage was shown under a BLOCKED notice. A first call whose
+        // arguments are a decoder loop is not a tool decision: it is handed to Qwen like a first-segment text answer, and
+        // the call is never run.
+        if (NEXUS_DIRECT_ANSWERS === 'qwen' && calls === 0 && hasDegenerateArguments(parsed.input)) {
+          return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `nexus-qwen-answer-${Date.now()}`, name: 'qwen_reason', input: buildQwenToolInput(withoutNexusSegments(request)) }], stopReason: NEXUS_QWEN_ANSWER_STOP_REASON })
+        }
         if (calls < NEXUS_MAX_CALLS) {
           return success({ text: '', provider: selected, model: NEXUS_MODEL_ID, toolCalls: [{ id: parsed.name === 'generate_image' ? `${NEXUS_IMAGE_CALL_ID}${Date.now()}` : `nexus-call-${Date.now()}`, name: parsed.name, input: parsed.input }], stopReason: 'nexus-tool-call' })
         }
@@ -560,7 +585,10 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
       // without the tool. The Qwen run is mirrored with its question, so it becomes Nexus training data
       // (nexus-llm/intake/qwen_harvest.py). It ends when a seat sets direct_answers to 'nexus' (seat_publish.py).
       // 2026-12-07: any first-segment text goes to Qwen, marker or not — an unmarked segment showed raw checkpoint garbage.
-      if (NEXUS_DIRECT_ANSWERS === 'qwen' && buildNexusTranscript(currentTurnMessages(request)).calls === 0) {
+      // 2026-12-13: the same holds when every tool call Nexus made this turn failed — its text then rests on no evidence
+      // (the closed-loop grade is for answers written from real tool results), so the answer is Qwen's. The failed call
+      // stays in the turn, so the app's tool-failure notice still reports it.
+      if (NEXUS_DIRECT_ANSWERS === 'qwen' && (buildNexusTranscript(currentTurnMessages(request)).calls === 0 || nexusToolCallsAllFailed(request))) {
         return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `nexus-qwen-answer-${Date.now()}`, name: 'qwen_reason', input: buildQwenToolInput(withoutNexusSegments(request)) }], stopReason: NEXUS_QWEN_ANSWER_STOP_REASON })
       }
       // Shown verbatim (the owner's order: Nexus alone), with a standing note so an incoherent answer to a

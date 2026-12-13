@@ -17,6 +17,8 @@ import type { AIMessage, AIToolCall, AIToolDef } from './types'
 import { getFamilyCode, PUBLIC_RELAY_URL } from '../publicRelay'
 
 export interface CodingModelReply { text: string; model: string; toolCalls?: AIToolCall[] }
+/** Why a coder step produced no reply: the HTTP status and relay error, the network error, or repeated empty answers. */
+export interface CodingModelFailure { failure: string }
 
 /**
  * The only tools the coder may be handed, intersected with what the turn actually offered.
@@ -170,9 +172,9 @@ const CODER_EMPTY_STEP_NUDGE =
   'Use another offered tool if needed, or provide the verified report; do not stop silently.'
 
 export async function callCodingModel(
-  input: { systemPrompt: string; messages: AIMessage[]; tools?: AIToolDef[]; budgetSpent?: boolean; signal?: AbortSignal },
-  options: { relayUrl?: string; fetchImpl?: typeof fetch; credential?: string } = {},
-): Promise<CodingModelReply | undefined> {
+  input: { systemPrompt: string; messages: AIMessage[]; tools?: AIToolDef[]; budgetSpent?: boolean; signal?: AbortSignal; retryTransient?: boolean },
+  options: { relayUrl?: string; fetchImpl?: typeof fetch; credential?: string; retryDelaysMs?: readonly number[] } = {},
+): Promise<CodingModelReply | CodingModelFailure | undefined> {
   const relay = (options.relayUrl ?? PUBLIC_RELAY_URL).trim().replace(/\/+$/, '')
   const credential = (options.credential ?? codingCredential()).trim()
   if (!relay || !credential) return undefined
@@ -186,15 +188,45 @@ export async function callCodingModel(
   // run died as "stopped answering"). An empty step is a wobble, not an answer: re-ask the same
   // step a bounded number of times before giving up. A down/refused route still returns undefined
   // at once, so the fresh-turn fallback to the selected provider keeps its meaning.
-  for (let attempt = 0; ; attempt++) {
+  // Mid-loop only (retryTransient), a dropped connection or a 5xx is re-sent after a short wait: live 2026-12-13, the
+  // relay answered step 2 of a self-sculpt task (two github_search_code calls, recorded as step-d71cb18eed7b) but the
+  // phone's browser never received it, and the whole turn died as "stopped answering". A fresh turn does not wait:
+  // its fallback to the selected provider is the faster answer.
+  const delays = options.retryDelaysMs ?? CODER_TRANSIENT_RETRY_DELAYS_MS
+  let empties = 0
+  let transients = 0
+  for (;;) {
     // A repeated identical request can reproduce a provider-side empty completion. Make retries
     // actual continuations so the model is told why it is being asked again and can finish/report.
-    const retryMessages = attempt === 0 ? messages : [...messages, { role: 'user' as const, content: CODER_EMPTY_STEP_NUDGE }]
+    const retryMessages = empties === 0 ? messages : [...messages, { role: 'user' as const, content: CODER_EMPTY_STEP_NUDGE }]
     const reply = await codingStepOnce(input, options, relay, credential, tools, retryMessages)
-    if (reply !== 'empty') return reply
-    if (attempt >= CODER_EMPTY_STEP_RETRIES) return undefined
+    if (reply === 'empty') {
+      if (++empties > CODER_EMPTY_STEP_RETRIES) return { failure: `the model answered with neither text nor a tool call ${empties} times in a row` }
+      continue
+    }
+    if ('failure' in reply) {
+      if (!reply.transient || !input.retryTransient || input.signal?.aborted || transients >= delays.length) {
+        return { failure: transients ? `${reply.failure} (after ${transients} retr${transients === 1 ? 'y' : 'ies'})` : reply.failure }
+      }
+      await waitMs(delays[transients++], input.signal)
+      continue
+    }
+    return reply
   }
 }
+
+/** Waits between mid-loop retries of a step that failed in transit (network error or relay 5xx). */
+export const CODER_TRANSIENT_RETRY_DELAYS_MS: readonly number[] = [1500, 4000]
+
+function waitMs(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise(resolve => {
+    if (ms <= 0 || signal?.aborted) return resolve()
+    const timer = setTimeout(resolve, ms)
+    signal?.addEventListener('abort', () => { clearTimeout(timer); resolve() }, { once: true })
+  })
+}
+
+type StepFailure = { failure: string; transient: boolean }
 
 async function codingStepOnce(
   input: { signal?: AbortSignal },
@@ -203,7 +235,7 @@ async function codingStepOnce(
   credential: string,
   tools: AIToolDef[],
   messages: OpenAIMessage[],
-): Promise<CodingModelReply | undefined | 'empty'> {
+): Promise<CodingModelReply | StepFailure | 'empty'> {
   try {
     const res = await (options.fetchImpl ?? fetch)(`${relay}/v1/family/chat/completions`, {
       method: 'POST',
@@ -218,7 +250,10 @@ async function codingStepOnce(
       }),
       signal: input.signal,
     })
-    if (!res.ok) return undefined
+    if (!res.ok) {
+      const detail = await res.text().then(t => { try { return String(JSON.parse(t)?.error || '') } catch { return t } }).catch(() => '')
+      return { failure: `relay answered HTTP ${res.status}${detail ? `: ${detail.slice(0, 200)}` : ''}`, transient: res.status >= 500 || res.status === 408 }
+    }
     const body = await res.json() as { model?: string; choices?: Array<{ message?: { content?: string; tool_calls?: Array<{ function?: { name?: string; arguments?: unknown } }> } }> }
     const message = body?.choices?.[0]?.message
     const offered = new Set(tools.map(t => t.name))
@@ -232,7 +267,9 @@ async function codingStepOnce(
     const model = body.model || 'coding-model'
     if (toolCalls.length) return { text: parsed.text, model, toolCalls }
     return parsed.text ? { text: parsed.text, model } : 'empty'
-  } catch {
-    return undefined
+  } catch (error) {
+    const aborted = input.signal?.aborted
+    const reason = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+    return { failure: aborted ? 'the request was stopped' : `the connection to the relay failed (${reason.slice(0, 200)})`, transient: !aborted }
   }
 }
