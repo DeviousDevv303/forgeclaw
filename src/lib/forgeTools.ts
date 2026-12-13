@@ -71,6 +71,7 @@ import { autoApproveHoldNote, kalshiOrderPlacedJournalEntry, maybeAutoApprove, t
 import { joinNexusGuidance, nexusGuidanceForQwen, splitNexusGuidance } from './nexusGuidance'
 import { splitAnswerFormInstructions, splitConversationSection, splitVerifiedToolResults } from './ai/qwenContext'
 import { isSculptUnlocked, SCULPT_LOCKED_MESSAGE, SCULPT_TOOLS } from './sculptKey'
+import { recordCorrections, reviewToolCall } from './toolExperts'
 import { sealPayload } from './payloadSeal'
 
 /**
@@ -1148,7 +1149,7 @@ export const LEGACY_TOOL_NAMES: Readonly<Record<string, string>> = { deepseek_re
 
 async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<string> {
   const call = LEGACY_TOOL_NAMES[rawCall.name] ? { ...rawCall, name: LEGACY_TOOL_NAMES[rawCall.name] } : rawCall
-  const name = call.name === 'generateimage' ? 'generate_image' : call.name === 'qwenreason' || call.name === 'ask_qwen' ? 'qwen_reason' : call.name
+  let name = call.name === 'generateimage' ? 'generate_image' : call.name === 'qwenreason' || call.name === 'ask_qwen' ? 'qwen_reason' : call.name
   const input = { ...call.input }
   if (call.name === 'ask_qwen') {
     input.task = typeof input.question === 'string' ? input.question : ''
@@ -1157,6 +1158,18 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
   if (name === 'qwen_reason' && input.nexus_learn === undefined) {
     if (input.nexuslearn !== undefined) input.nexus_learn = input.nexuslearn
     else if (input.nexusLearn !== undefined) input.nexus_learn = input.nexusLearn
+  }
+  // Backstop for callers that bypass the model loops (swarm and OSINT agents, direct dispatch): the tool-call experts repair the
+  // call here too. Repairs only: a missing argument is left to the tool's own error, as before. For a call the loops already
+  // corrected this is a no-op.
+  if (!isMcpToolName(name)) {
+    const verdict = reviewToolCall({ id: call.id, name, input }, { tools: FORGE_TOOLS, owner: ctx.ghOwner, repo: ctx.ghRepo })
+    if (verdict.corrections.length) {
+      recordCorrections(verdict.call.name, verdict.corrections)
+      name = verdict.call.name
+      for (const key of Object.keys(input)) delete input[key]
+      Object.assign(input, verdict.call.input)
+    }
   }
   const normalizedCall = name === call.name && input === call.input ? call : { ...call, name, input }
   if (ctx.signal?.aborted) return '[TOOL ERROR] Run aborted before tool execution.'

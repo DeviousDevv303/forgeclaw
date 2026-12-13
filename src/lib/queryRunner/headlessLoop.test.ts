@@ -95,4 +95,29 @@ describe('headless query loop', () => {
     const controller = new AbortController(); controller.abort()
     expect((await runHeadlessLoop(REQUEST, { send: scripted(reply({ text: 'x' })), execute: vi.fn(), signal: controller.signal })).status).toBe('stopped')
   })
+
+  it('hands the picture generate_image made back in the final record, and a router-dispatched image ends there', async () => {
+    const imageReq = { ...REQUEST, tools: [...REQUEST.tools, { name: 'generate_image', description: '', parameters: {} }] }
+    const send = scripted(reply({ toolCalls: [call('generate_image', { prompt: 'a fox' }, { id: 'direct-image-1' })], stopReason: 'deterministic-image' }), reply({ text: 'never asked' }))
+    const execute = vi.fn(async () => 'Image generated.\nInvocation: sd-123-abc')
+    const take = vi.fn((id: string) => (id === 'sd-123-abc' ? 'data:image/png;base64,AAAA' : undefined))
+    const final = await runHeadlessLoop(imageReq, { send, execute, takeGeneratedImage: take })
+    expect(take).toHaveBeenCalledWith('sd-123-abc')
+    expect(final).toMatchObject({ status: 'complete', imageUrl: 'data:image/png;base64,AAAA' })
+    expect(final.text).toContain('Image generated.')
+    expect((send as unknown as ReturnType<typeof vi.fn>).mock.calls.length).toBe(1)
+  })
+
+  it('corrects a call with the tool-call experts before it runs (read_file + file → github_read_file + path)', async () => {
+    const withSchema = { ...REQUEST, tools: [{ name: 'github_read_file', description: '', parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] } }] }
+    const send = scripted(reply({ toolCalls: [call('read_file', { file: './package.json' })], stopReason: 'tool_use' }), reply({ text: 'ok' }))
+    const execute = vi.fn(async () => '{"name":"forgeclaw"}')
+    const steps: QueryRunStep[] = []
+    await runHeadlessLoop(withSchema, { send, execute, onStep: s => { steps.push(s) } })
+    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ name: 'github_read_file', input: { path: 'package.json' } }))
+    expect(steps.some(s => s.kind === 'note' && /experts corrected github_read_file/.test(s.text ?? ''))).toBe(true)
+    // The history the model sees next holds the call that ran.
+    const second = (send as unknown as ReturnType<typeof vi.fn>).mock.calls[1][0]
+    expect(second.messages.at(-2).tool_calls[0]).toMatchObject({ name: 'github_read_file', input: { path: 'package.json' } })
+  })
 })
