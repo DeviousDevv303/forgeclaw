@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { __resetPayloadKeyForTests, importPayloadKey, openWithKey, sealWithKey } from '../payloadSeal'
-import { backgroundQueriesEnabled, setBackgroundQueriesEnabled, backgroundRefusal, cancelQueryRun, describeStep, loadPendingRuns, progressText, readQueryRun, rememberRun, forgetRun, startQueryRun } from './client'
+import { pictureForBackground, backgroundQueriesEnabled, setBackgroundQueriesEnabled, backgroundRefusal, cancelQueryRun, describeStep, loadPendingRuns, progressText, readQueryRun, rememberRun, forgetRun, startQueryRun } from './client'
 import { finalPath, newQueryRunId, isQueryRunId, stepPath, type QueryRunRequest } from './protocol'
 
 const KEY_B64 = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i + 1)))
@@ -92,5 +92,15 @@ describe('query runner client', () => {
     expect(isQueryRunId(newQueryRunId())).toBe(true)
     expect(describeStep({ n: 1, at: '', kind: 'tool', tool: 'web_search', input: '{"query":"x"}', ok: false })).toBe('✗ web_search {"query":"x"}')
     expect(progressText([], 0, 120_000)).toContain('you can leave the app')
+  })
+})
+
+describe('pictureForBackground', () => {
+  it('resizes an attached picture in the page (the runner has no canvas); https URLs and failures pass through', async () => {
+    const shrink = async () => 'SMALLJPEG'
+    expect(await pictureForBackground('data:image/png;base64,AAAA', shrink)).toBe('data:image/jpeg;base64,SMALLJPEG')
+    expect(await pictureForBackground('https://example.com/a.png', shrink)).toBe('https://example.com/a.png')
+    expect(await pictureForBackground(undefined, shrink)).toBeUndefined()
+    expect(await pictureForBackground('data:image/png;base64,AAAA', async () => { throw new Error('no canvas') })).toBe('data:image/png;base64,AAAA')
   })
 })

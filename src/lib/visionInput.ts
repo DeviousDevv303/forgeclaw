@@ -78,6 +78,14 @@ export const VISION_INLINE_MAX_CHARS = 32_000  // sealed, it grows ~4/3: well un
  * because they cannot write to the repository). Steps the size and quality down until it fits.
  */
 export async function shrinkImageForInline(dataUrl: string, maxChars: number): Promise<string> {
+  // A JPEG that already fits is sent as it is: no canvas needed. The app shrinks a picture this way before it hands a turn
+  // to the background Query Runner (Node has no canvas), so the runner always takes this path (owner report 2026-12-13:
+  // every background picture question failed in a second with "The picture could not be analyzed").
+  const parsed = parseImageDataUrl(dataUrl)
+  if (parsed && parsed.mediaType === 'image/jpeg' && parsed.data.length <= maxChars) return parsed.data
+  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') {
+    throw new Error('the picture is too large to send and cannot be resized here (no canvas); attach it again from the app')
+  }
   const blob = await (await fetch(dataUrl)).blob()
   const bitmap = await createImageBitmap(blob)
   try {
