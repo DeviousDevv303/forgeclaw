@@ -274,6 +274,7 @@ import { withForgeClawSignature } from './lib/signature'
 import { attestedUrlsForConversation, isAttestedLink } from './lib/linkAttestation'
 import { compactToolHistory } from './lib/historyCompaction'
 import { commandIgnoresProvider, runnerCommandFor } from './lib/queryRunner/commandRoute'
+import { describeCorrections, recordCorrections, reviewToolCall, toolExpertLessons, withNextStep } from './lib/toolExperts'
 import { clearKeyVerified, isKeyRejection, isKeyVerified, markKeyVerified } from './lib/keyVerification'
 import { qwenRunLabel } from './lib/qwenCheckpoints'
 import { mcpToolsForMessage, refreshMcpTools } from './lib/mcp/mcpRuntime'
@@ -1515,6 +1516,7 @@ function App() {
         provider: final.provider,
         model: final.model,
         trace: `Background run ${run.runId}: ${steps.length} steps.`,
+        ...(final.imageUrl ? { imageUrl: final.imageUrl } : {}),
         toolResults: final.toolResults.map((r, i) => ({ toolCallId: `${run.runId}-${i}`, name: r.name, output: r.output, isError: !r.ok })),
       })
       void logToCorpus(run.question, final.text, `${final.provider}:${final.model}`, { lineage: 'none', outcome: blocked ? 'failed' : 'completed' })
@@ -2342,7 +2344,9 @@ function App() {
     const browsingPlaybooks = !isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && runtimeTools.some(tool => tool.name === 'browser_run') ? browserPlaybooksForPrompt(promptText) : ''
     // A bundled skill (src/skills) whose triggers match this message: a reviewed procedure, text only (skills.ts).
     const bundledSkill = skillForPrompt(promptText || '')
-    const lessonedSystemPrompt = [baseSystemPrompt, ownerHeuristics, nexusLessons, browsingPlaybooks, bundledSkill].filter(Boolean).join('\n\n')
+    // The tool-call experts' ledger: the corrections the models keep needing for the tools offered now (toolExperts/ledger.ts).
+    const toolCallLessons = toolExpertLessons(runtimeTools.map(tool => tool.name))
+    const lessonedSystemPrompt = [baseSystemPrompt, ownerHeuristics, nexusLessons, toolCallLessons, browsingPlaybooks, bundledSkill].filter(Boolean).join('\n\n')
     const finalSystemPrompt = lessonedSystemPrompt
     
     // Native function calling is not required: the router injects a compact
@@ -3101,6 +3105,22 @@ function App() {
           }
         }
         if (requestLedger && result.text) ledgerRounds.push(ledgerText(result.text))
+        // Tool-call experts (lib/toolExperts): every call is corrected BEFORE it is guarded, run, recorded or kept in the
+        // history, so the learning record and the next step both see the call that ran (owner order 2026-12-13).
+        const expertRefusals = new Map<string, string>()
+        if (result.toolCalls?.length) {
+          const expertEnv = { tools: FORGE_TOOLS, offered: new Set((noMoreTools ? [] : runtimeTools).map(tool => tool.name)), owner, repo }
+          result.toolCalls = result.toolCalls.map(call => {
+            if (call.parseError) return call
+            const verdict = reviewToolCall(call, expertEnv)
+            if (verdict.corrections.length) {
+              recordCorrections(verdict.call.name, verdict.corrections)
+              setActivityLog(prev => [...prev.slice(-99), { id: `act_${call.id}_experts`, timestamp: Date.now(), tool: verdict.call.name, input: verdict.call.input, status: 'done', output: `Corrected by the tool-call experts: ${describeCorrections(verdict.corrections)}`.slice(0, 300) }])
+            }
+            if (verdict.refusal) expertRefusals.set(call.id, verdict.refusal)
+            return verdict.call
+          })
+        }
         for (const call of result.toolCalls) callInputs.set(call.id, call.input)
 
         // Tool calls → executeTool owns Guardian enforcement and side effects.
@@ -3120,6 +3140,15 @@ function App() {
     // toolAttempts must stay index-aligned with the results; any later success of this tool resolves it.
     toolAttempts.push({ name: call.name, input: TRUNCATED_ATTEMPT })
     setActivityLog(prev => [...prev.slice(-99), { id: `act_${call.id}_${Date.now()}`, timestamp: Date.now(), tool: call.name, input: call.input, status: 'error', output: output.slice(0, 300) }])
+    continue
+  }
+  // A call the experts could not complete (a required argument nobody can infer) never runs; the refusal says what to send.
+  const expertRefusal = expertRefusals.get(call.id)
+  if (expertRefusal && offeredToolNames.has(call.name)) {
+    iterResults.push({ toolCallId: call.id, name: call.name, output: expertRefusal, isError: true })
+    void recordLearning({ channel: 'tool', input: `${call.name} ${JSON.stringify(call.input).slice(0, 500)}`, result: expertRefusal, outcome: 'failed', toolName: call.name, actor: 'agent', origin: promptOrigin(promptText) })
+    toolAttempts.push({ name: call.name, input: TRUNCATED_ATTEMPT })
+    setActivityLog(prev => [...prev.slice(-99), { id: `act_${call.id}_${Date.now()}`, timestamp: Date.now(), tool: call.name, input: call.input, status: 'error', output: expertRefusal.slice(0, 300) }])
     continue
   }
   const priorRepoCreations = [...allToolResults, ...iterResults].filter(r => r.name === 'github_create_repo' && !r.isError).length
@@ -3218,7 +3247,9 @@ function App() {
           const stepId = `step_${call.id}`
           chainSteps.push({ id: stepId, icon: isErr ? '❌' : '✅', label: call.name, status: isErr ? 'error' : 'done', timestamp: new Date().toISOString(), body: (retryAnnotation || output.split('\n')[0]).slice(0, 200), linkedToolCallIds: [call.id] })
           // Inject retry guidance into tool result so the model adapts its next action
-          const outputWithRetry = isErr && retryAnnotation ? `${output}\n\n${retryAnnotation}` : output
+          // The failure doctor (toolExperts/doctor.ts) names the concrete next call; the retry policy line follows it.
+          const doctored = isErr ? withNextStep(call, output, offeredToolNames) : output
+          const outputWithRetry = isErr && retryAnnotation ? `${doctored}\n\n${retryAnnotation}` : doctored
           iterResults.push({ toolCallId: call.id, name: call.name, output: outputWithRetry, isError: isErr, reasoningStepId: stepId })
           emitForge({ type: 'THREAD_MERGE', threadId: call.id })
         }

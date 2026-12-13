@@ -70,6 +70,7 @@ async function main(): Promise<void> {
   const { runHeadlessCommand } = await import('../commands')
   const { FORGECLAW_AGENT_ID, applyAttributionContract } = await import('../../githubAttribution')
   const { rememberAttachedImage } = await import('../../imageInput')
+  const { takeGeneratedImage } = await import('../../imageArtifact')
   // analyze_image with image_url "attached" reads the turn's picture from here, as it does in the page.
   rememberAttachedImage(request.imageUrl)
 
@@ -94,6 +95,13 @@ async function main(): Promise<void> {
     // Nobody is at the page to co-sign: a tool that needs it is refused, and the step log says so.
     requestGuardianApproval: async () => false,
     sculptUnlocked: !!request.sculptUnlocked,
+    // GitHub calls go straight to GitHub with this job's own token (it may dispatch workflows). The relay credential stays
+    // in storage for the coding model only: with it in the tool context, every Actions call was rerouted to the relay's
+    // family proxy, which refuses a caller with no browser Origin ("origin not allowed", owner report 2026-12-13: the
+    // image and the Nexus/Qwen dispatches of every background run that carried the owner relay key).
+    familyCode: undefined,
+    ownerRelayKey: undefined,
+    familyRelayUrl: undefined,
   }
   // spawn_agent: a sub-agent on the same provider and key, with the same context (the page's spawnAgent).
   ctx.spawnAgent = (systemPrompt: string, task: string, tools?: string[]) =>
@@ -108,6 +116,7 @@ async function main(): Promise<void> {
           onStep,
         })
       : await runHeadlessLoop(request, {
+          takeGeneratedImage,
       send: (r, apiKey, provider) => sendViaRouter(r, apiKey, provider as Parameters<typeof sendViaRouter>[2]),
       execute: call => executeTool(call, ctx),
       onStep,
