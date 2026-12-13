@@ -28,6 +28,8 @@ describe('questions about a photo that was just analyzed', () => {
     '/shell ls',
     'thanks',
     // A new picture, not a question about this one (imageRedraw.ts, owner report 2026-12-06).
+    // Incident #002 (owner, 2026-12-13): a redraw that names its subject is a new picture too.
+    'Generate me ur version of the jaggernaut',
     'redraw this picture',
     'Re render your version of it',
   ])('leaves an unrelated message alone: %s', text => {

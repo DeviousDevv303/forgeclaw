@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isRedrawRequest, redrawImageAsk } from './imageRedraw'
+import { isRedrawFollowUp, isRedrawRequest, redrawImageAsk, redrawNamedSubject } from './imageRedraw'
+import { isImageGenerationRequest } from './imageRequest'
 
 const ANALYSIS = "The image depicts a hand holding a small, glowing object that appears to be a miniature device or component. The object is surrounded by a few other similar objects, suggesting a cluster or group. The background is dark, which helps to highlight the glowing object and the hand holding it.\n\nPhoto analyzed by ForgeClaw's vision workflow (Qwen/Qwen2-VL-2B-Instruct · run https://github.com/DeviousDevv303/forgeclaw/actions/runs/47606769233); the text-only Nexus checkpoint was not asked to interpret the image.\n— ForgeClaw"
 const ASK = 'Make me an image of smart dust high tech iots'
@@ -49,5 +50,48 @@ describe('redrawImageAsk (owner report 2026-12-06)', () => {
     expect(redrawImageAsk([], 'Re render it')).toBeNull()
     expect(redrawImageAsk([{ role: 'user', content: 'run the tests' }, { role: 'assistant', content: 'Ran npx vitest run: all passed.' }], 'do it again')).toBeNull()
     expect(redrawImageAsk([{ role: 'user', content: ASK }, { role: 'assistant', content: '' }, { role: 'user', content: 'run the tests' }, { role: 'assistant', content: 'All passed.' }], 'do it again')).toBeNull()
+  })
+})
+
+// Incident #002 (owner, 2026-12-13): "Generate me ur version of the jaggernaut", sent after a photo analysis, registered as no
+// image intent and ended in prose. The grammar broke on "me" before "version" and on the named subject.
+describe('Incident #002: an indirect object and a named subject', () => {
+  const OWNER = 'Generate me ur version of the jaggernaut'
+  const PHOTO_ANALYSIS = "The image shows a large armored figure standing in a ruined street, rubble and cracked concrete around its boots.\n\nPhoto analyzed by ForgeClaw's vision workflow (Qwen/Qwen2-VL-2B-Instruct · run https://github.com/DeviousDevv303/forgeclaw/actions/runs/1); the text-only Nexus checkpoint was not asked to interpret the image."
+  const PHOTO_CHAT = [{ role: 'user', content: 'Me. A jaggernaut.' }, { role: 'assistant', content: PHOTO_ANALYSIS }]
+
+  it("the owner's exact sentence is a redraw of the conversation's picture, named after its subject", () => {
+    const ask = redrawImageAsk(PHOTO_CHAT, OWNER)
+    expect(ask).not.toBeNull()
+    expect(ask?.subject).toBe('')
+    expect(ask?.draw.startsWith('jaggernaut. It should look like this: The image shows a large armored figure')).toBe(true)
+    expect(ask?.draw).not.toMatch(/ForgeClaw|workflow|https?:|Generate me/i)
+  })
+
+  it('a chat with no picture gains nothing: no redraw, and the ungated detector is unchanged', () => {
+    expect(redrawImageAsk([], OWNER)).toBeNull()
+    expect(redrawImageAsk([{ role: 'user', content: 'tell me about juggernauts' }, { role: 'assistant', content: 'A juggernaut is an unstoppable force.' }], OWNER)).toBeNull()
+    // isRedrawRequest also decides the web_search offer with no history check (App.tsx), so it does not widen.
+    expect(isRedrawRequest(OWNER)).toBe(false)
+    expect(isRedrawFollowUp(OWNER)).toBe(true)
+  })
+
+  it.each([
+    ['Generate me your version', ''],
+    ['make us your own version of that robot please', 'robot'],
+    ['draw me ur take of the dragon', 'dragon'],
+    ['Re render your version of it', ''],
+  ])('"%s" is a redraw follow-up naming %j', (text, named) => {
+    expect(isRedrawFollowUp(text)).toBe(true)
+    expect(redrawNamedSubject(text)).toBe(named)
+  })
+
+  it('controls: the image request, the old redraw, photo questions and plain chat behave as before', () => {
+    expect(isImageGenerationRequest('Generate me an image of majin Vegeta')).toBe(true)
+    expect(isRedrawFollowUp('Generate me an image of majin Vegeta')).toBe(false)
+    expect(isRedrawRequest('Re render your version of it')).toBe(true)
+    for (const text of ['what is he holding?', 'tell me a joke', 'regenerate the report', 'give me your version of events', 'generate me a summary of the report']) {
+      expect(redrawImageAsk(PHOTO_CHAT, text), text).toBeNull()
+    }
   })
 })
