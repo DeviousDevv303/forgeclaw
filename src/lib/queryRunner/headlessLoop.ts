@@ -16,6 +16,7 @@ import { checkGithubReadArgs } from '../githubArgCheck'
 import { isToolFailureOutput } from '../toolOutcome'
 import { hasSuccessfulRepositoryEvidence } from '../codingAgentRuntime'
 import { cleanOutput } from '../cleanOutput'
+import { directImageCaption } from '../imageCaption'
 import { compactToolHistory } from '../historyCompaction'
 import { describeCorrections, recordCorrections, reviewToolCall, withNextStep, type ExpertToolDef } from '../toolExperts'
 import { NEXUS_SEGMENT_RETRY_STOP_REASON } from '../ai/nexusIntelligenceContext'
@@ -194,8 +195,9 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
         const picture = invocation ? deps.takeGeneratedImage?.(invocation) : undefined
         if (picture) {
           imageUrl = picture
-          // An image request the router dispatched itself ends here with the workflow's own result, as in the page.
-          if (call.id.startsWith('direct-image-')) directImageText = output
+          // An image request the router dispatched itself ends here, as in the page: the picture, plus one line when an
+          // automatic look-up ran first. The tool's report (prompt, invocation, run URL) stays in the step record.
+          if (call.id.startsWith('direct-image-')) directImageText = directImageCaption(messages)
         }
       }
       record(output, ok, inputKey)
@@ -209,7 +211,7 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
       ...(response.reasoningDetails?.length ? { reasoning_details: response.reasoningDetails } : {}),
     })
     messages.push(...toolMessages)
-    if (directImageText !== undefined) return finish('complete', cleanOutput(directImageText), '')
+    if (directImageText !== undefined) return finish('complete', directImageText, '')
     if (lastIter) finalText = response.text || finalText
   }
 
