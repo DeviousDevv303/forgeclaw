@@ -31,3 +31,12 @@ describe('describeGithubDispatchFailure', () => {
     expect(message).not.toContain('response body')
   })
 })
+
+describe('relay refusal', () => {
+  it('names the relay, not the token, for a relay "origin not allowed" 403', () => {
+    const text = describeGithubDispatchFailure(403, 'Forbidden', '{"error":"origin not allowed"}')
+    expect(text).toContain('ForgeClaw relay refused')
+    expect(text).not.toContain('authenticated the token')
+    expect(describeGithubDispatchFailure(403, 'Forbidden', '{"message":"Resource not accessible by integration"}')).toContain('authenticated the token')
+  })
+})
