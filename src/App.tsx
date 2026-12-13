@@ -5229,8 +5229,12 @@ function App() {
                     <button onClick={() => setAttachedFile(null)} style={{ background: 'none', border: 'none', color: '#666', cursor: 'pointer', fontSize: '14px' }}>×</button>
                   </div>
                 )}
-                <div className="fc-composer" style={{ display: 'flex', alignItems: 'flex-end', gap: '6px', background: '#101013', border: '1px solid #26262c', borderRadius: '14px', padding: '8px', boxShadow: '0 2px 12px rgba(0,0,0,0.35)' }}>
-                  <FileUploadButton onFileSelect={(file, content) => setAttachedFile({ name: file.name, content })} disabled={false} />
+                <div className="fc-composer" style={{ display: 'flex', flexDirection: 'column', gap: '8px', background: '#101013', border: '1px solid #26262c', borderRadius: '14px', padding: '10px', boxShadow: '0 2px 12px rgba(0,0,0,0.35)' }}>
+                  <div className="fc-composer-editor" style={{ display: 'flex', alignItems: 'stretch', minHeight: '92px', background: '#0d0d0f', border: '1px solid #202027', borderRadius: '10px', padding: '2px 4px' }}>
+                    <textarea ref={promptInputRef} className="fc-composer-input" style={{ flex: 1, minWidth: 0, boxSizing: 'border-box', minHeight: '88px', maxHeight: '220px', overflowY: 'auto', background: 'transparent', color: '#e5e5e5', border: 'none', outline: 'none', resize: 'none', fontSize: '16px', fontFamily: 'monospace', lineHeight: '1.55', padding: '10px 8px', WebkitAppearance: 'none' }} rows={3} placeholder={t('chat.placeholder', { provider: PROVIDERS[activeProvider].name })} value={input} onChange={e => { setInput(e.target.value); window.forgeCore?.userTyping() }} onInput={e => { setInput(e.currentTarget.value); autoGrowPromptInput() }} onPaste={handlePromptPaste} onKeyDown={handleKeyPress} />
+                  </div>
+                  <div className="fc-composer-actions" style={{ display: 'flex', alignItems: 'center', gap: '6px', minHeight: '36px' }}>
+                    <FileUploadButton onFileSelect={(file, content) => setAttachedFile({ name: file.name, content })} disabled={false} />
                   {/* Connector badge — Manus-style active tool indicator */}
                   <button
                     onClick={() => setShowConnectors(s => !s)}
@@ -5272,7 +5276,6 @@ function App() {
                   >
                     {screenCopied ? t('chat.screenCopied') : t('chat.screenText')}
                   </button>
-                  <textarea ref={promptInputRef} className="fc-composer-input" style={{ flex: 1, minWidth: 0, boxSizing: 'border-box', minHeight: '36px', maxHeight: '120px', overflowY: 'auto', background: 'transparent', color: '#e5e5e5', border: 'none', outline: 'none', resize: 'none', fontSize: '13px', fontFamily: 'monospace', lineHeight: '1.5', padding: '8px 6px', WebkitAppearance: 'none' }} rows={1} placeholder={t('chat.placeholder', { provider: PROVIDERS[activeProvider].name })} value={input} onChange={e => { setInput(e.target.value); window.forgeCore?.userTyping() }} onInput={e => { setInput(e.currentTarget.value); autoGrowPromptInput() }} onPaste={handlePromptPaste} onKeyDown={handleKeyPress} />
                   {(speechSupported || recorderSupportedHere) && (
                     <button
                       onClick={toggleDictation}
@@ -5288,6 +5291,7 @@ function App() {
                   ) : (
                     <button style={{ background: '#34d399', color: '#000', padding: '7px 16px', borderRadius: '10px', border: 'none', fontWeight: 'bold', cursor: 'pointer', fontSize: '11px', textTransform: 'uppercase', flexShrink: 0 }} onClick={() => void handleSendMessage()}>{t('chat.send')}</button>
                   )}
+                  </div>
                 </div>
                 {screenTextFallback && (
                   <div role="dialog" aria-label={t('chat.screenTextTitle')} style={{ padding: '8px 12px', borderTop: '1px solid #222' }}>
