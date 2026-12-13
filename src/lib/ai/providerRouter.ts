@@ -438,11 +438,15 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
     // ~6.8k prompt tokens of chat, ahead of the directive); the system prompt carries the standing
     // context the coder needs.
     const coderMessages = lastUser ? [lastUser, ...sinceUser] : request.messages
-    const coded = await callCodingModel({ systemPrompt: request.systemPrompt, messages: coderMessages, tools: coderTools(request.tools), budgetSpent, signal: request.signal })
-    if (coded?.toolCalls?.length) return success({ text: coded.text, provider: 'coding-model', model: coded.model, toolCalls: coded.toolCalls, stopReason: 'coding-tool-call' })
-    if (coded) return success({ text: coded.text, provider: 'coding-model', model: coded.model, stopReason: 'coding-intent' })
+    const coded = await callCodingModel({ systemPrompt: request.systemPrompt, messages: coderMessages, tools: coderTools(request.tools), budgetSpent, signal: request.signal, retryTransient: coderLoop })
+    const codingFailure = coded && 'failure' in coded ? coded.failure : undefined
+    if (coded && !('failure' in coded)) {
+      if (coded.toolCalls?.length) return success({ text: coded.text, provider: 'coding-model', model: coded.model, toolCalls: coded.toolCalls, stopReason: 'coding-tool-call' })
+      return success({ text: coded.text, provider: 'coding-model', model: coded.model, stopReason: 'coding-intent' })
+    }
     // Mid-loop, the conversation is the coder's own tool rounds; handing it to another model would be a silent switch.
-    if (coderLoop) return { success: false, error: classifyError(new Error(`The coding model stopped answering after ${steps} tool round${steps === 1 ? '' : 's'}; nothing further ran. The tool results above are real; ask again to resume.`), 'coding-model') }
+    // The reason rides in the message: "stopped answering" alone left the 2026-12-13 failure undiagnosable.
+    if (coderLoop) return { success: false, error: classifyError(new Error(`The coding model stopped answering after ${steps} tool round${steps === 1 ? '' : 's'}${codingFailure ? ` (${codingFailure})` : ''}; nothing further ran. The tool results above are real; ask again to resume.`), 'coding-model') }
   }
   const prior = latestCurrentToolResult(request)
   // A picture comes first: greetings, repository evidence and research would all answer without it.

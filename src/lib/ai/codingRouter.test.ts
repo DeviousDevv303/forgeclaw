@@ -158,18 +158,53 @@ describe('coder execution loop (2026-12-11)', () => {
   })
 
   it('fails honestly when the coding route drops mid-loop instead of switching models', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })))
+    vi.useFakeTimers()
+    const fetchMock = vi.fn(async () => Response.json({ error: 'model is not configured' }, { status: 503 }))
+    vi.stubGlobal('fetch', fetchMock)
     const { sendViaRouter } = await import('./providerRouter')
-    const result = await sendViaRouter({
+    const { CODER_TRANSIENT_RETRY_DELAYS_MS } = await import('./codingModel')
+    const pending = sendViaRouter({
       model: 'qwen3-8b', systemPrompt: 'sys', tools: OFFERED, messages: [
         { role: 'user', content: ASK },
         { role: 'assistant', content: '', tool_calls: [{ id: 'coder-y-0', name: 'github_read_file', input: { path: 'a.ts' } }] },
         { role: 'tool', content: 'file body', tool_call_id: 'coder-y-0' },
       ],
     }, '', 'qwen')
+    await vi.runAllTimersAsync()
+    const result = await pending
+    vi.useRealTimers()
     expect(result.success).toBe(false)
+    expect(fetchMock.mock.calls.length).toBe(1 + CODER_TRANSIENT_RETRY_DELAYS_MS.length)
     if (result.success) return
     expect(result.error.message).toContain('stopped answering after 1 tool round')
+    expect(result.error.message).toContain('relay answered HTTP 503: model is not configured')
+    expect(result.error.message).toContain(`after ${CODER_TRANSIENT_RETRY_DELAYS_MS.length} retries`)
+  })
+
+  // Live 2026-12-13: the relay answered step 2 (step-d71cb18eed7b) but the phone never received it.
+  it('re-sends a mid-loop step whose connection dropped, and carries on with the answer', async () => {
+    let calls = 0
+    const fetchImpl = vi.fn(async () => {
+      if (calls++ === 0) throw new TypeError('Load failed')
+      return Response.json({ model: 'm', choices: [{ message: { content: null, tool_calls: [{ function: { name: 'github_search_code', arguments: '{"query": "stripReasoningArtifacts"}' } }] } }] })
+    })
+    const { callCodingModel } = await import('./codingModel')
+    const reply = await callCodingModel({ systemPrompt: '', messages: [{ role: 'user', content: 'x' }], tools: [{ name: 'github_search_code', description: '', parameters: {} }], retryTransient: true }, { relayUrl: RELAY, credential: 'k', fetchImpl, retryDelaysMs: [0, 0] })
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+    expect(reply && 'toolCalls' in reply ? reply.toolCalls?.[0].input : undefined).toEqual({ query: 'stripReasoningArtifacts' })
+  })
+
+  it('does not re-send a refused step (4xx), and does not wait on a fresh turn', async () => {
+    const { callCodingModel } = await import('./codingModel')
+    const tools = [{ name: 'shell_exec', description: '', parameters: {} }]
+    const refused = vi.fn(async () => Response.json({ error: 'family code required' }, { status: 401 }))
+    expect(await callCodingModel({ systemPrompt: '', messages: [{ role: 'user', content: 'x' }], tools, retryTransient: true }, { relayUrl: RELAY, credential: 'k', fetchImpl: refused, retryDelaysMs: [0, 0] }))
+      .toEqual({ failure: 'relay answered HTTP 401: family code required' })
+    expect(refused).toHaveBeenCalledTimes(1)
+    const dropped = vi.fn(async () => { throw new TypeError('Load failed') })
+    const fresh = await callCodingModel({ systemPrompt: '', messages: [{ role: 'user', content: 'x' }], tools }, { relayUrl: RELAY, credential: 'k', fetchImpl: dropped, retryDelaysMs: [0, 0] })
+    expect(dropped).toHaveBeenCalledTimes(1)
+    expect(fresh).toEqual({ failure: 'the connection to the relay failed (TypeError: Load failed)' })
   })
 
   it('retries an empty coder step mid-loop instead of dying on it', async () => {
@@ -248,14 +283,14 @@ describe('codingModel helpers', () => {
     const { callCodingModel } = await import('./codingModel')
     const fetchImpl = vi.fn(async () => Response.json({ model: 'm', choices: [{ message: { content: '', tool_calls: [{ function: { name: 'shell_exec', arguments: '{"command": "npx vit' } }] } }] }))
     const reply = await callCodingModel({ systemPrompt: '', messages: [{ role: 'user', content: 'x' }], tools: [{ name: 'shell_exec', description: '', parameters: {} }] }, { relayUrl: RELAY, credential: 'k', fetchImpl })
-    expect(reply?.toolCalls?.[0].parseError).toBeTruthy()
+    expect(reply && 'toolCalls' in reply ? reply.toolCalls?.[0].parseError : undefined).toBeTruthy()
   })
 
   it('gives up after bounded retries when every coder step comes back empty', async () => {
     const { callCodingModel, CODER_EMPTY_STEP_RETRIES } = await import('./codingModel')
     const fetchImpl = vi.fn(async () => Response.json({ model: 'm', choices: [{ message: { content: '' } }] }))
     const reply = await callCodingModel({ systemPrompt: '', messages: [{ role: 'user', content: 'x' }], tools: [{ name: 'shell_exec', description: '', parameters: {} }] }, { relayUrl: RELAY, credential: 'k', fetchImpl })
-    expect(reply).toBeUndefined()
+    expect(reply).toEqual({ failure: `the model answered with neither text nor a tool call ${1 + CODER_EMPTY_STEP_RETRIES} times in a row` })
     expect(fetchImpl.mock.calls.length).toBe(1 + CODER_EMPTY_STEP_RETRIES)
   })
 })
