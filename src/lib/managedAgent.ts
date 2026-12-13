@@ -16,6 +16,8 @@ import { callNexusViaRouter, callQwenViaRouter } from './ai/nexusAgentTransport'
 /** Tools that search or read the public web; under the Qwen route they are served by the router's deep_research step. */
 const WEB_SEARCH_TOOLS: ReadonlySet<string> = new Set(['web_search', 'http_fetch', 'http_get', 'espn_fight_stats'])
 import { toolCallRefusal } from './toolExposure'
+import { isToolFailureOutput } from './toolOutcome'
+import { recordCorrections, reviewToolCall, withNextStep } from './toolExperts'
 
 // ─── Agent capability profiles ───────────────────────────────────────────────
 // The runtime — not an agent's system prompt — decides which tools an agent may
@@ -298,12 +300,23 @@ export async function runSubAgent(
       return budgeted ? stripToolSyntax(text) || '(no response)' : text || '(no response)'
     }
 
+    // Tool-call experts (toolExperts/): each call is corrected before it is checked, run or kept in the history.
+    const expertRefusals = new Map<string, string>()
+    calls = calls.map(tc => {
+      const verdict = reviewToolCall(tc, { tools, offered: executionToolNames, owner: toolCtx.ghOwner, repo: toolCtx.ghRepo })
+      if (verdict.corrections.length) recordCorrections(verdict.call.name, verdict.corrections)
+      if (verdict.refusal) expertRefusals.set(tc.id, verdict.refusal)
+      return verdict.call
+    })
     const iterResults = await Promise.all(
       calls.map(async (tc: ToolCall) => {
         const refusal = toolCallRefusal(tc.name, executionToolNames, false, 0)
+          ?? (executionToolNames.has(tc.name) ? expertRefusals.get(tc.id) : undefined)
+        const output = refusal ?? (await executeTool(tc, toolCtx))
         return {
           toolCallId: tc.id,
-          output: refusal ?? (await executeTool(tc, toolCtx)),
+          // The failure doctor names the concrete next call after a failure (toolExperts/doctor.ts).
+          output: isToolFailureOutput(output) ? withNextStep(tc, output, executionToolNames) : output,
         }
       }),
     )

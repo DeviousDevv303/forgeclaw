@@ -17,6 +17,7 @@ import { isToolFailureOutput } from '../toolOutcome'
 import { hasSuccessfulRepositoryEvidence } from '../codingAgentRuntime'
 import { cleanOutput } from '../cleanOutput'
 import { compactToolHistory } from '../historyCompaction'
+import { describeCorrections, recordCorrections, reviewToolCall, withNextStep, type ExpertToolDef } from '../toolExperts'
 import { NEXUS_SEGMENT_RETRY_STOP_REASON } from '../ai/nexusIntelligenceContext'
 import { excerpt, type QueryRunFinal, type QueryRunRequest, type QueryRunStatus, type QueryRunStep, type QueryRunToolResult } from './protocol'
 
@@ -34,6 +35,8 @@ export interface HeadlessLoopDeps {
   deadlineMs?: number
   /** Whether the turn is repository work (the app's codingTask): such a turn needs a real repository read to complete. */
   requiresRepositoryEvidence?: boolean
+  /** The picture generate_image produced, by its invocation id (imageArtifact.ts takeGeneratedImage). */
+  takeGeneratedImage?: (invocationId: string) => string | undefined
 }
 
 /** Matches the browser loop (agentCore.ts MAX_AGENT_ITERATIONS). */
@@ -69,8 +72,11 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
     stepNo += 1
     await deps.onStep?.({ n: stepNo, at: new Date(now()).toISOString(), ...step })
   }
+  let imageUrl: string | undefined
+  let directImageText: string | undefined
   const finish = (status: QueryRunStatus, text: string, notice: string): QueryRunFinal => ({
     status, text, provider, model, notice, steps: stepNo, toolResults: results, startedAt, endedAt: new Date(now()).toISOString(),
+    ...(imageUrl ? { imageUrl } : {}),
   })
 
   for (let iter = 0; iter < maxIterations; iter++) {
@@ -103,7 +109,19 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
     const response = routed.response
     provider = response.provider || provider
     model = response.model || model
-    const calls = response.toolCalls ?? []
+    // Tool-call experts (toolExperts/): each call is corrected before it is guarded, run, logged or kept in the history.
+    const expertRefusals = new Map<string, string>()
+    const expertNotes = new Map<string, string>()
+    const calls = (response.toolCalls ?? []).map(call => {
+      if (call.parseError) return call
+      const verdict = reviewToolCall(call, { tools: request.tools as unknown as ExpertToolDef[], offered, owner: request.owner, repo: request.repo })
+      if (verdict.corrections.length) {
+        recordCorrections(verdict.call.name, verdict.corrections)
+        expertNotes.set(call.id, describeCorrections(verdict.corrections))
+      }
+      if (verdict.refusal) expertRefusals.set(call.id, verdict.refusal)
+      return verdict.call
+    })
     await emit({
       kind: 'model', provider: response.provider, model: response.model, stopReason: response.stopReason,
       text: response.text ? excerpt(response.text, 1200) : undefined, ok: true, durationMs: now() - stepStarted,
@@ -131,6 +149,13 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
         const output = truncatedToolCallResult(call.name, call.parseError)
         record(output, false, TRUNCATED_ATTEMPT)
         await emit({ kind: 'tool', tool: call.name, input: '(arguments cut off)', ok: false, output: excerpt(output) })
+        continue
+      }
+      if (expertNotes.has(call.id)) await emit({ kind: 'note', text: `Tool-call experts corrected ${call.name}: ${excerpt(expertNotes.get(call.id)!, 300)}` })
+      const expertRefusal = offered.has(call.name) ? expertRefusals.get(call.id) : undefined
+      if (expertRefusal) {
+        record(expertRefusal, false, TRUNCATED_ATTEMPT)
+        await emit({ kind: 'tool', tool: call.name, input: shown, ok: false, output: excerpt(expertRefusal) })
         continue
       }
       const priorRepoCreations = results.filter(r => r.name === 'github_create_repo' && r.ok).length
@@ -161,6 +186,18 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
         output = `[TOOL ERROR] ${call.name} threw: ${error instanceof Error ? error.message : String(error)}`
       }
       const ok = !isToolFailureOutput(output)
+      // The failure doctor names the concrete next call after a failure (toolExperts/doctor.ts).
+      if (!ok) output = withNextStep(call, output, offered)
+      // A picture the run made goes to the bubble (the page's takeSuccessfulGeneratedImage).
+      if (ok && call.name === 'generate_image') {
+        const invocation = output.match(/Invocation:\s*((?:sd|img)-[A-Za-z0-9-]+)/)?.[1]
+        const picture = invocation ? deps.takeGeneratedImage?.(invocation) : undefined
+        if (picture) {
+          imageUrl = picture
+          // An image request the router dispatched itself ends here with the workflow's own result, as in the page.
+          if (call.id.startsWith('direct-image-')) directImageText = output
+        }
+      }
       record(output, ok, inputKey)
       await emit({ kind: 'tool', tool: call.name, input: shown, ok, output: excerpt(output), durationMs: now() - toolStarted })
     }
@@ -172,6 +209,7 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
       ...(response.reasoningDetails?.length ? { reasoning_details: response.reasoningDetails } : {}),
     })
     messages.push(...toolMessages)
+    if (directImageText !== undefined) return finish('complete', cleanOutput(directImageText), '')
     if (lastIter) finalText = response.text || finalText
   }
 

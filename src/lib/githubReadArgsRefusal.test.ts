@@ -49,7 +49,8 @@ describe('github read tools refuse unusable arguments before dispatch', () => {
     vi.stubGlobal('fetch', fetchMock)
     const out = await executeTool({ id: '1', name: 'github_read_file', input: { path: './README.md', start_line: 0 } }, ctx)
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(String(fetchMock.mock.calls[0][0])).toContain('/repos/DeviousDevv303/forgeclaw/contents/./README.md')
+    // The tool-call experts (toolExperts/familyExperts.ts) normalize "./README.md" to the repository path before dispatch.
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/repos/DeviousDevv303/forgeclaw/contents/README.md')
     expect(out).toContain('hello')
   })
 

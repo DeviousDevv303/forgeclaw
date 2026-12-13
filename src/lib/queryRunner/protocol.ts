@@ -89,6 +89,8 @@ export interface QueryRunFinal {
   /** Why the run is not COMPLETE, in one line; empty when it is. */
   notice: string
   steps: number
+  /** A picture the run made (generate_image), as a data URL, so the bubble shows it like a picture made in the page. */
+  imageUrl?: string
   toolResults: QueryRunToolResult[]
   startedAt: string
   endedAt: string
