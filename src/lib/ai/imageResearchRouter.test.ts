@@ -170,3 +170,28 @@ describe('search-first image request without the search tool', () => {
     expect(result.response.toolCalls?.[0]?.name).toBe('generate_image')
   })
 })
+
+// Incident #002 (owner, 2026-12-13): after a photo analysis, "Generate me ur version of the jaggernaut" ended in prose.
+describe.each([['nexus-intelligence', 'nexus-run39'], ['qwen', 'qwen3-8b']] as const)('Incident #002 redraw under %s', (provider, model) => {
+  const PHOTO: AIRequest['messages'] = [
+    { role: 'user', content: 'Me. A jaggernaut.' },
+    { role: 'assistant', content: "The image shows a large armored figure standing in a ruined street.\n\nPhoto analyzed by ForgeClaw's vision workflow (Qwen/Qwen2-VL-2B-Instruct · run https://github.com/DeviousDevv303/forgeclaw/actions/runs/1); the text-only Nexus checkpoint was not asked to interpret the image." },
+  ]
+  const OWNER = { role: 'user' as const, content: 'Generate me ur version of the jaggernaut' }
+
+  it('draws the picture the conversation holds', async () => {
+    const result = await sendViaRouter({ model, systemPrompt: '', tools: TOOLS, messages: [...PHOTO, OWNER] }, '', provider)
+    expect(result.success).toBe(true)
+    if (!result.success) return
+    const call = result.response.toolCalls?.[0]
+    expect(call?.name).toBe('generate_image')
+    expect(call?.id.startsWith('direct-image-')).toBe(true)
+    expect(String(call?.input.prompt)).toMatch(/^jaggernaut\. It should look like this: The image shows a large armored figure/)
+  })
+
+  it('a chat with no picture is not turned into an image request', async () => {
+    const result = await sendViaRouter({ model, systemPrompt: '', tools: TOOLS, messages: [OWNER] }, '', provider)
+    const call = result.success ? result.response.toolCalls?.[0] : undefined
+    expect(call?.name === 'generate_image' && call.id.startsWith('direct-image-')).toBe(false)
+  })
+})
