@@ -191,6 +191,7 @@ import { ledgerContinuationLimit, ledgerContinuationPrompt, owedItems, parseRequ
 import { extractThinking, DEFAULT_GUARDIAN_POSTURE, type GuardianPosture } from './lib/guardianGate'
 import type { ToolCall, ToolResult } from './lib/forgeTools'
 import { takeGeneratedImage } from './lib/imageArtifact'
+import { directImageCaption } from './lib/imageCaption'
 import { takeSuccessfulGeneratedImage } from './lib/generatedImageAttachment'
 import { imageDownloadName } from './lib/imageDownloadName'
 import { runSubAgent, toolsForCapability } from './lib/managedAgent'
@@ -3284,23 +3285,10 @@ function App() {
             generatedImageUrl = takeGeneratedImage(invocationMatch[1])
           }
           directImageCompleted = Boolean(generatedImageUrl)
-          // A picture made after a web search says so beside it: the search's query and what the tool really returned.
-          const searchedFor = conversationMessages
-            .flatMap(m => m.tool_calls ?? [])
-            .find(tc => tc.name === 'web_search' && tc.id.startsWith('deterministic-image-research-'))
-          // Keep run URLs, invocation IDs, and enhanced prompts in the
-          // execution trace, not in the visible chat bubble beside the image.
-          // The automatic look-up before every picture (owner order 2026-12-06) draws anyway when it fails or finds nothing,
-          // so the line beside the picture says which happened instead of claiming findings that never came back.
-          const searchOutput = searchedFor ? conversationMessages.find(m => m.role === 'tool' && m.tool_call_id === searchedFor.id)?.content ?? '' : ''
-          const searchUnusable = /^\s*\[(?:TOOL ERROR|GUARDIAN)|^\s*No results for\b/i.test(searchOutput)
-          const searchedQuery = searchedFor ? String(searchedFor.input.query ?? '').slice(0, 120) : ''
+          // The image tool's report stays in the execution trace; the bubble shows the picture and, after an
+          // automatic look-up, one line saying whether it helped (imageCaption.ts, shared with the background runner).
           finalText = directImageCompleted
-            ? (searchedFor
-              ? (searchUnusable
-                ? `Searched the web first ("${searchedQuery}") but found nothing usable, so this picture was drawn from your description alone.`
-                : `Searched the web first ("${searchedQuery}") and used what it found as reference for this picture.`)
-              : '')
+            ? directImageCaption(conversationMessages)
             : imageToolOutput
           break
         }
