@@ -1577,7 +1577,7 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
           // Reuse the proven dispatch classifier so a 401/403/404 reads the same
           // way here as it does in shell_exec, then keep GitHub's own message.
           const detail = await dispatch.text().catch(() => '')
-          const explanation = describeGithubDispatchFailure(dispatch.status, dispatch.statusText)
+          const explanation = describeGithubDispatchFailure(dispatch.status, dispatch.statusText, detail)
           throw new Error(`qwen-dispatch POST /actions/workflows/qwen3-8b.yml/dispatches: ${explanation}${detail ? ` Qwen dispatch response: ${detail.slice(0, 300)}` : ''}`)
         }
         journalRecord(ctx.journal, { kind: 'workflow_dispatch', workflow: 'qwen3-8b.yml', needle: invocationId, since: dispatchedAt, label: 'qwen_reason' })
@@ -1662,7 +1662,7 @@ async function executeToolCore(rawCall: ToolCall, ctx: ToolContext): Promise<str
         }
         if (!dispatch.ok) {
           const detail = await dispatch.text().catch(() => '')
-          const explanation = describeGithubDispatchFailure(dispatch.status, dispatch.statusText)
+          const explanation = describeGithubDispatchFailure(dispatch.status, dispatch.statusText, detail)
           throw new Error(`nexus-dispatch POST /actions/workflows/nexus-intelligence.yml/dispatches: ${explanation}${detail ? ` Nexus dispatch response: ${detail.slice(0, 300)}` : ''}`)
         }
         journalRecord(ctx.journal, { kind: 'workflow_dispatch', workflow: 'nexus-intelligence.yml', needle: invocationId, since: dispatchedAt, label: 'nexus_reason' })
