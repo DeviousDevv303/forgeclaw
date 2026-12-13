@@ -65,9 +65,13 @@ async function main(): Promise<void> {
   })
   // The app's modules are loaded only now, after the storage they read exists.
   const { sendViaRouter } = await import('../../ai/providerRouter')
-  const { executeTool, loadToolContext } = await import('../../forgeTools')
+  const { executeTool, loadToolContext, FORGE_TOOLS } = await import('../../forgeTools')
   const { runHeadlessLoop } = await import('../headlessLoop')
-  const { FORGECLAW_AGENT_ID } = await import('../../githubAttribution')
+  const { runHeadlessCommand } = await import('../commands')
+  const { FORGECLAW_AGENT_ID, applyAttributionContract } = await import('../../githubAttribution')
+  const { rememberAttachedImage } = await import('../../imageInput')
+  // analyze_image with image_url "attached" reads the turn's picture from here, as it does in the page.
+  rememberAttachedImage(request.imageUrl)
 
   const budgetMinutes = Number(env('RUN_BUDGET_MINUTES')) || 80
   const deadlineMs = Date.now() + budgetMinutes * 60_000
@@ -77,7 +81,10 @@ async function main(): Promise<void> {
     published = step.n
     console.log(`step ${step.n}: ${step.kind}${step.tool ? ` ${step.tool}` : ''}${step.ok === false ? ' (failed)' : ''}`)
   }
-  const ctx = {
+  const { runSubAgent } = await import('../../managedAgent')
+  const allTools = applyAttributionContract(FORGE_TOOLS)
+  type Ctx = Parameters<typeof executeTool>[1]
+  const ctx: Ctx = {
     ...loadToolContext(),
     agentId: FORGECLAW_AGENT_ID,
     runId,
@@ -88,11 +95,21 @@ async function main(): Promise<void> {
     requestGuardianApproval: async () => false,
     sculptUnlocked: !!request.sculptUnlocked,
   }
+  // spawn_agent: a sub-agent on the same provider and key, with the same context (the page's spawnAgent).
+  ctx.spawnAgent = (systemPrompt: string, task: string, tools?: string[]) =>
+    runSubAgent(systemPrompt, task, tools, request.provider as Parameters<typeof runSubAgent>[3], request.model, '', allTools, { ...ctx })
   let final: QueryRunFinal
   try {
-    final = await runHeadlessLoop(request, {
+    final = request.command
+      ? await runHeadlessCommand(request, {
+          execute: (call, toolCtx) => executeTool(call, toolCtx),
+          toolCtx: ctx,
+          allTools,
+          onStep,
+        })
+      : await runHeadlessLoop(request, {
       send: (r, apiKey, provider) => sendViaRouter(r, apiKey, provider as Parameters<typeof sendViaRouter>[2]),
-      execute: call => executeTool(call, ctx as Parameters<typeof executeTool>[1]),
+      execute: call => executeTool(call, ctx),
       onStep,
       deadlineMs,
       requiresRepositoryEvidence: !!request.repositoryTask,

@@ -59,3 +59,49 @@ describe('background query', () => {
     expect(JSON.parse(localStorage.getItem('fc_query_runs_v1') || '[]')).toEqual([])
   })
 })
+
+describe('every query goes to the runner', () => {
+  const sentRequest = async () => {
+    const requestFile = [...files.keys()].find(k => k.endsWith('/request.txt'))!
+    const { importPayloadKey: imp, openWithKey } = await import('./lib/payloadSeal')
+    return JSON.parse(await openWithKey(files.get(requestFile)!, await imp(KEY_B64))) as Record<string, unknown>
+  }
+  it('hands a typed command (/swarm) to the runner with its command kind', async () => {
+    const { default: App } = await import('./App')
+    render(<App />)
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: '/swarm find where the image learning warning is built and shown' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(document.body.textContent).toContain('Running in the background'), { timeout: 8000 })
+    const request = await sentRequest()
+    expect(request.command).toBe('swarm')
+    expect(request.question).toBe('/swarm find where the image learning warning is built and shown')
+  }, 15000)
+  it('hands a picture question to the runner with the picture sealed inside', async () => {
+    const { default: App } = await import('./App')
+    const { container } = render(<App />)
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    const png = new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'shot.png', { type: 'image/png' })
+    fireEvent.change(input, { target: { files: [png] } })
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    await waitFor(() => expect(document.body.textContent).toContain('shot.png'), { timeout: 4000 })
+    fireEvent.change(box, { target: { value: 'what is in this picture?' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(document.body.textContent).toContain('Running in the background'), { timeout: 8000 })
+    const request = await sentRequest()
+    expect(String(request.imageUrl)).toMatch(/^data:image\/png;base64,/)
+    expect(request.command).toBeUndefined()
+  }, 15000)
+  it('a /shell line still goes to the runner when a hosted provider is selected (no model is asked)', async () => {
+    localStorage.setItem('fm_provider', 'anthropic')
+    const { default: App } = await import('./App')
+    render(<App />)
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: '$ ls -la' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(document.body.textContent).toContain('Running in the background'), { timeout: 8000 })
+    const request = await sentRequest()
+    expect(request.command).toBe('shell')
+    expect(request.apiKey).toBeUndefined()
+  }, 15000)
+})

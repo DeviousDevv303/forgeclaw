@@ -16,6 +16,7 @@ import { checkGithubReadArgs } from '../githubArgCheck'
 import { isToolFailureOutput } from '../toolOutcome'
 import { hasSuccessfulRepositoryEvidence } from '../codingAgentRuntime'
 import { cleanOutput } from '../cleanOutput'
+import { compactToolHistory } from '../historyCompaction'
 import { NEXUS_SEGMENT_RETRY_STOP_REASON } from '../ai/nexusIntelligenceContext'
 import { excerpt, type QueryRunFinal, type QueryRunRequest, type QueryRunStatus, type QueryRunStep, type QueryRunToolResult } from './protocol'
 
@@ -81,7 +82,9 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
     const routerRequest: AIRequest = {
       model: request.model,
       systemPrompt: request.systemPrompt,
-      messages,
+      // Claude and Kimi re-read the whole run every step: older bulky results are cut, as in the page (historyCompaction.ts).
+      messages: request.compactHistory ? compactToolHistory(messages) : messages,
+      ...(request.workspaceId ? { workspaceId: request.workspaceId } : {}),
       tools: lastIter ? undefined : request.tools,
       responseLanguage: request.responseLanguage,
       signal: deps.signal,

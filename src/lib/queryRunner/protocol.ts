@@ -21,6 +21,9 @@ export const QUERY_RUNNER_PROTOCOL = 1
 /** Providers whose whole loop runs without a key held only in the browser (Qwen and Nexus run on Actions; the coder on the relay). */
 export const BACKGROUND_PROVIDERS: ReadonlySet<string> = new Set(['qwen', 'corpus', 'nexus-intelligence'])
 
+/** Kinds of typed command the runner executes with the app's own engines (commands.ts), instead of the chat loop. */
+export type QueryRunCommand = 'qwen' | 'swarm' | 'osint' | 'simulation' | 'sculpt' | 'tool' | 'shell'
+
 export interface QueryRunRequest {
   v: typeof QUERY_RUNNER_PROTOCOL
   runId: string
@@ -44,6 +47,14 @@ export interface QueryRunRequest {
   sculptUnlocked?: boolean
   /** Repository work (the app's codingTask): completes only with a real repository read behind it. */
   repositoryTask?: boolean
+  /** Hosted reasoners (Claude, Kimi): older bulky tool results are compacted each step, as the page does. */
+  compactHistory?: boolean
+  /** Anthropic workspace id, when the owner set one. */
+  workspaceId?: string
+  /** The picture attached to this turn (a data URL), so analyze_image "attached" and the hosted vision models see it. */
+  imageUrl?: string
+  /** A typed command (/swarm, /osint, /sculpt, /patch, /qwen, a shell or tool line, a live-data question): run by its engine. */
+  command?: QueryRunCommand
 }
 
 export type QueryRunStepKind = 'model' | 'tool' | 'note'
