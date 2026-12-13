@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Query Runner (owner order 2026-12-13): with BACKGROUND on, a query is handed to query-runner.yml and the bubble follows it;
-// the page itself dispatches no model workflow.
+// the page itself dispatches no model workflow. Background is on by default (no setting stored here).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { importPayloadKey, sealWithKey } from './lib/payloadSeal'
@@ -14,7 +14,6 @@ beforeEach(() => {
   localStorage.setItem('gh_token', 'test-token')
   localStorage.setItem('fm_provider', 'nexus-intelligence')
   localStorage.setItem('fc_payload_key_v1', KEY_B64)
-  localStorage.setItem('fc_background_queries', '1')
   files = new Map()
   fetchMock = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = String(input); const method = init.method || 'GET'
