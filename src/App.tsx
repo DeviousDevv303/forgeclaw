@@ -273,6 +273,7 @@ import { baselineToolNames, BROWSER_GUIDANCE, continuesImageTurn, isFollowUp, me
 import { withForgeClawSignature } from './lib/signature'
 import { attestedUrlsForConversation, isAttestedLink } from './lib/linkAttestation'
 import { compactToolHistory } from './lib/historyCompaction'
+import { commandIgnoresProvider, runnerCommandFor } from './lib/queryRunner/commandRoute'
 import { clearKeyVerified, isKeyRejection, isKeyVerified, markKeyVerified } from './lib/keyVerification'
 import { qwenRunLabel } from './lib/qwenCheckpoints'
 import { mcpToolsForMessage, refreshMcpTools } from './lib/mcp/mcpRuntime'
@@ -1935,6 +1936,55 @@ function App() {
     const currentProviderLabel = isQwenProvider(activeProvider) ? 'Qwen/Qwen3-8B GitHub Actions' : activeProvider === 'nexus-intelligence' ? 'Nexus Intelligence' : activeProvider === 'local' ? 'Local inference' : activeProvider === 'moonshot' ? 'Moonshot (Kimi)' : activeProvider === 'muse' ? 'Meta (Muse)' : activeProvider === 'openrouter' ? 'OpenRouter' : 'Anthropic'
     const currentKeyFormat = activeProvider === 'local' ? 'http://127.0.0.1:8080/v1' : activeProvider === 'moonshot' ? 'sk-...' : activeProvider === 'muse' ? 'LLM_...' : activeProvider === 'openrouter' ? 'sk-or-...' : 'sk-ant-...'
 
+    // Query Runner, typed commands (owner order 2026-12-13: "every single query picked up by the query runner"): /swarm, /osint,
+    // a fight simulation, /sculpt and /patch, /qwen, a shell line, a direct tool call and a live-data question run on GitHub
+    // Actions with the same engines as below (queryRunner/commands.ts), so they keep going after the app is closed. A usage
+    // message, /funds, /intuition and arithmetic answer here at once. A command that would ask a hosted model (whose key stays
+    // on this device) runs here. If the hand-off fails, the command runs here as before.
+    const routedCommand = backgroundQueries && ghToken.trim() && !isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode)
+      ? runnerCommandFor(promptText, { hasImage: Boolean(imageUrl), provider: activeProvider })
+      : null
+    const runnerCommand = routedCommand && (commandIgnoresProvider(routedCommand) || !backgroundRefusal(activeProvider, ghToken)) ? routedCommand : null
+    if (runnerCommand) {
+      const commandMsgId = `${Date.now() + 1}`
+      const commandRun: PendingQueryRun = { runId: newQueryRunId(), messageId: commandMsgId, question: promptText, provider: activeProvider, startedAt: Date.now() }
+      setMessages(prev => [...prev, userMsg, { id: commandMsgId, role: 'assistant', content: 'Starting in the background…', timestamp: Date.now(), source: 'cloud', streaming: true }])
+      setLoading(true)
+      try {
+        await queryRuns.start(commandRun, {
+          v: QUERY_RUNNER_PROTOCOL,
+          runId: commandRun.runId,
+          createdAt: new Date(commandRun.startedAt).toISOString(),
+          provider: activeProvider,
+          model: normalizedActiveModel,
+          systemPrompt: '',
+          messages: [],
+          tools: [],
+          responseLanguage: selectedLanguage,
+          owner: CANONICAL_IDENTITY.owner,
+          repo: CANONICAL_IDENTITY.repository,
+          question: promptText,
+          command: runnerCommand,
+          relayCredential: getFamilyCode() || readOwnerRelayKey() || undefined,
+          guardianPosture,
+          sculptUnlocked: isSculptUnlocked(),
+          ...(imageUrl ? { imageUrl } : {}),
+        })
+        setBackgroundRunIds(ids => [...ids.filter(id => id !== commandRun.runId), commandRun.runId])
+        void recordLearning({ channel: 'tool', input: promptText, result: `Started background run ${commandRun.runId} (${runnerCommand})`, outcome: 'attempted', actor: 'operator', origin: promptOrigin(promptText), lineage: 'none' })
+        setRequestStatus('success')
+        setLastRequestError('')
+        return
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error)
+        emitFailure({ source: 'forgemind', severity: 'warning', message: `${reason} Running here instead.` })
+        // Taken back out, so the path below shows the turn once.
+        setMessages(prev => prev.filter(m => m.id !== commandMsgId && m.id !== userMsg.id))
+      } finally {
+        setLoading(false)
+      }
+    }
+
     const explicitQwen = !imageUrl ? parseDirectQwenCommand(promptText) : null
     if (explicitQwen) {
       const question = explicitQwen.question
@@ -2778,8 +2828,8 @@ function App() {
       const conversationMessages: AIMessage[] = [...historyMessages, { role: 'user', content: effectivePrompt, ...(attachedImage ? { image_url: attachedImage } : {}) }]
       // Query Runner: with BACKGROUND on, this turn — exactly as built above (prompt, conversation, offered tools) — runs on
       // GitHub Actions instead of this page, and the bubble follows it (useQueryRuns). A turn that cannot (a provider whose key
-      // lives only here, an attached picture, no token) runs here as before, and the execution panel says why.
-      if (backgroundQueries && !attachedImage) {
+      // lives only here, no token, no payload key) runs here as before, and the execution panel says why.
+      if (backgroundQueries) {
         const refusal = backgroundRefusal(activeProvider, ghToken)
         if (refusal) {
           emitFailure({ source: 'forgemind', severity: 'info', message: `Running here, not in the background: ${refusal}` })
@@ -2803,6 +2853,9 @@ function App() {
               guardianPosture,
               sculptUnlocked: isSculptUnlocked(),
               repositoryTask: usesCodingAgentState,
+              // The attached picture travels sealed with the turn, so a picture question runs in the background too
+              // (owner order 2026-12-13: "every single query … image, coding, whatever").
+              ...(attachedImage ? { imageUrl: attachedImage } : {}),
             })
             setBackgroundRunIds(ids => [...ids.filter(id => id !== backgroundRun.runId), backgroundRun.runId])
             void recordLearning({ channel: 'chat', input: promptText, result: `Started background run ${backgroundRun.runId}`, outcome: 'attempted', actor: 'user', origin: promptOrigin(promptText), lineage: 'none' })
