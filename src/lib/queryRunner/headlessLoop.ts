@@ -1,0 +1,186 @@
+// ForgeClaw — Copyright (c) 2026 DeviousDevv303 (Cristian). All Rights Reserved.
+// Proprietary source-available license. Commercial use requires written permission. See LICENSE.
+//
+// The agent loop the Query Runner executes off the phone (protocol.ts). It is the browser send loop (App.tsx)
+// without the page: the same router (sendViaRouter) picks every step, the same executeTool runs every call, and
+// the same guards stand in front of it — a call with cut-off arguments never runs, a tool the turn did not offer
+// is refused, an identical call repeated past its limit is a loop, GitHub read arguments are checked — and the
+// same completion rule ends it: a tool failure nothing later resolved, or a repository task with no repository
+// evidence, is BLOCKED, never COMPLETE.
+//
+// Everything outside is injected (router, executor, clock, step sink), so the loop is tested without a network.
+
+import type { AIMessage, AIRequest, AIResponse, AIError, AIToolCall } from '../ai/types'
+import { isModelChosen, isRouterIssued, repeatedCallLimit, toolCallRefusal, truncatedToolCallResult } from '../toolExposure'
+import { checkGithubReadArgs } from '../githubArgCheck'
+import { isToolFailureOutput } from '../toolOutcome'
+import { hasSuccessfulRepositoryEvidence } from '../codingAgentRuntime'
+import { cleanOutput } from '../cleanOutput'
+import { NEXUS_SEGMENT_RETRY_STOP_REASON } from '../ai/nexusIntelligenceContext'
+import { excerpt, type QueryRunFinal, type QueryRunRequest, type QueryRunStatus, type QueryRunStep, type QueryRunToolResult } from './protocol'
+
+export type RouterSend = (request: AIRequest, apiKey: string, providerId: string) => Promise<{ success: true; response: AIResponse } | { success: false; error: AIError }>
+export type ToolExecutor = (call: AIToolCall) => Promise<string>
+
+export interface HeadlessLoopDeps {
+  send: RouterSend
+  execute: ToolExecutor
+  /** Receives each step as it happens (the runner publishes it); awaited, so a slow sink paces the loop. */
+  onStep?: (step: QueryRunStep) => Promise<void> | void
+  now?: () => number
+  signal?: AbortSignal
+  /** Wall-clock budget; the loop stops cleanly before the workflow's own timeout would kill it mid-step. */
+  deadlineMs?: number
+  /** Whether the turn is repository work (the app's codingTask): such a turn needs a real repository read to complete. */
+  requiresRepositoryEvidence?: boolean
+}
+
+/** Matches the browser loop (agentCore.ts MAX_AGENT_ITERATIONS). */
+export const HEADLESS_MAX_ITERATIONS = 40
+const TRUNCATED_ATTEMPT = '[truncated-arguments]'
+const MODEL_STEP_RETRIES = 2
+
+interface Attempt { name: string; input: string; ok: boolean }
+
+/** A call's arguments for the step log: long prose fields (a Qwen context, a file body) are named, not copied. */
+function displayInput(input: Record<string, unknown>): string {
+  const shown = Object.fromEntries(Object.entries(input).map(([k, v]) =>
+    typeof v === 'string' && v.length > 160 ? [k, `(${v.length} chars)`] : [k, v]))
+  return excerpt(JSON.stringify(shown), 300)
+}
+
+export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLoopDeps): Promise<QueryRunFinal> {
+  const now = deps.now ?? Date.now
+  const startedAt = new Date(now()).toISOString()
+  const maxIterations = Math.max(1, Math.min(request.maxIterations ?? HEADLESS_MAX_ITERATIONS, HEADLESS_MAX_ITERATIONS))
+  const messages: AIMessage[] = [...request.messages]
+  const offered = new Set(request.tools.map(tool => tool.name))
+  const attempts: Attempt[] = []
+  const results: QueryRunToolResult[] = []
+  const recentCalls: string[] = []
+  let stepNo = 0
+  let provider = request.provider
+  let model = request.model
+  let finalText = ''
+  let modelReportedBlocked = false
+
+  const emit = async (step: Omit<QueryRunStep, 'n' | 'at'>) => {
+    stepNo += 1
+    await deps.onStep?.({ n: stepNo, at: new Date(now()).toISOString(), ...step })
+  }
+  const finish = (status: QueryRunStatus, text: string, notice: string): QueryRunFinal => ({
+    status, text, provider, model, notice, steps: stepNo, toolResults: results, startedAt, endedAt: new Date(now()).toISOString(),
+  })
+
+  for (let iter = 0; iter < maxIterations; iter++) {
+    if (deps.signal?.aborted) return finish('stopped', finalText, 'The run was stopped before it finished.')
+    if (deps.deadlineMs && now() >= deps.deadlineMs) {
+      return finish('blocked', finalText, `The background run used its whole time budget after ${iter} step${iter === 1 ? '' : 's'}; ask again to continue from here.`)
+    }
+    const lastIter = iter === maxIterations - 1
+    const routerRequest: AIRequest = {
+      model: request.model,
+      systemPrompt: request.systemPrompt,
+      messages,
+      tools: lastIter ? undefined : request.tools,
+      responseLanguage: request.responseLanguage,
+      signal: deps.signal,
+    }
+    const stepStarted = now()
+    let routed = await deps.send(routerRequest, '', request.provider)
+    // A transient failure (network, rate limit) is re-asked a bounded number of times before it ends the run.
+    for (let retry = 0; !routed.success && routed.error.retryable && retry < MODEL_STEP_RETRIES && !deps.signal?.aborted; retry++) {
+      await emit({ kind: 'note', text: `Model step failed (${excerpt(routed.error.message, 200)}); retrying.` })
+      routed = await deps.send(routerRequest, '', request.provider)
+    }
+    if (!routed.success) {
+      await emit({ kind: 'model', provider: routed.error.provider, ok: false, output: excerpt(routed.error.message, 1000), durationMs: now() - stepStarted })
+      return finish('error', finalText, routed.error.message)
+    }
+    const response = routed.response
+    provider = response.provider || provider
+    model = response.model || model
+    const calls = response.toolCalls ?? []
+    await emit({
+      kind: 'model', provider: response.provider, model: response.model, stopReason: response.stopReason,
+      text: response.text ? excerpt(response.text, 1200) : undefined, ok: true, durationMs: now() - stepStarted,
+    })
+    if (/STATUS:\s*BLOCKED/i.test(response.text || '')) modelReportedBlocked = true
+    if (!calls.length) {
+      finalText = response.text || ''
+      break
+    }
+    if (response.text) finalText = response.text
+
+    const routerIssued = isRouterIssued(response.stopReason)
+    const modelChosen = isModelChosen(response.stopReason)
+    const toolMessages: AIMessage[] = []
+    for (const call of calls) {
+      if (deps.signal?.aborted) break
+      const record = (output: string, ok: boolean, attemptInput: string) => {
+        attempts.push({ name: call.name, input: attemptInput, ok })
+        results.push({ name: call.name, ok, output: excerpt(output, 4000) })
+        toolMessages.push({ role: 'tool', content: output, tool_call_id: call.id })
+      }
+      const inputKey = JSON.stringify(call.input ?? {}, Object.keys(call.input ?? {}).sort())
+      const shown = displayInput(call.input ?? {})
+      if (call.parseError) {
+        const output = truncatedToolCallResult(call.name, call.parseError)
+        record(output, false, TRUNCATED_ATTEMPT)
+        await emit({ kind: 'tool', tool: call.name, input: '(arguments cut off)', ok: false, output: excerpt(output) })
+        continue
+      }
+      const priorRepoCreations = results.filter(r => r.name === 'github_create_repo' && r.ok).length
+      const refusal = toolCallRefusal(call.name, offered, routerIssued, priorRepoCreations, modelChosen)
+        ?? (checkGithubReadArgs(call.name, call.input) ? `[TOOL ERROR] ${checkGithubReadArgs(call.name, call.input)}` : null)
+      if (refusal) {
+        record(refusal, false, refusal.startsWith('[TOOL ERROR]') ? TRUNCATED_ATTEMPT : inputKey)
+        await emit({ kind: 'tool', tool: call.name, input: shown, ok: false, output: excerpt(refusal) })
+        continue
+      }
+      const callKey = `${call.name}:${JSON.stringify(call.input)}`
+      const sanctionedReplay = response.stopReason === NEXUS_SEGMENT_RETRY_STOP_REASON && call.name === 'nexus_reason'
+      if (!sanctionedReplay) {
+        recentCalls.push(callKey)
+        if (recentCalls.length > 20) recentCalls.shift()
+      }
+      if (!sanctionedReplay && recentCalls.filter(k => k === callKey).length >= repeatedCallLimit(call.name)) {
+        const output = '[GUARDIAN BLOCKED] Detected repeated tool call loop. Task paused to prevent infinite loop.'
+        record(output, false, inputKey)
+        await emit({ kind: 'tool', tool: call.name, input: shown, ok: false, output })
+        continue
+      }
+      const toolStarted = now()
+      let output: string
+      try {
+        output = await deps.execute(call)
+      } catch (error) {
+        output = `[TOOL ERROR] ${call.name} threw: ${error instanceof Error ? error.message : String(error)}`
+      }
+      const ok = !isToolFailureOutput(output)
+      record(output, ok, inputKey)
+      await emit({ kind: 'tool', tool: call.name, input: shown, ok, output: excerpt(output), durationMs: now() - toolStarted })
+    }
+    messages.push({
+      role: 'assistant',
+      content: response.text || '',
+      tool_calls: calls.map(call => ({ id: call.id, name: call.name, input: call.input })),
+      ...(response.reasoningContent ? { reasoning_content: response.reasoningContent } : {}),
+      ...(response.reasoningDetails?.length ? { reasoning_details: response.reasoningDetails } : {}),
+    })
+    messages.push(...toolMessages)
+    if (lastIter) finalText = response.text || finalText
+  }
+
+  if (deps.signal?.aborted) return finish('stopped', cleanOutput(finalText), 'The run was stopped before it finished.')
+  const text = cleanOutput(finalText)
+  // The browser loop's completion rule (App.tsx hasUnresolvedToolFailure / completionBlocked).
+  const unresolved = attempts.some((attempt, i) => !attempt.ok && !attempts.some((later, j) =>
+    j > i && later.ok && later.name === attempt.name && (attempt.input === TRUNCATED_ATTEMPT || later.input === attempt.input)))
+  const evidenceMissing = !!deps.requiresRepositoryEvidence && !hasSuccessfulRepositoryEvidence(attempts.map(a => ({ name: a.name, isError: !a.ok })))
+  if (evidenceMissing) return finish('blocked', text, 'Repository evidence was not obtained from an actual GitHub tool result; the answer was not accepted as complete.')
+  if (unresolved) return finish('blocked', text, 'A requested tool execution failed and was not successfully resolved; the task was not accepted as complete.')
+  if (!text.trim()) return finish('error', text, 'The run ended without an answer.')
+  if (modelReportedBlocked) return finish('blocked', text, 'The agent reported BLOCKED.')
+  return finish('complete', text, '')
+}

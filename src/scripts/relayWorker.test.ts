@@ -552,6 +552,14 @@ describe('relay payload key for the sealing workflows (GitHub Actions OIDC)', ()
     expect(await verifyActionsOidc(await sign(picOtherBranch), e, now, jwks as unknown as typeof fetch)).toBeNull()
   })
 
+  it('accepts the Query Runner on main: it opens the sealed query and seals each step (2026-12-13)', async () => {
+    const { sign, jwks } = await setup()
+    const runner = { ...good, job_workflow_ref: 'DeviousDevv303/forgeclaw/.github/workflows/query-runner.yml@refs/heads/main' }
+    expect(await verifyActionsOidc(await sign(runner), e, now, jwks as unknown as typeof fetch)).not.toBeNull()
+    const elsewhere = { ...runner, ref: 'refs/heads/x', job_workflow_ref: 'DeviousDevv303/forgeclaw/.github/workflows/query-runner.yml@refs/heads/x' }
+    expect(await verifyActionsOidc(await sign(elsewhere), e, now, jwks as unknown as typeof fetch)).toBeNull()
+  })
+
   it('every workflow that calls payload_seal.get_key is a sealing workflow the relay knows', async () => {
     const { readFileSync, readdirSync } = await import('node:fs')
     const dir = '.github/workflows', worker = readFileSync('relay/worker.js', 'utf8')

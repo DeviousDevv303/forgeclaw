@@ -1,0 +1,62 @@
+# Query Runner (owner order 2026-12-13): a ForgeClaw query keeps working after the owner leaves the app.
+#
+# The app writes the turn, sealed, to the query-runs branch (runs/<run_id>/request.txt) and dispatches this
+# workflow with the run id alone. The runner executes the same agent loop the page runs (src/lib/queryRunner:
+# providerRouter + executeTool + the send loop's guards), appending one sealed file per step and a final one.
+# The app reads them back whenever it is open. Inputs and results are sealed (payloadSeal): this repository,
+# its branches and this log are public. Nothing in this log prints a request, a result or a credential.
+
+name: Query Runner
+run-name: Query Runner ${{ inputs.run_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Query run id (qr-...); the sealed request is runs/<run_id>/request.txt on the query-runs branch
+        required: true
+        type: string
+
+permissions:
+  contents: write   # step and final files on the query-runs branch
+  actions: write    # the tools dispatch and read the Qwen, Nexus and other workflows, as the app does
+  id-token: write   # OIDC: proves to the relay this is query-runner.yml on main, for the payload key
+
+concurrency:
+  group: query-runner-${{ inputs.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - name: Validate run id
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          if ! printf '%s' "$RUN_ID" | grep -Eq '^qr-[a-z0-9]{6,20}-[a-z0-9]{4,12}$'; then
+            echo "::error::run_id is not a query-run id"; exit 1
+          fi
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+      - run: npm ci --no-audit --no-fund
+
+      - name: Bundle the runner
+        env:
+          VITE_PUBLIC_RELAY_URL: ${{ vars.FORGECLAW_PUBLIC_RELAY_URL || 'https://forgeclaw-relay.towerslutz.workers.dev' }}
+        run: node src/lib/queryRunner/node/build.mjs "$RUNNER_TEMP/query-runner.mjs"
+
+      - name: Run the query
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          GITHUB_TOKEN: ${{ github.token }}
+          FC_PAYLOAD_KEY: ${{ secrets.FC_PAYLOAD_KEY }}
+          RELAY_URL: ${{ vars.FORGECLAW_PUBLIC_RELAY_URL || 'https://forgeclaw-relay.towerslutz.workers.dev' }}
+          # Stops cleanly with time to publish its final record before timeout-minutes kills the job.
+          RUN_BUDGET_MINUTES: '85'
+        run: node "$RUNNER_TEMP/query-runner.mjs"
