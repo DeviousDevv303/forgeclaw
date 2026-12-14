@@ -16,7 +16,7 @@ import { isCodingRequest } from '../codingRequest'
 import { callCodingModel, coderStepsTaken, coderTools, CODER_MAX_STEPS, isCoderLoopInProgress } from './codingModel'
 import { autoImageResearchQuery, imagePromptFromResearch, imageResearchQuery } from '../imageResearch'
 import { redrawImageAsk, type ImageAsk } from '../imageRedraw'
-import { NEXUS_DIRECT_ANSWERS, NEXUS_RUN_LABEL } from './nexusSeat'
+import { NEXUS_DIRECT_ANSWERS } from './nexusSeat'
 import { isSimulationRequest, SIMULATION_UNAVAILABLE_NOTICE } from '../simulationRequest'
 import { DEFAULT_PROVIDER } from '../providerDefaults'
 import { buildQwenTaskPayload, extractOriginalQwenTask, formatQwenConversation } from './qwenContext'
@@ -379,6 +379,54 @@ function buildQwenToolInput(request: AIRequest): { task: string; context?: strin
   return { ...payload, task: `${withResponseLanguage(payload.task, request.responseLanguage)}\n\n${currentDateNote()}` }
 }
 
+/**
+ * The next step of a research request under Nexus Intelligence, the same chain as the Qwen provider's: deep_research, one
+ * web_search fallback when it finds nothing, then qwen_reason over the sources. Undefined once Qwen has the turn (its
+ * result is handled by the Nexus branch's Qwen-answer rules). Router-issued calls ('deterministic-' stop reasons) run
+ * though the Nexus provider offers only nexus_reason.
+ */
+function nexusResearchStep(request: AIRequest, selected: ProviderId, model: string): { success: true; response: AIResponse } | { success: false; error: AIError } | undefined {
+  if (currentTurnMessages(request).some(m => m.role === 'assistant' && m.tool_calls?.some(call => call.name === 'qwen_reason'))) return undefined
+  const question = latestUserTask(request)
+  const research = toolResultFor(request, 'deep_research')
+  if (research === undefined) {
+    return success({ text: '', provider: selected, model, toolCalls: [{ id: `bootstrap-research-${Date.now()}`, name: 'deep_research', input: { question: question.slice(0, 1000), max_sources: 6 } }], stopReason: 'deterministic-deep-research' })
+  }
+  if (isFailure(research)) {
+    // A Guardian block is a verdict, not a retrieval miss: it stands (the Qwen provider's rule).
+    if (/^\s*\[GUARDIAN/i.test(research)) return { success: false, error: classifyError(new Error(`Deep research gathered no usable sources, so Qwen/Qwen3-8B was not asked to answer from memory. ${research.replace(/^\s*\[TOOL ERROR\]\s*/i, '').slice(0, 400)}`), selected) }
+    const found = toolResultFor(request, 'web_search')
+    if (found === undefined) {
+      return success({ text: '', provider: selected, model, toolCalls: [{ id: `research-web-fallback-${Date.now()}`, name: 'web_search', input: { query: question.slice(0, 500), count: 6 } }], stopReason: 'deterministic-research-web-fallback' })
+    }
+    if (isFailure(found) || /^\s*No results for\b/i.test(found)) {
+      return success({ text: `Deep research and a web search both found no readable sources for "${question.slice(0, 300)}", so this question cannot be answered from sources right now — and it has not been answered from the model's memory instead. Try rephrasing the question, or ask about a narrower part of it.`, provider: selected, model, stopReason: 'deterministic-research-no-sources' })
+    }
+  }
+  return success({ text: '', provider: selected, model, toolCalls: [{ id: `nexus-qwen-answer-${Date.now()}`, name: 'qwen_reason', input: buildQwenToolInput(withoutNexusSegments(request)) }], stopReason: NEXUS_QWEN_ANSWER_STOP_REASON })
+}
+
+/** A successful look-up in this turn: a deep_research or web_search result that is not a failure or an empty search. */
+function hasResearchEvidence(request: AIRequest): boolean {
+  return ['deep_research', 'web_search'].some(name => {
+    const found = toolResultFor(request, name)
+    return found !== undefined && !isFailure(found) && !/^\s*No results for\b/i.test(found)
+  })
+}
+
+/**
+ * Qwen takes the answer under Nexus Intelligence. A research request with no sources yet in this turn first runs the
+ * research chain (nexusResearchStep), so Qwen never answers a research question from memory; Nexus's own successful
+ * search counts as the sources.
+ */
+function nexusQwenHandoff(request: AIRequest, selected: ProviderId, model: string): { success: true; response: AIResponse } | { success: false; error: AIError } {
+  if (isResearchRequest(latestUserTask(request)) && !hasResearchEvidence(request)) {
+    const step = nexusResearchStep(request, selected, model)
+    if (step) return step
+  }
+  return success({ text: '', provider: selected, model, toolCalls: [{ id: `nexus-qwen-answer-${Date.now()}`, name: 'qwen_reason', input: buildQwenToolInput(withoutNexusSegments(request)) }], stopReason: NEXUS_QWEN_ANSWER_STOP_REASON })
+}
+
 export async function sendViaRouter(request: AIRequest, apiKey: string, providerId: ProviderId = DEFAULT_PROVIDER): Promise<{ success: true; response: AIResponse } | { success: false; error: AIError }> {
   const choice = await getBestProvider(apiKey, providerId, request.model || ''); const selected = choice.providerId; const provider = providers[selected]
   const lastUser = [...request.messages].reverse().find(m => isTaskUserMessage(m))
@@ -498,8 +546,13 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
   // tool result is injected into the next dispatch's transcript -> the segment that answers
   // ends the turn. Nothing here touches the Qwen path (or vice versa).
   if (isNexusIntelligenceProvider(selected)) {
-    if (isResearchRequest(latestUserTask(request))) {
-      return { success: false, error: classifyError(new Error(`Nexus Intelligence ${NEXUS_RUN_LABEL} is a small tool-call specialist, not a reliable research or web-search model. It was not asked to answer this research request, so no findings are verified. Switch to Qwen or Kimi in Settings for sourced research.`), selected) }
+    // 2026-12-14 (owner): "Under Nexus Intelligence, Qwen is still rendering and doing everything. Just Nexus is listening."
+    // A research request was refused here ("switch to Qwen"). It is now answered by Qwen from sources: see nexusQwenHandoff.
+    // Nexus is dispatched first and keeps any tool decision it makes. Once a research chain has started (the handoff
+    // below started it because Nexus answered without a search), the chain runs to Qwen's answer.
+    if (isResearchRequest(latestUserTask(request)) && toolResultFor(request, 'deep_research') !== undefined) {
+      const step = nexusResearchStep(request, selected, choice.model)
+      if (step) return step
     }
     const failed = failedNexusToolResult(request)
     if (failed) {
@@ -512,7 +565,7 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
       if (!qwenHasTurn) {
         // A failed segment after Nexus's own tool calls goes to Qwen too (2026-12-14: Qwen renders every answer).
         if (NEXUS_DIRECT_ANSWERS === 'qwen') {
-          return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `nexus-qwen-answer-${Date.now()}`, name: 'qwen_reason', input: buildQwenToolInput(withoutNexusSegments(request)) }], stopReason: NEXUS_QWEN_ANSWER_STOP_REASON })
+          return nexusQwenHandoff(request, selected, choice.model)
         }
         return { success: false, error: classifyError(new Error(failed.content.replace(/^\s*\[TOOL ERROR\]\s*/i, '').trim().slice(0, 500)), selected) }
       }
@@ -560,7 +613,7 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
         // arguments are a decoder loop is not a tool decision: it is handed to Qwen like a first-segment text answer, and
         // the call is never run.
         if (NEXUS_DIRECT_ANSWERS === 'qwen' && calls === 0 && hasDegenerateArguments(parsed.input)) {
-          return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `nexus-qwen-answer-${Date.now()}`, name: 'qwen_reason', input: buildQwenToolInput(withoutNexusSegments(request)) }], stopReason: NEXUS_QWEN_ANSWER_STOP_REASON })
+          return nexusQwenHandoff(request, selected, choice.model)
         }
         if (calls < NEXUS_MAX_CALLS) {
           return success({ text: '', provider: selected, model: NEXUS_MODEL_ID, toolCalls: [{ id: parsed.name === 'generate_image' ? `${NEXUS_IMAGE_CALL_ID}${Date.now()}` : `nexus-call-${Date.now()}`, name: parsed.name, input: parsed.input }], stopReason: 'nexus-tool-call' })
@@ -587,7 +640,7 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
       // Qwen's, after Nexus's own tool calls too. Qwen reads the same verified tool results (buildQwenToolInput); Nexus
       // keeps its tool decisions, which run and are recorded as before.
       if (NEXUS_DIRECT_ANSWERS === 'qwen') {
-        return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `nexus-qwen-answer-${Date.now()}`, name: 'qwen_reason', input: buildQwenToolInput(withoutNexusSegments(request)) }], stopReason: NEXUS_QWEN_ANSWER_STOP_REASON })
+        return nexusQwenHandoff(request, selected, choice.model)
       }
       // Shown verbatim (the owner's order: Nexus alone), with a standing note so an incoherent answer to a
       // general question reads as the model's limit, not as a broken app (owner report 2026-11-12).
@@ -625,7 +678,7 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
       return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `bootstrap-nexus-${Date.now()}`, name: 'nexus_reason', input: buildNexusToolInput(request) }], stopReason: 'deterministic-nexus-reasoning' })
     }
     if (NEXUS_DIRECT_ANSWERS === 'qwen') {
-      return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `nexus-qwen-answer-${Date.now()}`, name: 'qwen_reason', input: buildQwenToolInput(withoutNexusSegments(request)) }], stopReason: NEXUS_QWEN_ANSWER_STOP_REASON })
+      return nexusQwenHandoff(request, selected, choice.model)
     }
     return { success: false, error: classifyError(new Error('nexus-not-dispatched: the request reached the Nexus Intelligence provider without the nexus_reason tool, so no workflow was dispatched and GitHub Actions was never contacted.'), selected) }
   }
