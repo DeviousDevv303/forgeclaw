@@ -213,14 +213,6 @@ const isFailure = (content: string) => /^\s*\[(?:TOOL ERROR|GUARDIAN)/i.test(con
 function hasDegenerateArguments(input: Record<string, unknown>): boolean {
   return Object.values(input).some(value => typeof value === 'string' && /(\S{3,}?)\1{3,}/.test(value))
 }
-/** This turn's non-nexus_reason tool calls (Nexus's own calls) all came back as failures, and there was at least one. */
-function nexusToolCallsAllFailed(request: AIRequest): boolean {
-  const turn = currentTurnMessages(request)
-  const ids = new Set<string>()
-  for (const m of turn) if (m.role === 'assistant') for (const call of m.tool_calls ?? []) if (call.name !== 'nexus_reason' && call.name !== 'qwen_reason') ids.add(call.id)
-  const results = turn.filter(m => m.role === 'tool' && m.tool_call_id && ids.has(m.tool_call_id))
-  return results.length > 0 && results.every(m => isFailure(m.content))
-}
 
 /**
  * Picture chain: analyze_image (Qwen2-VL on Actions) -> its answer. The text model never sees
@@ -518,7 +510,8 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
       const turnMessages = currentTurnMessages(request)
       const qwenHasTurn = turnMessages.some(m => m.role === 'assistant' && m.tool_calls?.some(call => call.name === 'qwen_reason'))
       if (!qwenHasTurn) {
-        if (NEXUS_DIRECT_ANSWERS === 'qwen' && buildNexusTranscript(turnMessages).calls === 0) {
+        // A failed segment after Nexus's own tool calls goes to Qwen too (2026-12-14: Qwen renders every answer).
+        if (NEXUS_DIRECT_ANSWERS === 'qwen') {
           return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `nexus-qwen-answer-${Date.now()}`, name: 'qwen_reason', input: buildQwenToolInput(withoutNexusSegments(request)) }], stopReason: NEXUS_QWEN_ANSWER_STOP_REASON })
         }
         return { success: false, error: classifyError(new Error(failed.content.replace(/^\s*\[TOOL ERROR\]\s*/i, '').trim().slice(0, 500)), selected) }
@@ -588,7 +581,12 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
       // 2026-12-13: the same holds when every tool call Nexus made this turn failed — its text then rests on no evidence
       // (the closed-loop grade is for answers written from real tool results), so the answer is Qwen's. The failed call
       // stays in the turn, so the app's tool-failure notice still reports it.
-      if (NEXUS_DIRECT_ANSWERS === 'qwen' && (buildNexusTranscript(currentTurnMessages(request)).calls === 0 || nexusToolCallsAllFailed(request))) {
+      // 2026-12-14 (owner, after "Give me a declassified CIA document … elaborate" came back as Nexus's 6-token "Age",
+      // written from a context-trimmed segment after its own web_search): "even under the Nexus Intelligence provider,
+      // Qwen is supposed to lead and render that response either way … Nexus is listening." So every text answer is
+      // Qwen's, after Nexus's own tool calls too. Qwen reads the same verified tool results (buildQwenToolInput); Nexus
+      // keeps its tool decisions, which run and are recorded as before.
+      if (NEXUS_DIRECT_ANSWERS === 'qwen') {
         return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `nexus-qwen-answer-${Date.now()}`, name: 'qwen_reason', input: buildQwenToolInput(withoutNexusSegments(request)) }], stopReason: NEXUS_QWEN_ANSWER_STOP_REASON })
       }
       // Shown verbatim (the owner's order: Nexus alone), with a standing note so an incoherent answer to a

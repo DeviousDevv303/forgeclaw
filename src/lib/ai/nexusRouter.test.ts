@@ -159,7 +159,7 @@ describe('Nexus Intelligence router loop', () => {
     expect(answered).toMatchObject({ success: true, response: { stopReason: 'nexus-qwen-answer-complete', text: 'Hi there.' } })
   })
 
-  it('still surfaces a failed segment as an error after Nexus\'s own tool calls', async () => {
+  it('a failed segment after Nexus\'s own tool calls goes to Qwen, with the tool result (owner, 2026-12-14)', async () => {
     const result = await sendViaRouter({ model: 'nexus-run39', systemPrompt: '', tools: TOOLS, messages: [
       { role: 'user', content: 'read package.json' },
       { role: 'assistant', content: '', tool_calls: [{ id: 'b1', name: 'nexus_reason', input: { task: 'read package.json' } }] },
@@ -169,8 +169,11 @@ describe('Nexus Intelligence router loop', () => {
       { role: 'assistant', content: '', tool_calls: [{ id: 'b2', name: 'nexus_reason', input: {} }] },
       { role: 'tool', tool_call_id: 'b2', content: '[TOOL ERROR] nexus-dispatch failed: GitHub 404' },
     ] }, '', 'nexus-intelligence')
-    expect(result.success).toBe(false)
-    if (!result.success) expect(result.error.message).toContain('nexus-dispatch failed')
+    expect(result).toMatchObject({ success: true, response: { stopReason: NEXUS_QWEN_ANSWER_STOP_REASON } })
+    if (result.success) {
+      expect(result.response.toolCalls?.[0]?.name).toBe('qwen_reason')
+      expect(JSON.stringify(result.response.toolCalls?.[0]?.input)).toContain('forgeclaw')
+    }
   })
 
   it('dispatches when the offered tools are the ones the app offers the Nexus provider', async () => {
@@ -429,9 +432,8 @@ describe('Nexus Intelligence router loop', () => {
     if (result.success) expect(result.response.toolCalls?.[0]?.name).toBe('nexus_reason')
   })
 
-  it('cuts a repetition loop out of a Nexus answer, with the loop-cut marker visible', async () => {
-    // The Nexus answer return gets the same truncateRepetitionLoop protection the Qwen path has:
-    // the answer up to the loop is kept, the loop is cut, and the marker says so.
+  it('a looping Nexus answer after its own tool call is never shown: Qwen answers (owner, 2026-12-14)', async () => {
+    // Before 2026-12-14 this answer was shown as Nexus's own with the loop cut out; Qwen now writes every answer.
     const looped = '<|ev:verified|><|answer|>the market is closed today the market is closed today the market is closed today the market is closed today<|/answer|><|end|>'
     const request: AIRequest = {
       model: 'nexus-run39', systemPrompt: '', tools: TOOLS,
@@ -447,11 +449,8 @@ describe('Nexus Intelligence router loop', () => {
       ],
     }
     const result = await sendViaRouter(request, '', 'nexus-intelligence')
-    expect(result).toMatchObject({ success: true, response: { stopReason: 'nexus-synthesis-complete' } })
-    if (result.success) {
-      expect(result.response.text).toContain('[ForgeClaw cut the rest of this answer: the model fell into a repetition loop.]')
-      expect(result.response.text?.match(/the market is closed today/g)).toHaveLength(1)
-    }
+    expect(result).toMatchObject({ success: true, response: { stopReason: NEXUS_QWEN_ANSWER_STOP_REASON, text: '' } })
+    if (result.success) expect(result.response.toolCalls?.[0]?.name).toBe('qwen_reason')
   })
 
   it('names the un-run call at the loop cap instead of showing its JSON', async () => {
@@ -542,7 +541,7 @@ describe('Nexus text answers are written by Qwen while the seat says so', () => 
     }
   })
 
-  it('tool decisions stay with Nexus, and so does an answer after its own tool calls', async () => {
+  it('tool decisions stay with Nexus; the answer after its own tool calls is Qwen\'s (owner, 2026-12-14)', async () => {
     const call = await sendViaRouter(turn(CALL_SEGMENT), '', 'nexus-intelligence')
     expect(call).toMatchObject({ success: true, response: { stopReason: 'nexus-tool-call' } })
     const afterTool = await sendViaRouter({
@@ -557,8 +556,39 @@ describe('Nexus text answers are written by Qwen while the seat says so', () => 
         { role: 'tool', tool_call_id: 'b2', content: nexusResult('<|route:direct|><|ev:verified|><|answer|>The package is named forgeclaw.<|/answer|><|end|>', 'nexus-2') },
       ],
     }, '', 'nexus-intelligence')
-    expect(afterTool).toMatchObject({ success: true, response: { stopReason: 'nexus-synthesis-complete' } })
-    if (afterTool.success) expect(afterTool.response.text).toBe('The package is named forgeclaw.')
+    expect(afterTool).toMatchObject({ success: true, response: { stopReason: NEXUS_QWEN_ANSWER_STOP_REASON } })
+    if (afterTool.success) {
+      expect(afterTool.response.toolCalls?.[0]?.name).toBe('qwen_reason')
+      // Qwen reads the verified tool result Nexus fetched, not Nexus's segments.
+      const input = JSON.stringify(afterTool.response.toolCalls?.[0]?.input)
+      expect(input).toContain('github_read_file result')
+      expect(input).not.toContain('The package is named forgeclaw.')
+    }
+  })
+
+  it("owner's live turn 2026-12-14: Nexus searched, then wrote 6 tokens (\"Age\"); Qwen writes the answer from the search", async () => {
+    const ASK = 'Give me a declassified CIA document that you find most interesting. What and why, elaborate'
+    const SEARCH_CALL = '<|route:tool|><|call|>{"name":"web_search","arguments":{"query":"declassified CIA document"}}<|/call|>'
+    const messages: AIRequest['messages'] = [
+      { role: 'user', content: ASK },
+      { role: 'assistant', content: '', tool_calls: [{ id: 'b1', name: 'nexus_reason', input: {} }] },
+      { role: 'tool', tool_call_id: 'b1', content: nexusResult(SEARCH_CALL) },
+      { role: 'assistant', content: '', tool_calls: [{ id: 's1', name: 'web_search', input: { query: 'declassified CIA document' } }] },
+      { role: 'tool', tool_call_id: 's1', content: '1. Project MKUltra (CIA reading room) ...' },
+      { role: 'assistant', content: '', tool_calls: [{ id: 'b2', name: 'nexus_reason', input: {} }] },
+      { role: 'tool', tool_call_id: 'b2', content: nexusResult('<|route:direct|><|answer|>Age<|/answer|><|end|>', 'nexus-2') },
+    ]
+    const tools = [...TOOLS, { name: 'web_search', description: 'search', parameters: {} }]
+    const handoff = await sendViaRouter({ model: 'nexus-run39', systemPrompt: '', tools, messages }, '', 'nexus-intelligence')
+    expect(handoff).toMatchObject({ success: true, response: { stopReason: NEXUS_QWEN_ANSWER_STOP_REASON, text: '' } })
+    if (!handoff.success) return
+    expect(handoff.response.toolCalls?.[0]?.name).toBe('qwen_reason')
+    expect(JSON.stringify(handoff.response.toolCalls?.[0]?.input)).toContain('Project MKUltra')
+    const answered = await sendViaRouter({ model: 'nexus-run39', systemPrompt: '', tools, messages: [...messages,
+      { role: 'assistant', content: '', tool_calls: [{ id: 'q1', name: 'qwen_reason', input: {} }] },
+      { role: 'tool', tool_call_id: 'q1', content: '✓ Qwen/Qwen3-8B completed as qwen-1; checkpoint=qwen3-8b\n\nThe MKUltra files stand out because ...' },
+    ] }, '', 'nexus-intelligence')
+    expect(answered).toMatchObject({ success: true, response: { stopReason: 'nexus-qwen-answer-complete', text: 'The MKUltra files stand out because ...' } })
   })
 
   it("Qwen's answer reaches later Nexus prompts as conversation, without the note", () => {
