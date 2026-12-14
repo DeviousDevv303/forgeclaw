@@ -79,7 +79,8 @@ export interface QueryRunStep {
 
 export type QueryRunStatus = 'complete' | 'blocked' | 'error' | 'stopped'
 
-export interface QueryRunToolResult { name: string; ok: boolean; output: string }
+/** input: the call's arguments as JSON (bounded), so the app can record the call for the training trace. */
+export interface QueryRunToolResult { name: string; ok: boolean; output: string; input?: string }
 
 export interface QueryRunFinal {
   status: QueryRunStatus

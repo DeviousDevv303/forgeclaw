@@ -39,6 +39,17 @@ describe('buildLearningEvent', () => {
   })
 })
 
+describe('tool_steps (owner, 2026-12-14: an answer trains only with its tool trace)', () => {
+  it('a chat answer states how many tool calls ran, in metadata only, so the record identity does not change', () => {
+    const base = { channel: 'chat' as const, input: 'q', result: 'a', outcome: 'completed' as const, runtime: 'r', model: 'm', lineage: 'none' as const }
+    const withSteps = buildLearningEvent({ ...base, toolSteps: 1 })
+    expect(withSteps.metadata?.tool_steps).toBe('1')
+    expect(withSteps.context).toBe(buildLearningEvent(base).context)
+    expect(buildLearningEvent({ ...base, toolSteps: 0 }).metadata?.tool_steps).toBe('0')
+    expect(buildLearningEvent(base).metadata?.tool_steps).toBeUndefined()
+  })
+})
+
 describe('recordLearningEvent', () => {
   it('appends through the repository', async () => {
     const seen: unknown[] = []

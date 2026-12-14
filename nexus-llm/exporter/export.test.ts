@@ -10,7 +10,7 @@ import { CANDIDATE_PREFIX, CONVERGED_BY, RECORD_PREFIX, buildRows, classifyOutpu
 const tools = snapshot.tools as unknown as ToolSchema[]
 const notEvidenceTools = new Set(snapshot.notEvidenceTools)
 
-interface Ev { channel: 'chat' | 'tool'; input: string; result: string; outcome: string; tool?: string; run?: string; at: string; admittedBy?: string; noCandidate?: boolean; tamper?: boolean }
+interface Ev { channel: 'chat' | 'tool'; input: string; result: string; outcome: string; tool?: string; run?: string; at: string; admittedBy?: string; noCandidate?: boolean; tamper?: boolean; toolSteps?: string }
 function makeStore(events: Ev[]): StoreExport {
   const keys: Record<string, string> = {}
   for (const e of events) {
@@ -19,7 +19,7 @@ function makeStore(events: Ev[]): StoreExport {
     const integrity = integrityOf(base)
     if (!e.noCandidate) keys[`${CANDIDATE_PREFIX}candidate-${integrity}`] = JSON.stringify({
       id: `candidate-${integrity}`, corpusId: 'c', source: 's', content: e.result, timestamp: e.at, version: 1, recordType: 'learning_candidate', integrity, admissionStatus: 'candidate',
-      metadata: { channel: e.channel, outcome: e.outcome, ...(e.run ? { run: e.run } : {}) }, ...base, generatedResult: e.tamper ? e.result + ' (edited)' : e.result })
+      metadata: { channel: e.channel, outcome: e.outcome, ...(e.run ? { run: e.run } : {}), ...(e.toolSteps !== undefined ? { tool_steps: e.toolSteps } : {}) }, ...base, generatedResult: e.tamper ? e.result + ' (edited)' : e.result })
     keys[`${RECORD_PREFIX}knowledge-${integrity}`] = JSON.stringify({
       id: `knowledge-${integrity}`, corpusId: 'c', source: 's', content: e.result, timestamp: e.at, version: 2, recordType: 'knowledge', integrity, admissionStatus: 'approved',
       metadata: { input: e.input, runtime: 'test', model: 'synthetic', ...(e.admittedBy ? { admittedBy: e.admittedBy } : {}) } })
@@ -97,12 +97,40 @@ describe('evidence labels', () => {
   })
   it('direct answers are excluded by default and become not_verified when allowed', () => {
     expect(run([prompt({ outcome: 'completed' })]).rejected[0].reason).toBe('direct_answer_excluded_by_default')
-    const r = run([prompt({ outcome: 'completed' })], { allowDirect: true })
+    const r = run([prompt({ outcome: 'completed', toolSteps: '0' })], { allowDirect: true })
     expect(r.rows[0].transcript).toMatchObject({ route: 'direct', evidence: 'not_verified' })
   })
+
   it('classifies the same failure prefixes the app does, plus BLOCK', () => {
     for (const bad of ['[TOOL ERROR] x', '✗ failed', '[GUARDIAN BLOCKED] x', '[GUARDIAN REJECTED] x', '[GUARDIAN BLOCK] x']) expect(classifyOutput(bad)).toBe('error')
     expect(classifyOutput('ok')).toBe('ok')
+  })
+})
+
+// Owner, 2026-12-14: "a Qwen answer is never saved as a bare question-to-answer row without its search/tool steps. The row is
+// admitted only with the tool trace attached, or not admitted."
+describe('an answer written from a search trains only with the search attached', () => {
+  const ask = prompt({ input: 'Give me a declassified CIA document that you find most interesting. What and why, elaborate', result: 'The MKUltra files stand out because ...', outcome: 'completed', toolSteps: '1' })
+  const search = call({ input: 'web_search {"query":"declassified CIA document"}', tool: 'web_search', result: '1. Project MKUltra ...' })
+  const rows = (events: Ev[]) => [false, true].flatMap(allowDirect => run(events, { allowDirect }).rows)
+
+  it('with the search step admitted: one row, and it carries the search', () => {
+    const r = run([search, ask])
+    expect(r.rows).toHaveLength(1)
+    expect(r.rows[0].transcript.route).toBe('tool')
+    expect(r.rows[0].transcript.steps.map(s => s.call.name)).toEqual(['web_search'])
+  })
+  it('with the search step missing: no row, even when direct answers are allowed', () => {
+    expect(rows([ask])).toEqual([])
+    expect(run([ask], { allowDirect: true }).rejected[0].reason).toBe('tool_steps_missing')
+  })
+  it('a direct answer without the app\'s "no tool ran" count is never a row (it cannot be told from a missing trace)', () => {
+    expect(run([prompt({ outcome: 'completed' })], { allowDirect: true }).rejected[0].reason).toBe('direct_answer_unconfirmed')
+  })
+  it('never a bare row: every row from a run that searched has its steps', () => {
+    for (const events of [[ask], [search, ask], [call({ input: 'web_search {"query":"x', tool: 'web_search' }), ask]]) {
+      for (const row of rows(events)) expect(row.transcript.steps.length).toBeGreaterThan(0)
+    }
   })
 })
 

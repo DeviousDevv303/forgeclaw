@@ -153,7 +153,7 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
       if (deps.signal?.aborted) break
       const record = (output: string, ok: boolean, attemptInput: string) => {
         attempts.push({ name: call.name, input: attemptInput, ok })
-        results.push({ name: call.name, ok, output: excerpt(output, 4000) })
+        results.push({ name: call.name, ok, output: excerpt(output, 4000), input: JSON.stringify(call.input ?? {}).slice(0, 500) })
         toolMessages.push({ role: 'tool', content: output, tool_call_id: call.id })
       }
       const inputKey = JSON.stringify(call.input ?? {}, Object.keys(call.input ?? {}).sort())
