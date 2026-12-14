@@ -133,7 +133,7 @@ import { PROVIDERS, resolveInitialProvider } from './lib/modelProviders'
 import type { ProviderId } from './lib/modelProviders'
 import { RESPONSE_LANGUAGE_INSTRUCTIONS, withResponseLanguage } from './lib/responseLanguage'
 import { fetchDeployedBuild, isNewerBuildAvailable, type DeployedBuild } from './lib/buildFreshness'
-import type { AIMessage } from './lib/ai/types'
+import type { AIMessage, AIResponse } from './lib/ai/types'
 import { sendViaRouter, isQwenProvider, isNexusIntelligenceProvider, isResearchRequest, testProviderKey, corpusProvider, moonshotProvider, anthropicProvider, metaProvider, openrouterProvider, localInferenceProvider, providerSupportsTools } from './lib/ai/providerRouter'
 import { resolveAnthropicModel } from './lib/ai/providers/anthropicProvider'
 import { diagKeyFormat } from './lib/diagKeyFormat'
@@ -282,7 +282,7 @@ import { mcpToolsForMessage, refreshMcpTools } from './lib/mcp/mcpRuntime'
 import { readOwnerRelayKey } from './lib/githubAuth'
 import { useQueryRuns } from './lib/queryRunner/useQueryRuns'
 import { backgroundQueriesEnabled, backgroundRefusal, loadPendingRuns, pictureForBackground, setBackgroundQueriesEnabled, type PendingQueryRun } from './lib/queryRunner/client'
-import { newQueryRunId, QUERY_RUNNER_PROTOCOL, type QueryRunFinal, type QueryRunStep } from './lib/queryRunner/protocol'
+import { isCompletedRunStatus, newQueryRunId, QUERY_RUNNER_PROTOCOL, type QueryRunFinal, type QueryRunStep } from './lib/queryRunner/protocol'
 
 /** toolAttempts marker for a call that never ran because its arguments were cut off or malformed. */
 const TRUNCATED_ATTEMPT = '[truncated-arguments]'
@@ -314,6 +314,9 @@ interface Message {
   streaming?: boolean          // true while tokens are arriving
   plan?: string                // extracted PLAN: section for plan panel
   agentPhase?: AgentPhase      // current phase in the agent loop
+  // A Nexus Intelligence turn whose answer Qwen carried (owner, 2026-12-14), and why: countable from the turn record.
+  runStatus?: 'completed-with-fallback'
+  fallback?: { carrier: 'qwen'; reason: string }
   reportLedger?: SettledItem[] // numbered request: each item rendered, or named unavailable (requestLedger.ts)
   resumedAfterInterrupt?: boolean // user message: a re-run of a task the page died on
   resumeOf?: string            // interrupted reply: the user message RESUME re-runs
@@ -523,6 +526,7 @@ function buildMessageTrace(message: Message): string | undefined {
   const lines: string[] = []
   const hasExecutionDetails = Boolean(message.plan || message.toolResults?.length || message.reasoning?.steps?.length)
   if (message.agentPhase && hasExecutionDetails) lines.push(`Phase: ${message.agentPhase.replace('_', ' ')}`)
+  if (message.runStatus) lines.push(`Status: ${message.runStatus} (${message.fallback?.carrier ?? 'qwen'}: ${message.fallback?.reason ?? 'unknown'})`)
   if (message.plan) lines.push(`Plan:\n${message.plan}`)
   if (message.toolResults?.length) {
     lines.push('Tools:\n' + message.toolResults.map(result =>
@@ -1508,7 +1512,7 @@ function App() {
     onProgress: (run, text) => putRunBubble(run, { content: text, streaming: false, agentPhase: 'EXECUTION' }),
     onFinal: (run: PendingQueryRun, final: QueryRunFinal, steps: QueryRunStep[]) => {
       setBackgroundRunIds(ids => ids.filter(id => id !== run.runId))
-      const blocked = final.status !== 'complete'
+      const blocked = !isCompletedRunStatus(final.status)
       const notice = blocked ? `STATUS: ${final.status === 'stopped' ? 'STOPPED' : 'BLOCKED'}\n${final.notice}` : ''
       putRunBubble(run, {
         content: [final.text.trim(), notice].filter(Boolean).join('\n\n') || final.notice,
@@ -1516,7 +1520,8 @@ function App() {
         agentPhase: blocked ? 'BLOCKED' : 'COMPLETE',
         provider: final.provider,
         model: final.model,
-        trace: `Background run ${run.runId}: ${steps.length} steps.`,
+        trace: `Background run ${run.runId}: ${steps.length} steps${final.fallback ? `; ${final.status} (${final.fallback.carrier}: ${final.fallback.reason})` : ''}.`,
+        ...(final.status === 'completed-with-fallback' ? { runStatus: 'completed-with-fallback' as const, fallback: final.fallback } : {}),
         ...(final.imageUrl ? { imageUrl: final.imageUrl } : {}),
         toolResults: final.toolResults.map((r, i) => ({ toolCallId: `${run.runId}-${i}`, name: r.name, output: r.output, isError: !r.ok })),
       })
@@ -1527,7 +1532,7 @@ function App() {
       for (const result of final.toolResults) {
         void recordLearning({ channel: 'tool', input: `${result.name} ${result.input ?? '{}'}`, result: result.output, outcome: outcomeFromToolOutput(result.output), toolName: result.name, actor: 'agent', runId: learningRun })
       }
-      void logToCorpus(run.question, final.text, `${final.provider}:${final.model}`, { lineage: 'none', outcome: blocked ? 'failed' : 'completed', runId: learningRun, toolSteps: final.toolResults.length })
+      void logToCorpus(run.question, final.text, `${final.provider}:${final.model}`, { lineage: 'none', outcome: blocked ? 'failed' : 'completed', runId: learningRun, toolSteps: final.toolResults.length, ...(final.fallback ? { fallback: final.fallback.reason } : {}) })
     },
     onFailed: (run, message) => {
       setBackgroundRunIds(ids => ids.filter(id => id !== run.runId))
@@ -1807,7 +1812,7 @@ function App() {
     response: string,
     source: string,
     // Lineage is required: a chat turn that forgets it would be free to admit itself (Route C). Say 'none' when no Qwen text is in it.
-    event: { lineage: LearningLineage } & Partial<Pick<LearningEventInput, 'channel' | 'outcome' | 'toolName' | 'actor' | 'runId' | 'toolSteps'>>,
+    event: { lineage: LearningLineage } & Partial<Pick<LearningEventInput, 'channel' | 'outcome' | 'toolName' | 'actor' | 'runId' | 'toolSteps' | 'fallback'>>,
   ) => {
     setCorpus(prev => {
       const next = [...prev, { prompt, response, source, timestamp: new Date().toISOString() }]
@@ -1825,6 +1830,7 @@ function App() {
       origin,
       runId: event.runId,
       toolSteps: event.toolSteps,
+      fallback: event.fallback,
     })
   }
 
@@ -2899,6 +2905,8 @@ function App() {
       let resolvedProvider: string = activeProvider
       let resolvedModel = normalizedActiveModel
       let finalText = ''
+      // Set when the answer step is Qwen's for a Nexus Intelligence turn (the router's response.fallback).
+      let answerFallback: AIResponse['fallback']
       // The model's own reasoning on its last step (Kimi's thinking) becomes the reply's trace.
       let finalReasoning = ''
       let secondarySynthesisNotice = ''
@@ -3081,6 +3089,7 @@ function App() {
         }
         setDiagnostics(prev => ({ ...prev, lastRequestStatus: 'success', lastError: null, lastLatencyMs: latency }))
         const result = routerResult.response
+        if (!result.toolCalls?.length) answerFallback = result.fallback
         if (result.reasoningContent?.trim()) finalReasoning = result.reasoningContent.trim()
         resolvedProvider = result.provider === 'qwen' || result.provider === 'deepseek' ? 'qwen' : result.provider === 'corpus' ? 'corpus' : result.provider === 'moonshot' ? 'moonshot' : result.provider === 'muse' ? 'muse' : result.provider === 'openrouter' ? 'openrouter' : result.provider === 'local' ? 'local' : activeProvider
         if (result.provider === 'qwen' || result.provider === 'deepseek') source = 'cloud'
@@ -3387,7 +3396,7 @@ function App() {
       // A model's own reasoning (qwen_reason and the like) is not evidence; only real tool results make an answer 'verified'.
       const recordedOutcome = answerOutcome(completionPhase === 'BLOCKED', allToolResults)
       // toolSteps: the training exporter admits this answer only with that many tool events of the run attached.
-      await logToCorpus(promptText, settledLedger?.text || cleanText || cleanOutput(answerText), `${resolvedProvider}:${resolvedModel}`, { outcome: recordedOutcome, lineage: answerLineage(resolvedProvider, allToolResults), toolSteps: allToolResults.length })
+      await logToCorpus(promptText, settledLedger?.text || cleanText || cleanOutput(answerText), `${resolvedProvider}:${resolvedModel}`, { outcome: recordedOutcome, lineage: answerLineage(resolvedProvider, allToolResults), toolSteps: allToolResults.length, ...(answerFallback && completionPhase !== 'BLOCKED' ? { fallback: answerFallback.reason } : {}) })
       // Sync plan to ForgeOps + emit terminal event
       if (nextAction) emitForge({ type: 'PHASE_CHANGE', phase: 'NEXT_ACTION' })
       if (completionBlocked) emitForge({ type: 'MISSION_BLOCKED', reason: 'Repository evidence required, but no GitHub tool returned successfully' })
@@ -3420,7 +3429,7 @@ function App() {
         ?? buildMessageTrace({ id: msgId, role: 'assistant', content: messageContent, timestamp: Date.now(), plan, agentPhase: effectiveAgentPhase, toolResults: messageToolResults, reasoning: messageReasoning })
 
       setMessages(prev => prev.map(m => m.id === msgId
-        ? { ...m, content: messageContent, imageUrl: generatedImageUrl, plan, agentPhase: effectiveAgentPhase, reportLedger: settledLedger?.items, streaming: false, activeTags: tagsFound, thinking, trace: messageTrace, provider: resolvedProvider, model: resolvedModel, toolResults: messageToolResults, showReasoning: false, reasoning: messageReasoning }
+        ? { ...m, content: messageContent, imageUrl: generatedImageUrl, plan, agentPhase: effectiveAgentPhase, ...(answerFallback && effectiveAgentPhase !== 'BLOCKED' ? { runStatus: 'completed-with-fallback' as const, fallback: answerFallback } : {}), reportLedger: settledLedger?.items, streaming: false, activeTags: tagsFound, thinking, trace: messageTrace, provider: resolvedProvider, model: resolvedModel, toolResults: messageToolResults, showReasoning: false, reasoning: messageReasoning }
         : m
       ))
       setRequestStatus(completionBlocked || hasUnresolvedToolFailure || ledgerIncomplete ? 'blocked' : 'success')
@@ -4975,7 +4984,7 @@ function App() {
                         </div>
                       )}
                       {/* Message bubble — clean response only */}
-                      <div data-report-ledger={rawMsg.reportLedger ? JSON.stringify(rawMsg.reportLedger) : undefined} data-agent-phase={rawMsg.role === 'assistant' && !rawMsg.streaming ? rawMsg.agentPhase : undefined} style={{ maxWidth: '90%', padding: '12px 16px', borderRadius: '10px', background: msg.role === 'user' ? 'rgba(52, 211, 153, 0.9)' : 'rgba(18, 18, 18, 0.85)', color: msg.role === 'user' ? '#000' : '#ddd8cc', fontSize: msg.role === 'assistant' ? '15px' : '13px', lineHeight: '1.7', fontFamily: msg.role === 'assistant' ? "'Georgia', 'Times New Roman', serif" : 'inherit', fontStyle: msg.role === 'assistant' ? 'italic' : 'normal', border: msg.role === 'assistant' ? '1px solid rgba(40, 40, 40, 0.6)' : 'none', boxShadow: '0 2px 12px rgba(0,0,0,0.4)', width: msg.role === 'assistant' ? '100%' : undefined, minWidth: 0, boxSizing: 'border-box', overflowWrap: 'anywhere' }}>
+                      <div data-report-ledger={rawMsg.reportLedger ? JSON.stringify(rawMsg.reportLedger) : undefined} data-agent-phase={rawMsg.role === 'assistant' && !rawMsg.streaming ? rawMsg.agentPhase : undefined} data-run-status={rawMsg.runStatus} data-fallback-reason={rawMsg.fallback?.reason} style={{ maxWidth: '90%', padding: '12px 16px', borderRadius: '10px', background: msg.role === 'user' ? 'rgba(52, 211, 153, 0.9)' : 'rgba(18, 18, 18, 0.85)', color: msg.role === 'user' ? '#000' : '#ddd8cc', fontSize: msg.role === 'assistant' ? '15px' : '13px', lineHeight: '1.7', fontFamily: msg.role === 'assistant' ? "'Georgia', 'Times New Roman', serif" : 'inherit', fontStyle: msg.role === 'assistant' ? 'italic' : 'normal', border: msg.role === 'assistant' ? '1px solid rgba(40, 40, 40, 0.6)' : 'none', boxShadow: '0 2px 12px rgba(0,0,0,0.4)', width: msg.role === 'assistant' ? '100%' : undefined, minWidth: 0, boxSizing: 'border-box', overflowWrap: 'anywhere' }}>
                         {renderedImage && (msg.role === 'assistant' ? (
                           <div style={{ position: 'relative', display: 'block' }}>
                             <div

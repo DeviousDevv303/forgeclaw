@@ -77,7 +77,13 @@ export interface QueryRunStep {
   durationMs?: number
 }
 
-export type QueryRunStatus = 'complete' | 'blocked' | 'error' | 'stopped'
+/**
+ * completed-with-fallback: complete, and the answer is Qwen's for a Nexus Intelligence turn (owner, 2026-12-14: the turn
+ * record says Qwen carried it, so the fallback rate is countable from statuses). `fallback` on the final says why.
+ */
+export type QueryRunStatus = 'complete' | 'completed-with-fallback' | 'blocked' | 'error' | 'stopped'
+/** A finished run that delivered its answer. */
+export function isCompletedRunStatus(status: QueryRunStatus): boolean { return status === 'complete' || status === 'completed-with-fallback' }
 
 /** input: the call's arguments as JSON (bounded), so the app can record the call for the training trace. */
 export interface QueryRunToolResult { name: string; ok: boolean; output: string; input?: string }
@@ -87,6 +93,8 @@ export interface QueryRunFinal {
   text: string
   provider: string
   model: string
+  /** Who carried the answer when it is not the selected engine's own (status completed-with-fallback), and why. */
+  fallback?: { carrier: 'qwen'; reason: string }
   /** Why the run is not COMPLETE, in one line; empty when it is. */
   notice: string
   steps: number

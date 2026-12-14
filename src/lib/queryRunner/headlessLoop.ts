@@ -69,6 +69,8 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
   let model = request.model
   let finalText = ''
   let modelReportedBlocked = false
+  // Set when the answer is Qwen's for a Nexus Intelligence turn (the router's response.fallback).
+  let fallback: QueryRunFinal['fallback']
 
   const emit = async (step: Omit<QueryRunStep, 'n' | 'at'>) => {
     stepNo += 1
@@ -142,6 +144,7 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
     if (/STATUS:\s*BLOCKED/i.test(response.text || '')) modelReportedBlocked = true
     if (!calls.length) {
       finalText = response.text || ''
+      fallback = response.fallback
       break
     }
     if (response.text) finalText = response.text
@@ -237,5 +240,6 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
   if (unresolved) return finish('blocked', text, 'A requested tool execution failed and was not successfully resolved; the task was not accepted as complete.')
   if (!text.trim()) return finish('error', text, 'The run ended without an answer.')
   if (modelReportedBlocked) return finish('blocked', text, 'The agent reported BLOCKED.')
+  if (fallback) return { ...finish('completed-with-fallback', text, ''), fallback }
   return finish('complete', text, '')
 }

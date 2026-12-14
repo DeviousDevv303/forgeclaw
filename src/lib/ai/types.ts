@@ -63,6 +63,9 @@ export interface PrimaryReasoningDiagnostic {
   message: string
 }
 
+/** Why Qwen carried a Nexus Intelligence turn. */
+export type NexusFallbackReason = 'text-answer' | 'cut-off-call' | 'failed-segment' | 'garbled-call' | 'nexus-run-failed' | 'not-dispatched' | 'research'
+
 export interface AIResponse {
   text: string
   provider: string
@@ -73,6 +76,11 @@ export interface AIResponse {
   reasoningContent?: string
   /** OpenRouter's structured reasoning blocks, kept only to send back on the next tool-call turn. */
   reasoningDetails?: unknown[]
+  /**
+   * Set on an answer Qwen wrote for a Nexus Intelligence turn (owner, 2026-12-14: "Qwen rendering, Nexus learning"), with
+   * why Qwen took it. The run's status is then completed-with-fallback, so the fallback rate is countable from statuses.
+   */
+  fallback?: { carrier: 'qwen'; reason: NexusFallbackReason }
   diagnostics?: {
     primaryReasoning?: PrimaryReasoningDiagnostic
     secondarySynthesis?: SecondarySynthesisDiagnostic
