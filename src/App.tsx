@@ -192,6 +192,7 @@ import { extractThinking, DEFAULT_GUARDIAN_POSTURE, type GuardianPosture } from 
 import type { ToolCall, ToolResult } from './lib/forgeTools'
 import { takeGeneratedImage } from './lib/imageArtifact'
 import { directImageCaption } from './lib/imageCaption'
+import { historyContent } from './lib/historyHygiene'
 import { takeSuccessfulGeneratedImage } from './lib/generatedImageAttachment'
 import { imageDownloadName } from './lib/imageDownloadName'
 import { runSubAgent, toolsForCapability } from './lib/managedAgent'
@@ -2830,7 +2831,8 @@ function App() {
 
       const historyMessages: AIMessage[] = messages.slice(-24).flatMap(m =>
         m.role === 'user' || m.role === 'assistant'
-          ? [{ role: m.role, content: m.content, ...(m.role === 'user' && isSendableImage(m.imageUrl) ? { image_url: m.imageUrl } : {}) }]
+          // An earlier image reply's tool report is chrome, not conversation (historyHygiene.ts, owner report 2026-12-14).
+          ? [{ role: m.role, content: historyContent(m.role, m.content), ...(m.role === 'user' && isSendableImage(m.imageUrl) ? { image_url: m.imageUrl } : {}) }]
           : []
       )
       // Only project the minimum runtime state required for this request. Full
