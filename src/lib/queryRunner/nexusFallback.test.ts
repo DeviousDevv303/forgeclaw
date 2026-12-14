@@ -59,6 +59,40 @@ describe('Nexus Intelligence through the background runner: Qwen carries what Ne
     expect(final).toMatchObject({ status: 'completed-with-fallback', text: ANSWER, fallback: { reason: 'text-answer' } })
   })
 
+  // Owner, 2026-12-14: "fix the BLOCKED status when Qwen answers a failed Nexus run".
+  it('a Nexus run that fails outright is carried by Qwen: completed-with-fallback, not BLOCKED', async () => {
+    const execute = executor({ nexus_reason: ['[TOOL ERROR] Nexus Intelligence workflow failed: runner lost'], qwen_reason: [qwen(ANSWER)] })
+    const final = await runHeadlessLoop(REQUEST, { send, execute })
+    expect(names(execute)).toEqual(['nexus_reason', 'qwen_reason'])
+    expect(final).toMatchObject({ status: 'completed-with-fallback', text: ANSWER, fallback: { carrier: 'qwen', reason: 'nexus-run-failed' }, notice: '' })
+    // The failed Nexus step stays in the record.
+    expect(final.toolResults[0]).toMatchObject({ name: 'nexus_reason', ok: false })
+  })
+
+  it('a failed Nexus run after Nexus\'s own tool call is carried by Qwen too', async () => {
+    const CALL = '<|route:tool|><|call|>{"name":"web_search","arguments":{"query":"parallel realities"}}<|/call|>'
+    const execute = executor({
+      nexus_reason: [nexus(CALL), '[TOOL ERROR] Nexus Intelligence workflow failed: runner lost'],
+      web_search: ['1. Many-worlds interpretation - Wikipedia ...'],
+      qwen_reason: [qwen(ANSWER)],
+    })
+    const final = await runHeadlessLoop(REQUEST, { send, execute })
+    expect(names(execute)).toEqual(['nexus_reason', 'web_search', 'nexus_reason', 'qwen_reason'])
+    expect(final).toMatchObject({ status: 'completed-with-fallback', text: ANSWER, fallback: { reason: 'nexus-run-failed' } })
+  })
+
+  it('a failed real tool is still unresolved when Qwen answers: the completion rule is unchanged for it', async () => {
+    const CALL = '<|route:tool|><|call|>{"name":"web_search","arguments":{"query":"parallel realities"}}<|/call|>'
+    const execute = executor({
+      nexus_reason: [nexus(CALL), nexus('<|route:direct|><|answer|>Age<|/answer|><|end|>')],
+      web_search: ['[TOOL ERROR] web_search failed: upstream 503'],
+      qwen_reason: [qwen(ANSWER)],
+    })
+    const final = await runHeadlessLoop(REQUEST, { send, execute })
+    expect(final.status).toBe('blocked')
+    expect(final.notice).toContain('failed and was not successfully resolved')
+  })
+
   it('a genuinely unrecoverable turn (Qwen fails too) ends as a legible error, never an empty answer', async () => {
     const execute = executor({ nexus_reason: [nexus(CUT_OFF)], qwen_reason: ['[TOOL ERROR] Qwen/Qwen3-8B workflow failed: runner lost'] })
     const final = await runHeadlessLoop(REQUEST, { send, execute })

@@ -1,6 +1,7 @@
 // ForgeClaw — Copyright (c) 2026 DeviousDevv303 (Cristian). All Rights Reserved.
 // Proprietary source-available license. Commercial use requires written permission. See LICENSE.
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
+import { carriedByQwen } from './lib/ai/qwenCarried'
 import { FileUploadButton } from './components/FileUploadButton'
 import { NeuralNetworkBackground } from './components/NeuralNetworkBackground'
 import { ThroneBackdrop } from './components/ThroneBackdrop'
@@ -3358,6 +3359,8 @@ function App() {
       const hasUnresolvedToolFailure = allToolResults.some((result, failedIndex) => {
         if (!result.isError) return false
         if (imageDelivered && result.name !== 'generate_image' && result.name !== 'generateimage') return false
+        // A failed Nexus step that Qwen's answer carried is not unresolved (qwenCarried.ts).
+        if (carriedByQwen(allToolResults.map(r => ({ name: r.name, ok: !r.isError })), failedIndex, !!answerFallback)) return false
         const failedAttempt = toolAttempts[failedIndex]
         return !allToolResults.some((laterResult, laterIndex) =>
           laterIndex > failedIndex &&

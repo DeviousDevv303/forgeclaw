@@ -10,6 +10,7 @@
 //
 // Everything outside is injected (router, executor, clock, step sink), so the loop is tested without a network.
 
+import { carriedByQwen } from '../ai/qwenCarried'
 import type { AIMessage, AIRequest, AIResponse, AIError, AIToolCall } from '../ai/types'
 import { isModelChosen, isRouterIssued, repeatedCallLimit, toolCallRefusal, truncatedToolCallResult } from '../toolExposure'
 import { checkGithubReadArgs } from '../githubArgCheck'
@@ -233,7 +234,8 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
   if (deps.signal?.aborted) return finish('stopped', cleanOutput(finalText), 'The run was stopped before it finished.')
   const text = cleanOutput(finalText)
   // The browser loop's completion rule (App.tsx hasUnresolvedToolFailure / completionBlocked).
-  const unresolved = attempts.some((attempt, i) => !attempt.ok && !attempts.some((later, j) =>
+  // A failed Nexus step that Qwen's answer carried is not unresolved (qwenCarried.ts): the run is completed-with-fallback.
+  const unresolved = attempts.some((attempt, i) => !attempt.ok && !carriedByQwen(attempts, i, !!fallback) && !attempts.some((later, j) =>
     j > i && later.ok && later.name === attempt.name && (attempt.input === TRUNCATED_ATTEMPT || later.input === attempt.input)))
   const evidenceMissing = !!deps.requiresRepositoryEvidence && !hasSuccessfulRepositoryEvidence(attempts.map(a => ({ name: a.name, isError: !a.ok })))
   if (evidenceMissing) return finish('blocked', text, 'Repository evidence was not obtained from an actual GitHub tool result; the answer was not accepted as complete.')
