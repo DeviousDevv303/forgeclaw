@@ -95,6 +95,33 @@ html[data-platform="android"] {
   border-radius: 2px;
 }
 
+/* Narrow iPhones of ANY height (<=430px wide): the short-screen block below only fires
+   when the visible height is <=720px, so taller small iPhones (375x812, 390x844) got the
+   full desktop-weight chrome — the header controls wrapped into a ragged stack and
+   squeezed the chat (2026-12-13, Papas's iPhone 13 in Guymon). Scoped to iOS on the
+   owner's word — "configure it to iOS... make sure it doesn't mess up the rest of ours" —
+   so Android and desktop keep exactly the layout they already had. Compact by width
+   alone: the header controls take one deliberate full-width row under the title and wrap
+   tidily from there, tabs and main padding slim down, and the composer editor gives back
+   ~28px of height. The height-gated extras (guardian line, footer subtitle) stay in the
+   short-screen block — tall phones have the room for them. The last two rules are the
+   second half of the same report ("he could barely even scroll up and down"): vertical
+   drags on the message list are scroll gestures (pan-y + momentum scrolling), and the
+   header / tab perch no longer turn a drag into a text selection. Message text itself
+   stays selectable — the owner's Copy flow depends on it. */
+@media (max-width: 430px) {
+  html[data-platform="ios"] .fc-header { padding: 6px 10px !important; gap: 6px 8px !important; }
+  html[data-platform="ios"] .fc-header > div:last-child { flex: 1 1 100% !important; justify-content: flex-start !important; row-gap: 6px !important; }
+  html[data-platform="ios"] .fc-header > div:last-child button { padding: 4px 8px !important; font-size: 9px !important; }
+  html[data-platform="ios"] .fc-header select { padding: 3px 5px !important; }
+  html[data-platform="ios"] .fc-main { padding: 10px !important; }
+  html[data-platform="ios"] [data-spider-perch] { padding-top: 7px !important; padding-bottom: 7px !important; min-height: 36px !important; }
+  html[data-platform="ios"] .fc-composer-editor { min-height: 64px !important; }
+  html[data-platform="ios"] .fc-composer-input { min-height: 60px !important; }
+  html[data-platform="ios"] .fc-messages { touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+  html[data-platform="ios"] .fc-header, html[data-platform="ios"] [data-spider-perch] { -webkit-user-select: none; user-select: none; }
+}
+
 /* Short phone screens (iPhone SE in Safari: ~375x548 CSS px once Safari's bars take their
    share). Header, guardian line and the Colorado footer were eating ~60% of the height and
    left a ~1-inch chat window (2026-12-10, Giselle's SE). Tighten the chrome around the
