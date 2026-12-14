@@ -16,6 +16,7 @@ import { checkGithubReadArgs } from '../githubArgCheck'
 import { isToolFailureOutput } from '../toolOutcome'
 import { hasSuccessfulRepositoryEvidence } from '../codingAgentRuntime'
 import { cleanOutput } from '../cleanOutput'
+import { parseManualToolCalls, stripToolSyntax, toToolCalls } from '../ai/manualToolMode'
 import { directImageCaption } from '../imageCaption'
 import { compactToolHistory } from '../historyCompaction'
 import { describeCorrections, recordCorrections, reviewToolCall, withNextStep, type ExpertToolDef } from '../toolExperts'
@@ -113,6 +114,17 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
     // Tool-call experts (toolExperts/): each call is corrected before it is guarded, run, logged or kept in the history.
     const expertRefusals = new Map<string, string>()
     const expertNotes = new Map<string, string>()
+    // A model without native function calling writes its call as text (the manual tool protocol, manualToolMode.ts).
+    // The page runs that call (App.tsx parseManualToolCalls); the runner returned it as the answer instead, so
+    // "Generate me Mexican Spiderman" ended on a raw {"name":"web_search",...} block (owner, 2026-12-14).
+    // Only offered tools are taken from text; the call then goes through the same experts, guards and dispatcher.
+    if (!response.toolCalls?.length && response.text && response.stopReason !== 'clean-fallback-no-tools') {
+      const manual = parseManualToolCalls(response.text).filter(action => offered.has(action.toolName))
+      if (manual.length) {
+        response.toolCalls = toToolCalls(manual)
+        response.text = stripToolSyntax(response.text)
+      }
+    }
     const calls = (response.toolCalls ?? []).map(call => {
       if (call.parseError) return call
       const verdict = reviewToolCall(call, { tools: request.tools as unknown as ExpertToolDef[], offered, owner: request.owner, repo: request.repo })

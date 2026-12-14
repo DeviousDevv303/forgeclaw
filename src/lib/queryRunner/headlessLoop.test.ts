@@ -125,6 +125,24 @@ describe('headless query loop', () => {
     expect(final.text).not.toMatch(/Invocation|Enhanced prompt|Run:/)
   })
 
+  it('runs a tool call the model wrote as text, as the page does, instead of returning the raw block (owner, 2026-12-14)', async () => {
+    const raw = '{"name": "web_search", "arguments": {"query": "Mexican Spiderman character design", "count": 5}}'
+    const send = scripted(reply({ text: raw, stopReason: 'stop' }), reply({ text: 'Here is what I found.' }))
+    const execute = vi.fn(async () => '1. Spider-Man (Miguel O\'Hara) ...')
+    const final = await runHeadlessLoop(REQUEST, { send, execute })
+    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ name: 'web_search', input: { query: 'Mexican Spiderman character design', count: 5 } }))
+    expect(final.status).toBe('complete')
+    expect(final.text).toBe('Here is what I found.')
+    expect(final.text).not.toContain('"name"')
+  })
+
+  it('a text call to a tool this turn did not offer stays text and is never run', async () => {
+    const raw = '```tool_call\n{"name":"github_delete_file","arguments":{"path":"x"}}\n```'
+    const execute = vi.fn()
+    await runHeadlessLoop(REQUEST, { send: scripted(reply({ text: raw, stopReason: 'stop' })), execute })
+    expect(execute).not.toHaveBeenCalled()
+  })
+
   it('corrects a call with the tool-call experts before it runs (read_file + file → github_read_file + path)', async () => {
     const withSchema = { ...REQUEST, tools: [{ name: 'github_read_file', description: '', parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] } }] }
     const send = scripted(reply({ toolCalls: [call('read_file', { file: './package.json' })], stopReason: 'tool_use' }), reply({ text: 'ok' }))
