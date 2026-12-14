@@ -32,17 +32,53 @@ describe('Nexus Intelligence router loop', () => {
     }
   })
 
-  it('refuses research requests instead of presenting an ungrounded Nexus answer as research', async () => {
-    const request: AIRequest = {
-      model: 'nexus-run39', systemPrompt: '', tools: TOOLS,
-      messages: [{ role: 'user', content: 'Lets do some research into that new human like AI from Nuance Labs' }],
-    }
-    const result = await sendViaRouter(request, '', 'nexus-intelligence')
-    expect(result.success).toBe(false)
-    if (!result.success) {
-      expect(result.error.message).toContain('not a reliable research or web-search model')
-      expect(result.error.message).toContain('no findings are verified')
-    }
+  describe('a research request under Nexus is answered by Qwen from sources, never refused (owner, 2026-12-14)', () => {
+    const ASK = 'Lets do some research into that new human like AI from Nuance Labs'
+    const QWEN_DONE = '✓ Qwen/Qwen3-8B completed as qwen-1; checkpoint=qwen3-8b\n\nNuance Labs builds ... [1]'
+    const send = (messages: AIRequest['messages']) => sendViaRouter({ model: 'nexus-run39', systemPrompt: '', tools: TOOLS, messages }, '', 'nexus-intelligence')
+    const step = (id: string, name: string, content: string): AIRequest['messages'] => [
+      { role: 'assistant', content: '', tool_calls: [{ id, name, input: {} }] },
+      { role: 'tool', tool_call_id: id, content },
+    ]
+
+    it('Nexus is asked first: it keeps the tool decision', async () => {
+      const result = await send([{ role: 'user', content: ASK }])
+      expect(result).toMatchObject({ success: true, response: { stopReason: 'deterministic-nexus-reasoning' } })
+      if (result.success) expect(result.response.toolCalls?.[0]?.name).toBe('nexus_reason')
+    })
+
+    it('Nexus answered without a search: deep research runs, then Qwen answers from it', async () => {
+      const base: AIRequest['messages'] = [{ role: 'user', content: ASK }, ...step('b1', 'nexus_reason', nexusResult('<|route:direct|><|answer|>Age<|/answer|><|end|>'))]
+      const research = await send(base)
+      expect(research).toMatchObject({ success: true, response: { stopReason: 'deterministic-deep-research', provider: 'nexus-intelligence' } })
+      if (!research.success) return
+      expect(research.response.toolCalls?.[0]).toMatchObject({ name: 'deep_research', input: { question: ASK } })
+      const withSources = [...base, ...step('r1', 'deep_research', '[1] Nuance Labs launches ... https://example.com/a')]
+      const handoff = await send(withSources)
+      expect(handoff).toMatchObject({ success: true, response: { stopReason: NEXUS_QWEN_ANSWER_STOP_REASON } })
+      if (!handoff.success) return
+      expect(JSON.stringify(handoff.response.toolCalls?.[0]?.input)).toContain('Nuance Labs launches')
+      const answered = await send([...withSources, ...step('q1', 'qwen_reason', QWEN_DONE)])
+      expect(answered).toMatchObject({ success: true, response: { stopReason: 'nexus-qwen-answer-complete', text: 'Nuance Labs builds ... [1]' } })
+      if (answered.success) expect(answered.response.text).not.toContain('not a reliable research')
+    })
+
+    it('Nexus searched itself: Qwen answers from that search, with no second look-up', async () => {
+      const search = '<|route:tool|><|call|>{"name":"web_search","arguments":{"query":"Nuance Labs human like AI"}}<|/call|>'
+      const result = await send([{ role: 'user', content: ASK }, ...step('b1', 'nexus_reason', nexusResult(search)),
+        ...step('s1', 'web_search', '1. Nuance Labs unveils ...'), ...step('b2', 'nexus_reason', nexusResult('<|route:direct|><|answer|>Age<|/answer|><|end|>', 'nexus-2'))])
+      expect(result).toMatchObject({ success: true, response: { stopReason: NEXUS_QWEN_ANSWER_STOP_REASON } })
+      if (result.success) expect(JSON.stringify(result.response.toolCalls?.[0]?.input)).toContain('Nuance Labs unveils')
+    })
+
+    it('deep research found nothing: one web search, and nothing found at all ends honestly, not from memory', async () => {
+      const base: AIRequest['messages'] = [{ role: 'user', content: ASK }, ...step('b1', 'nexus_reason', nexusResult('<|route:direct|><|answer|>Age<|/answer|><|end|>')),
+        ...step('r1', 'deep_research', '[TOOL ERROR] deep_research: no readable sources')]
+      const fallback = await send(base)
+      expect(fallback).toMatchObject({ success: true, response: { stopReason: 'deterministic-research-web-fallback' } })
+      const none = await send([...base, ...step('w1', 'web_search', 'No results for "x"')])
+      expect(none).toMatchObject({ success: true, response: { stopReason: 'deterministic-research-no-sources' } })
+    })
   })
 
   it('turns a call segment into a normal app tool call', async () => {
