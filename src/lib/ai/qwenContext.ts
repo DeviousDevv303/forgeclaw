@@ -1,3 +1,4 @@
+import { historyContent } from '../historyHygiene'
 import { corpusRepository, distinctiveWords, formatCorpusContext, recordRelevantToTask, type CorpusRecord } from '../corpus'
 import { nexusGuidanceForQwen } from '../nexusGuidance'
 import { DEFAULT_PROVIDER } from '../providerDefaults'
@@ -100,7 +101,7 @@ export function formatQwenConversation(prior: ReadonlyArray<{ role: string; cont
     if (m.role === 'assistant' && CHECKPOINT_ALONE_NOTE.test(m.content)) continue
     const raw = m.role === 'user'
       ? extractOriginalQwenTask(m.content)
-      : m.content.replace(/\s*[—–-]+\s*ForgeClaw\s*$/i, '').replace(ATTRIBUTION_NOTE, '').trim()
+      : historyContent('assistant', m.content).replace(/\s*[—–-]+\s*ForgeClaw\s*$/i, '').replace(ATTRIBUTION_NOTE, '').trim()
     if (!raw) continue
     const text = raw.length > MAX_CONVERSATION_MESSAGE_CHARS ? `${raw.slice(0, MAX_CONVERSATION_MESSAGE_CHARS)} […]` : raw
     const line = `${m.role === 'user' ? 'User' : 'Assistant'}: ${text}`
