@@ -1,4 +1,5 @@
 // ForgeClaw — Qwen/Qwen3-8B via GitHub Actions (provider id 'qwen') is the canonical reasoning runtime.
+import { referenceImageAsk } from '../followUpResolver'
 import { ATTACHED_IMAGE } from '../imageInput'
 import { VISION_MODEL_LABEL } from '../visionInput'
 import type { AIRequest, AIResponse, AIError, AIMessage, NexusFallbackReason } from './types'
@@ -174,6 +175,12 @@ const RESEARCH_INTENT_RE = /\b(?:deep research|research|investigate|look into|fi
 function redrawAskFor(request: AIRequest, lastUser: AIMessage): ImageAsk | undefined {
   const before = request.messages.slice(0, request.messages.lastIndexOf(lastUser))
   return redrawImageAsk(before.filter(m => m.role === 'user' ? isTaskUserMessage(m) : m.role === 'assistant'), lastUser.content) ?? undefined
+}
+
+/** "Generate image of it": the subject is resolved from the conversation (followUpResolver.ts), as a redraw is. */
+function referenceAskFor(request: AIRequest, lastUser: AIMessage): ImageAsk | undefined {
+  const before = request.messages.slice(0, request.messages.lastIndexOf(lastUser))
+  return referenceImageAsk(before.filter(m => m.role === 'user' ? isTaskUserMessage(m) : m.role === 'assistant'), lastUser.content) ?? undefined
 }
 
 function latestUserTask(request: AIRequest): string {
@@ -456,7 +463,8 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
   // from the conversation (imageRedraw.ts) and then goes the same way as an image request. Before this it reached the
   // Nexus language model, which answered with a garbled spawn_agent call.
   const imageRequested = Boolean(lastUser && isImageGenerationRequest(lastUser.content))
-  const redraw = lastUser && !imageRequested ? redrawAskFor(request, lastUser) : undefined
+  // A picture of "it" (owner, 2026-12-14) goes the redraw's way: drawn from what the conversation says "it" is.
+  const redraw = lastUser && !imageRequested ? redrawAskFor(request, lastUser) : lastUser ? referenceAskFor(request, lastUser) : undefined
   const researchStep = imageRequested || redraw ? nextImageResearchStep(request, choice.model, selected, redraw) : undefined
   if (researchStep) return researchStep
   // A turn where Nexus was already asked (a session from before this order) keeps the guarantee path below, so a call the

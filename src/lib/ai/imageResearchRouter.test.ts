@@ -221,3 +221,26 @@ describe.each([['nexus-intelligence', 'nexus-run39'], ['qwen', 'qwen3-8b']] as c
     }
   })
 })
+
+// Owner, 2026-12-14: "Generate image of it" drew the words "Generate image of it" (Generate Image 49247665133).
+describe.each([['nexus-intelligence', 'nexus-run39'], ['qwen', 'qwen3-8b']] as const)('a picture of "it" under %s', (provider, model) => {
+  const BEFORE: AIRequest['messages'] = [
+    { role: 'user', content: 'The sonic weapon the US used it in Venezuela. it literally caused Havana Syndrome' },
+    { role: 'assistant', content: 'The device described is a directed-energy or acoustic weapon: a dish-shaped emitter that focuses pulsed energy.' },
+  ]
+  const ASK = { role: 'user' as const, content: 'Generate image of it' }
+  it('looks up and draws what "it" refers to', async () => {
+    const first = await sendViaRouter({ model, systemPrompt: '', tools: TOOLS, messages: [...BEFORE, ASK] }, '', provider)
+    expect(first).toMatchObject({ success: true, response: { stopReason: 'deterministic-image-research' } })
+    const drawn = await sendViaRouter({ model, systemPrompt: '', tools: TOOLS, messages: [...BEFORE, ASK,
+      { role: 'assistant', content: '', tool_calls: [{ id: 'deterministic-image-research-1', name: 'web_search', input: { query: 'x' } }] },
+      { role: 'tool', tool_call_id: 'deterministic-image-research-1', content: SEARCH_RESULT }] }, '', provider)
+    expect(drawn.success).toBe(true)
+    if (!drawn.success) return
+    const prompt = String(drawn.response.toolCalls?.[0]?.input.prompt)
+    expect(drawn.response.toolCalls?.[0]?.name).toBe('generate_image')
+    expect(prompt).toMatch(/sonic weapon/)
+    expect(prompt).toMatch(/dish-shaped emitter/)
+    expect(prompt).not.toMatch(/^Generate image of it/)
+  })
+})
