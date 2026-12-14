@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { detectBestProvider, getBestProvider, providers, sendViaRouter } from './providerRouter'
+import { detectBestProvider, getBestProvider, NEXUS_QWEN_ANSWER_STOP_REASON, providers, sendViaRouter } from './providerRouter'
 import type { AIRequest } from './types'
 import { buildRuntimeRequestContext } from '../codingAgentRuntime'
 
@@ -256,17 +256,21 @@ describe('provider router', () => {
       expect(result.response.toolCalls?.[0]?.name).toBe('write_file')
     })
 
-    it('errors with the original message after exactly the bounded retries', async () => {
-      // Initial segment + 2 re-requests, all truncated: the step closes as error.
+    it('after exactly the bounded retries, Qwen writes the answer instead of a BLOCKED turn (owner, 2026-12-14)', async () => {
+      // Initial segment + 2 re-requests, all truncated: no fourth Nexus dispatch, and no error.
       const result = await sendViaRouter(requestWithSegments([truncatedSegment, truncatedSegment, truncatedSegment]), '', 'nexus-intelligence')
-      expect(result.success).toBe(false)
-      if (!result.success) expect(result.error.message).toBe('Nexus Intelligence produced a tool call that did not finish (its segment ended mid-call), so there is no answer to show.')
+      if (!result.success) throw new Error(`expected the Qwen handoff, got error: ${result.error.message}`)
+      expect(result.response.stopReason).toBe(NEXUS_QWEN_ANSWER_STOP_REASON)
+      expect(result.response.toolCalls?.map(call => call.name)).toEqual(['qwen_reason'])
+      // The partial call is never handed to the app.
+      expect(result.response.toolCalls?.some(call => call.name === 'write_file')).toBe(false)
     })
 
-    it('does not retry a non-truncation failure', async () => {
+    it('does not retry a non-truncation failure: Qwen answers', async () => {
       const result = await sendViaRouter(requestWithSegments(['[NEXUS RUN FAILED] checkpoint sha256 mismatch']), '', 'nexus-intelligence')
-      expect(result.success).toBe(false)
-      if (!result.success) expect(result.error.message).toContain('checkpoint sha256 mismatch')
+      if (!result.success) throw new Error(`expected the Qwen handoff, got error: ${result.error.message}`)
+      expect(result.response.stopReason).toBe(NEXUS_QWEN_ANSWER_STOP_REASON)
+      expect(result.response.toolCalls?.map(call => call.name)).toEqual(['qwen_reason'])
     })
 
     it('starts a fresh retry budget for a truncation after completed work', async () => {
