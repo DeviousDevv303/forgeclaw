@@ -597,12 +597,15 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
         // NEXUS_MAX_SEGMENT_RETRIES. The re-dispatch rebuilds the same dispatch input
         // (the transcript holds only completed calls, so nothing about the step
         // changes), and its stopReason makes the send loop record the step as a
-        // `retry-segment` ledger step. Only exhausted retries close the step as
-        // `error`, with the original message.
+        // `retry-segment` ledger step.
         if (parsed.truncatedCall && request.tools?.some(t => t.name === 'nexus_reason')
           && trailingTruncatedNexusSegments(request) <= NEXUS_MAX_SEGMENT_RETRIES) {
           return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `retry-nexus-${Date.now()}`, name: 'nexus_reason', input: buildNexusToolInput(request) }], stopReason: NEXUS_SEGMENT_RETRY_STOP_REASON })
         }
+        // 2026-12-14 (owner's live turn "… about parallel realities": three cut-off segments ended as STATUS: BLOCKED,
+        // "Fix that please"): Qwen writes every answer under Nexus Intelligence, so a segment Nexus could not finish, after
+        // the bounded retries, or any other failed segment, hands the answer to Qwen instead of ending the turn.
+        if (NEXUS_DIRECT_ANSWERS === 'qwen') return nexusQwenHandoff(request, selected, choice.model)
         return { success: false, error: classifyError(new Error(parsed.message), selected) }
       }
       if (parsed.kind === 'call') {
