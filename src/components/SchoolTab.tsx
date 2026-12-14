@@ -1,4 +1,4 @@
-// ForgeClaw — School tab (2026-12-10). Practice cards for the kids: Layla (1st grade) and Giselle (4th grade).
+// ForgeClaw — School tab (2026-12-10). Practice cards for the kids: Layla (1st grade), Giselle (4th grade) and Papas (4th grade, added 2026-12-13).
 // "Who's playing?" is asked once per device (fc_school_profile). Big tap-to-answer cards, instant friendly
 // feedback, per-kid per-subject adaptive level, and a Progress view for the owner. Everything stays on the device.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
