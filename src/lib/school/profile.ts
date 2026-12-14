@@ -6,6 +6,7 @@ export const PROFILE_KEY = 'fc_school_profile'
 export const ROSTER: readonly Player[] = [
   { id: 'layla', name: 'Layla', grade: 1, gradeLabel: '1st grade' },
   { id: 'giselle', name: 'Giselle', grade: 4, gradeLabel: '4th grade' },
+  { id: 'papas', name: 'Papas', grade: 4, gradeLabel: '4th grade' },
 ]
 
 export function playerById(id: unknown): Player | null {

@@ -56,7 +56,7 @@ export interface SubjectStats {
   lastPlayed: number
 }
 
-export type PlayerId = 'layla' | 'giselle'
+export type PlayerId = 'layla' | 'giselle' | 'papas'
 
 export interface Player {
   id: PlayerId

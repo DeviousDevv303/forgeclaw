@@ -226,7 +226,7 @@ describe('profile + stats persistence', () => {
   beforeEach(() => { localStorage.clear(); vi.restoreAllMocks() })
 
   it('roster is Layla 1st grade and Giselle 4th grade; the choice is saved under fc_school_profile', () => {
-    expect(ROSTER.map(p => [p.id, p.grade])).toEqual([['layla', 1], ['giselle', 4]])
+    expect(ROSTER.map(p => [p.id, p.grade])).toEqual([['layla', 1], ['giselle', 4], ['papas', 4]])
     expect(loadProfile()).toBeNull()
     expect(saveProfile('giselle')).toBe(true)
     expect(localStorage.getItem(PROFILE_KEY)).toBe('giselle')
