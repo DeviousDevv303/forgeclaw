@@ -12,6 +12,31 @@ const DRAW_IMPERATIVE = /^(?:(?:hey|ok|okay)\b[\s,]*)?(?:(?:please|pls|can you|c
 // Spanish (the app ships an es locale): "hazme una imagen de", "crea un dibujo de", "dibuja un perro".
 const SPANISH = /\b(?:hazme|haz|crea|creame|créame|genera|generame|genérame|dibuja|dibújame|dibujame|pinta|píntame|pintame)\b.{0,60}\b(?:imagen|imágenes|dibujo|foto|fotografía|ilustración|retrato|logo|fondo de pantalla)\b|^(?:(?:por favor|puedes)\s+)*(?:dibuja|dibújame|dibujame|pinta|píntame|pintame)\b/i
 
+// "Generate me Mexican Spiderman" (owner, 2026-12-14): "generate me" or "make me" followed by a short name, and nothing
+// else, asks for a picture of it, Background ON or OFF. The whole message is the request (at most five words after "me"),
+// so a longer sentence stays with the model. Text, code and documents stay with the model (the owner's list, plus more
+// words of the same kind), as do a pronoun or "your version" (a redraw, imageRedraw.ts, needs the conversation's picture)
+// and "make me <feeling>" ("make me laugh"), which is not a thing to draw.
+const GENERATE_ME = /^(?:(?:hey|ok|okay)\b[\s,]*)?(?:(?:please|pls|can you|could you|would you|will you)\s+)*(?:generate|make)\s+(?:me|us)\s+(?:an?\s+|the\s+|some\s+)?([a-z0-9][\w'-]*(?:\s+[a-z0-9][\w'-]*){0,4})\s*[.!?]*$/i
+const GENERATE_ME_TEXT = new RegExp(`\\b(?:${[
+  // the owner's list
+  'report', 'list', 'password', 'code', 'script', 'email', 'summary', 'plan', 'story', 'poem', 'essay', 'table', 'file', 'name', 'idea',
+  // more text, code and documents
+  'program', 'app', 'website', 'site', 'function', 'query', 'regex', 'spreadsheet', 'document', 'doc', 'pdf', 'letter', 'message', 'text',
+  'tweet', 'post', 'caption', 'title', 'bio', 'resume', 'outline', 'article', 'blog', 'paragraph', 'sentence', 'description', 'prompt',
+  'question', 'quiz', 'answer', 'response', 'reply', 'joke', 'song', 'lyrics', 'recipe', 'quote', 'schedule', 'workout', 'routine',
+  'number', 'username', 'key', 'token', 'uuid', 'json', 'csv', 'sql', 'html', 'readme', 'note', 'notes', 'speech',
+  // a pronoun or a redraw: the subject is in the conversation, not in the message
+  'it', 'that', 'this', 'one', 'them', 'those', 'these', 'something', 'anything', 'your', 'ur', 'version', 'take', 'copy',
+  // "make me <feeling or state>", and things to make rather than draw
+  'laugh', 'smile', 'cry', 'happy', 'sad', 'rich', 'proud', 'feel', 'better', 'money', 'sandwich', 'coffee', 'breakfast', 'lunch', 'dinner', 'food', 'drink',
+].join('|')})s?\\b`, 'i')
+
+function isGenerateMeRequest(text: string): boolean {
+  const match = GENERATE_ME.exec(text)
+  return Boolean(match && !GENERATE_ME_TEXT.test(match[1]))
+}
+
 // Someone else's ask, relayed: "Layla wants a picture of the family", "my son needs a drawing of a dragon".
 const THIRD_PERSON_ASK = '(?:wants|needs|would\\s+like|asked\\s+for|asks\\s+for)'
 
@@ -27,6 +52,7 @@ export function isImageGenerationRequest(text: string): boolean {
     || new RegExp(`\\b${THIRD_PERSON_ASK}\\s+${IMAGE_NOUNS}\\s+of\\b`, 'i').test(normalized)
     || DRAW_IMPERATIVE.test(normalized)
     || SPANISH.test(normalized)
+    || isGenerateMeRequest(normalized)
 }
 
 // Everything from the first runtime envelope block onward is application

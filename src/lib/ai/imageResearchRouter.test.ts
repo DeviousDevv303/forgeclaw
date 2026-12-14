@@ -195,3 +195,29 @@ describe.each([['nexus-intelligence', 'nexus-run39'], ['qwen', 'qwen3-8b']] as c
     expect(call?.name === 'generate_image' && call.id.startsWith('direct-image-')).toBe(false)
   })
 })
+
+// Owner, 2026-12-14: "Generate me Mexican Spiderman" ended in a search and a text answer. The page and the background runner
+// both route through sendViaRouter, so these hold with Background ON and OFF.
+describe.each([['nexus-intelligence', 'nexus-run39'], ['qwen', 'qwen3-8b']] as const)('"generate me <short name>" under %s', (provider, model) => {
+  const send = (messages: AIRequest['messages']) => sendViaRouter({ model, systemPrompt: '', tools: TOOLS, messages }, '', provider)
+
+  it('"Generate me Mexican Spiderman" looks up its subject, then draws it', async () => {
+    const OWNER = 'Generate me Mexican Spiderman'
+    const first = await send([{ role: 'user', content: OWNER }])
+    expect(first).toMatchObject({ success: true, response: { stopReason: 'deterministic-image-research' } })
+    if (first.success) expect(first.response.toolCalls?.[0]?.name).toBe('web_search')
+    const drawn = await send(afterSearch(SEARCH_RESULT, OWNER))
+    expect(drawn.success).toBe(true)
+    if (!drawn.success) return
+    expect(drawn.response.toolCalls?.[0]?.name).toBe('generate_image')
+    expect(String(drawn.response.toolCalls?.[0]?.input.prompt)).toMatch(/Mexican Spiderman/)
+  })
+
+  it('"generate me a plan" and "make me a list" stay text', async () => {
+    for (const ask of ['generate me a plan', 'make me a list']) {
+      const result = await send([{ role: 'user', content: ask }])
+      const call = result.success ? result.response.toolCalls?.[0] : undefined
+      expect(call?.name === 'generate_image' || call?.id.startsWith('deterministic-image-research')).toBe(false)
+    }
+  })
+})

@@ -80,3 +80,22 @@ describe('dictated and relayed asks (owner report from Layla\'s iPhone, 2026-12-
       expect(isImageGenerationRequest(t), t).toBe(false)
   })
 })
+
+// Owner, 2026-12-14: "'generate me' or 'make me' followed by a short name counts as a picture request, Background ON or OFF".
+describe('"generate me <short name>" is a picture request', () => {
+  it('the owner\'s sentence and others like it draw', () => {
+    for (const t of ['Generate me Mexican Spiderman', 'generate me a dragon', 'Make me a red sports car', 'make me Batman.', 'Can you generate me a cyberpunk samurai cat?', 'please make me the Eiffel Tower at night'])
+      expect(isImageGenerationRequest(t), t).toBe(true)
+  })
+  it('the owner\'s controls and other text asks stay with the model', () => {
+    for (const t of ['generate me a plan', 'make me a list', 'Generate me a report', 'generate me a password', 'make me a script', 'generate me some code',
+      'make me an email', 'generate me a summary', 'make me a story', 'generate me a poem', 'make me an essay', 'generate me a table', 'make me a file',
+      'generate me a name', 'generate me an idea', 'generate me 5 ideas', 'make me a workout plan', 'generate me a recipe for tacos'])
+      expect(isImageGenerationRequest(t), t).toBe(false)
+  })
+  it('a pronoun, a redraw or a feeling is not a subject to draw; a long sentence stays with the model', () => {
+    for (const t of ['make me one', 'generate me that', 'Generate me ur version of the jaggernaut', 'make me laugh', 'make me happy', 'make me a sandwich',
+      'generate me a quick overview of how the relay handles family codes and sessions', 'make me some money'])
+      expect(isImageGenerationRequest(t), t).toBe(false)
+  })
+})
