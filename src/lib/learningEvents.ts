@@ -40,6 +40,12 @@ interface LearningEventBase {
   origin?: 'voice' | 'typed'
   /** The run that produced this event (a retry of a run shares its parent's id). */
   runId?: string
+  /**
+   * Chat/voice answers: how many tool calls ran in this run before the answer. The training exporter admits the answer
+   * only with that many tool events attached (or, with 0, as a confirmed direct answer): a bare question-to-answer row
+   * for an answer written from a search would teach Nexus to skip the search (owner, 2026-12-14).
+   */
+  toolSteps?: number
 }
 
 // Lineage lives in metadata only, never in `context`: the context is hashed into a record's identity, so the marker must
@@ -133,7 +139,7 @@ export function buildLearningEvent(event: LearningEventInput): CorpusInteraction
     model: event.model,
     source: `learning:${event.channel}`,
     // The run id stays out of `context`: that is hashed, and the same fact from two runs must stay one record (whose runs list grows).
-    metadata: { ...fields, ...(event.runId ? { run: event.runId } : {}), ...(event.lineage === 'qwen' ? { lineage: 'qwen' } : {}), redacted_or_truncated: String(input.redacted || result.redacted), admission: 'unapproved' },
+    metadata: { ...fields, ...(event.runId ? { run: event.runId } : {}), ...(event.toolSteps !== undefined ? { tool_steps: String(event.toolSteps) } : {}), ...(event.lineage === 'qwen' ? { lineage: 'qwen' } : {}), redacted_or_truncated: String(input.redacted || result.redacted), admission: 'unapproved' },
   }
 }
 

@@ -131,6 +131,8 @@ describe('headless query loop', () => {
     const execute = vi.fn(async () => '1. Spider-Man (Miguel O\'Hara) ...')
     const final = await runHeadlessLoop(REQUEST, { send, execute })
     expect(execute).toHaveBeenCalledWith(expect.objectContaining({ name: 'web_search', input: { query: 'Mexican Spiderman character design', count: 5 } }))
+    // The call's arguments ride back so the app records the call in the run's training trace.
+    expect(final.toolResults[0]).toMatchObject({ name: 'web_search', input: '{"query":"Mexican Spiderman character design","count":5}' })
     expect(final.status).toBe('complete')
     expect(final.text).toBe('Here is what I found.')
     expect(final.text).not.toContain('"name"')

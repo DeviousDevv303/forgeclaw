@@ -1520,7 +1520,14 @@ function App() {
         ...(final.imageUrl ? { imageUrl: final.imageUrl } : {}),
         toolResults: final.toolResults.map((r, i) => ({ toolCallId: `${run.runId}-${i}`, name: r.name, output: r.output, isError: !r.ok })),
       })
-      void logToCorpus(run.question, final.text, `${final.provider}:${final.model}`, { lineage: 'none', outcome: blocked ? 'failed' : 'completed' })
+      // The run's tool calls are recorded under the run's own learning id before its answer, as the page records its own,
+      // so the training exporter sees the whole trace; the answer states how many there were and is never admitted without
+      // them (owner, 2026-12-14). Before this a background answer written from a search was recorded alone.
+      const learningRun = learningRunId()
+      for (const result of final.toolResults) {
+        void recordLearning({ channel: 'tool', input: `${result.name} ${result.input ?? '{}'}`, result: result.output, outcome: outcomeFromToolOutput(result.output), toolName: result.name, actor: 'agent', runId: learningRun })
+      }
+      void logToCorpus(run.question, final.text, `${final.provider}:${final.model}`, { lineage: 'none', outcome: blocked ? 'failed' : 'completed', runId: learningRun, toolSteps: final.toolResults.length })
     },
     onFailed: (run, message) => {
       setBackgroundRunIds(ids => ids.filter(id => id !== run.runId))
@@ -1788,7 +1795,8 @@ function App() {
   // The run whose events are being recorded (set at the start of sendPrompt, cleared when it ends).
   const learningRunRef = useRef('')
   const recordLearning = async (event: DistributiveOmit<LearningEventInput, 'runtime' | 'model'>) => {
-    const stored = await recordLearningEvent({ ...event, runId: learningRunRef.current || undefined, runtime: activeProvider, model: normalizedActiveModel })
+    // A background run's events carry its own run id (they settle while another run may be on the page).
+    const stored = await recordLearningEvent({ ...event, runId: event.runId || learningRunRef.current || undefined, runtime: activeProvider, model: normalizedActiveModel })
     if (!stored && event.input.trim()) {
       emitFailure({ source: 'forgemind', severity: 'warning', message: 'CORPUS learning event was not stored (local storage unavailable or full).' })
     }
@@ -1799,7 +1807,7 @@ function App() {
     response: string,
     source: string,
     // Lineage is required: a chat turn that forgets it would be free to admit itself (Route C). Say 'none' when no Qwen text is in it.
-    event: { lineage: LearningLineage } & Partial<Pick<LearningEventInput, 'channel' | 'outcome' | 'toolName' | 'actor'>>,
+    event: { lineage: LearningLineage } & Partial<Pick<LearningEventInput, 'channel' | 'outcome' | 'toolName' | 'actor' | 'runId' | 'toolSteps'>>,
   ) => {
     setCorpus(prev => {
       const next = [...prev, { prompt, response, source, timestamp: new Date().toISOString() }]
@@ -1815,6 +1823,8 @@ function App() {
       actor: event.actor,
       lineage: event.lineage,
       origin,
+      runId: event.runId,
+      toolSteps: event.toolSteps,
     })
   }
 
@@ -3376,7 +3386,8 @@ function App() {
       // a successful tool result behind it is 'verified', which NEXUS lets converge into knowledge (nexusConvergence.ts).
       // A model's own reasoning (qwen_reason and the like) is not evidence; only real tool results make an answer 'verified'.
       const recordedOutcome = answerOutcome(completionPhase === 'BLOCKED', allToolResults)
-      await logToCorpus(promptText, settledLedger?.text || cleanText || cleanOutput(answerText), `${resolvedProvider}:${resolvedModel}`, { outcome: recordedOutcome, lineage: answerLineage(resolvedProvider, allToolResults) })
+      // toolSteps: the training exporter admits this answer only with that many tool events of the run attached.
+      await logToCorpus(promptText, settledLedger?.text || cleanText || cleanOutput(answerText), `${resolvedProvider}:${resolvedModel}`, { outcome: recordedOutcome, lineage: answerLineage(resolvedProvider, allToolResults), toolSteps: allToolResults.length })
       // Sync plan to ForgeOps + emit terminal event
       if (nextAction) emitForge({ type: 'PHASE_CHANGE', phase: 'NEXT_ACTION' })
       if (completionBlocked) emitForge({ type: 'MISSION_BLOCKED', reason: 'Repository evidence required, but no GitHub tool returned successfully' })

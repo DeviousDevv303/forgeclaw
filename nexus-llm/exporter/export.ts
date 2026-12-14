@@ -121,7 +121,14 @@ export function buildRows(store: StoreExport, items: AdmittedItem[], opts: Build
       steps.push({ call: { name: m[1], arguments: args as Record<string, unknown> }, result: { status: classifyOutput(t.candidate!.generatedResult ?? ''), text: t.candidate!.generatedResult ?? '' } })
     }
     if (bad) { fail(bad); continue }
+    // Owner, 2026-12-14: an answer is admitted only with its tool trace attached, or not at all. The app records how many
+    // tool calls ran before the answer (metadata.tool_steps); an answer whose steps are not all here would train as a bare
+    // question-to-answer row and teach Nexus to skip the search. A direct row also needs the app's own confirmation that
+    // no tool ran (tool_steps 0): a record without the count cannot be told from one whose tool events were not admitted.
+    const toolSteps = chat.metadata?.tool_steps
+    if (toolSteps !== undefined && Number(toolSteps) > steps.length) { fail('tool_steps_missing'); continue }
     if (steps.length === 0 && !opts.allowDirect) { fail('direct_answer_excluded_by_default'); continue }
+    if (steps.length === 0 && toolSteps !== '0') { fail('direct_answer_unconfirmed'); continue }
     const recorded = ctx(chats[0]).outcome ?? ''
     const evidence = evidenceFor(recorded, steps.length > 0)
     if (!evidence || !(EVIDENCE as readonly string[]).includes(evidence)) { fail(`unmapped_outcome:${recorded}`); continue }
