@@ -46,6 +46,8 @@ interface LearningEventBase {
    * for an answer written from a search would teach Nexus to skip the search (owner, 2026-12-14).
    */
   toolSteps?: number
+  /** Chat/voice answers Qwen carried for a Nexus Intelligence turn: why (metadata.fallback, countable). */
+  fallback?: string
 }
 
 // Lineage lives in metadata only, never in `context`: the context is hashed into a record's identity, so the marker must
@@ -139,7 +141,7 @@ export function buildLearningEvent(event: LearningEventInput): CorpusInteraction
     model: event.model,
     source: `learning:${event.channel}`,
     // The run id stays out of `context`: that is hashed, and the same fact from two runs must stay one record (whose runs list grows).
-    metadata: { ...fields, ...(event.runId ? { run: event.runId } : {}), ...(event.toolSteps !== undefined ? { tool_steps: String(event.toolSteps) } : {}), ...(event.lineage === 'qwen' ? { lineage: 'qwen' } : {}), redacted_or_truncated: String(input.redacted || result.redacted), admission: 'unapproved' },
+    metadata: { ...fields, ...(event.runId ? { run: event.runId } : {}), ...(event.toolSteps !== undefined ? { tool_steps: String(event.toolSteps) } : {}), ...(event.fallback ? { fallback: event.fallback, run_status: 'completed-with-fallback' } : {}), ...(event.lineage === 'qwen' ? { lineage: 'qwen' } : {}), redacted_or_truncated: String(input.redacted || result.redacted), admission: 'unapproved' },
   }
 }
 

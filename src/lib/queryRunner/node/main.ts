@@ -112,7 +112,8 @@ async function main(): Promise<void> {
     final = { status: 'error', text: '', provider: request.provider, model: request.model, notice: `The runner failed: ${error instanceof Error ? error.message : String(error)}`, steps: published, toolResults: [], startedAt: request.createdAt, endedAt: now }
   }
   await writeRunFile(store, finalPath(runId), await seal(final), `query-run ${runId} final`)
-  console.log(`final: ${final.status} after ${final.steps} steps`)
+  // The status and a fallback's reason are counts, not content: safe for the public log.
+  console.log(`final: ${final.status}${final.fallback ? ` (${final.fallback.carrier}: ${final.fallback.reason})` : ''} after ${final.steps} steps`)
 }
 
 main().then(() => process.exit(0)).catch(error => {

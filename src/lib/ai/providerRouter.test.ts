@@ -224,7 +224,9 @@ describe('provider router', () => {
     })
   })
 
-  describe('Nexus truncated tool-call segment retry (Pad Crew repair)', () => {
+  // Owner, 2026-12-14: a cut-off Nexus tool call hands the answer to Qwen on the first cut-off. The Pad Crew re-request was
+  // removed for the "Qwen answers, Nexus learns" seat: the live specimen re-sent the same prompt and got the same cut-off.
+  describe('Nexus truncated tool-call segment', () => {
     const task = 'Write a Python script that checks whether a word is a palindrome. Save it as palindrome.py, then run it on these words: racecar, hello, level, nexus. Show me the output for each word.'
     // The diagnosed live shape: the call segment ends mid-arguments, no <|/call|>.
     const truncatedSegment = '<|route:tool|><|call|>{"name":"write_file","arguments":{"path":"palindrome.py","content":"def is_palindrome(word):\\n    return word ='
@@ -239,14 +241,12 @@ describe('provider router', () => {
       return { model: 'nexus-run38', systemPrompt: '', messages, tools: [{ name: 'nexus_reason', description: 'reason', parameters: {} }] }
     }
 
-    it('re-requests the segment instead of erroring, and never executes the partial call', async () => {
+    it('the first cut-off hands to Qwen: no re-request, and the partial call is never run', async () => {
       const result = await sendViaRouter(requestWithSegments([truncatedSegment]), '', 'nexus-intelligence')
-      if (!result.success) throw new Error(`expected a segment retry, got error: ${result.error.message}`)
-      expect(result.response.stopReason).toBe('deterministic-nexus-segment-retry')
-      // The only dispatch is the nexus_reason re-request: the partial write_file
-      // call inside the truncated segment is discarded, never handed to the app.
-      expect(result.response.toolCalls).toHaveLength(1)
-      expect(result.response.toolCalls?.[0]?.name).toBe('nexus_reason')
+      if (!result.success) throw new Error(`expected the Qwen handoff, got error: ${result.error.message}`)
+      expect(result.response.stopReason).toBe(NEXUS_QWEN_ANSWER_STOP_REASON)
+      // The only call is Qwen's: no nexus_reason re-request, and the partial write_file is discarded.
+      expect(result.response.toolCalls?.map(call => call.name)).toEqual(['qwen_reason'])
     })
 
     it('completes the step when a later segment completes', async () => {
@@ -256,8 +256,7 @@ describe('provider router', () => {
       expect(result.response.toolCalls?.[0]?.name).toBe('write_file')
     })
 
-    it('after exactly the bounded retries, Qwen writes the answer instead of a BLOCKED turn (owner, 2026-12-14)', async () => {
-      // Initial segment + 2 re-requests, all truncated: no fourth Nexus dispatch, and no error.
+    it('a turn already holding three cut-offs (the 07:46Z specimen, from before this change) goes to Qwen too', async () => {
       const result = await sendViaRouter(requestWithSegments([truncatedSegment, truncatedSegment, truncatedSegment]), '', 'nexus-intelligence')
       if (!result.success) throw new Error(`expected the Qwen handoff, got error: ${result.error.message}`)
       expect(result.response.stopReason).toBe(NEXUS_QWEN_ANSWER_STOP_REASON)
@@ -273,17 +272,16 @@ describe('provider router', () => {
       expect(result.response.toolCalls?.map(call => call.name)).toEqual(['qwen_reason'])
     })
 
-    it('starts a fresh retry budget for a truncation after completed work', async () => {
+    it('a cut-off after completed work hands to Qwen with that work\'s result', async () => {
       const request = requestWithSegments([callSegment])
-      // The write_file call the first segment produced ran, then the next
-      // segment truncates: a new step's segment, not this step's retry chain.
       request.messages.push({ role: 'assistant', content: '', tool_calls: [{ id: 'call-write', name: 'write_file', input: { path: 'palindrome.py' } }] })
       request.messages.push({ role: 'tool', tool_call_id: 'call-write', content: 'Wrote palindrome.py' })
       request.messages.push({ role: 'assistant', content: '', tool_calls: [{ id: 'call-next', name: 'nexus_reason', input: { task } }] })
       request.messages.push({ role: 'tool', tool_call_id: 'call-next', content: segmentResult(truncatedSegment, 2) })
       const result = await sendViaRouter(request, '', 'nexus-intelligence')
-      if (!result.success) throw new Error(`expected a segment retry, got error: ${result.error.message}`)
-      expect(result.response.stopReason).toBe('deterministic-nexus-segment-retry')
+      if (!result.success) throw new Error(`expected the Qwen handoff, got error: ${result.error.message}`)
+      expect(result.response.stopReason).toBe(NEXUS_QWEN_ANSWER_STOP_REASON)
+      expect(JSON.stringify(result.response.toolCalls?.[0]?.input)).toContain('Wrote palindrome.py')
     })
   })
 })

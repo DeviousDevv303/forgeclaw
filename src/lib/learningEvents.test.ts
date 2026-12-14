@@ -48,6 +48,12 @@ describe('tool_steps (owner, 2026-12-14: an answer trains only with its tool tra
     expect(buildLearningEvent({ ...base, toolSteps: 0 }).metadata?.tool_steps).toBe('0')
     expect(buildLearningEvent(base).metadata?.tool_steps).toBeUndefined()
   })
+  it('an answer Qwen carried for a Nexus turn is marked completed-with-fallback with its reason, in metadata only', () => {
+    const base = { channel: 'chat' as const, input: 'q', result: 'a', outcome: 'completed' as const, runtime: 'r', model: 'm', lineage: 'none' as const }
+    const carried = buildLearningEvent({ ...base, fallback: 'cut-off-call' })
+    expect(carried.metadata).toMatchObject({ fallback: 'cut-off-call', run_status: 'completed-with-fallback' })
+    expect(carried.context).toBe(buildLearningEvent(base).context)
+  })
 })
 
 describe('recordLearningEvent', () => {

@@ -1,7 +1,7 @@
 // ForgeClaw — Qwen/Qwen3-8B via GitHub Actions (provider id 'qwen') is the canonical reasoning runtime.
 import { ATTACHED_IMAGE } from '../imageInput'
 import { VISION_MODEL_LABEL } from '../visionInput'
-import type { AIRequest, AIResponse, AIError, AIMessage } from './types'
+import type { AIRequest, AIResponse, AIError, AIMessage, NexusFallbackReason } from './types'
 import { classifyError } from './types'
 import { anthropicProvider } from './providers/anthropicProvider'
 import { moonshotProvider } from './providers/moonshotProvider'
@@ -403,7 +403,20 @@ function nexusResearchStep(request: AIRequest, selected: ProviderId, model: stri
       return success({ text: `Deep research and a web search both found no readable sources for "${question.slice(0, 300)}", so this question cannot be answered from sources right now — and it has not been answered from the model's memory instead. Try rephrasing the question, or ask about a narrower part of it.`, provider: selected, model, stopReason: 'deterministic-research-no-sources' })
     }
   }
-  return success({ text: '', provider: selected, model, toolCalls: [{ id: `nexus-qwen-answer-${Date.now()}`, name: 'qwen_reason', input: buildQwenToolInput(withoutNexusSegments(request)) }], stopReason: NEXUS_QWEN_ANSWER_STOP_REASON })
+  return qwenAnswerCall(request, selected, model, 'research')
+}
+
+/** The qwen_reason call that hands a Nexus turn to Qwen. The reason rides in the call id, so the answer step can name it. */
+const NEXUS_QWEN_CALL_PREFIX = 'nexus-qwen-answer-'
+function qwenAnswerCall(request: AIRequest, selected: ProviderId, model: string, reason: NexusFallbackReason): { success: true; response: AIResponse } {
+  return success({ text: '', provider: selected, model, toolCalls: [{ id: `${NEXUS_QWEN_CALL_PREFIX}${reason}--${Date.now()}`, name: 'qwen_reason', input: buildQwenToolInput(withoutNexusSegments(request)) }], stopReason: NEXUS_QWEN_ANSWER_STOP_REASON })
+}
+const FALLBACK_REASONS: readonly NexusFallbackReason[] = ['text-answer', 'cut-off-call', 'failed-segment', 'garbled-call', 'nexus-run-failed', 'not-dispatched', 'research']
+/** Why Qwen has this turn, read from its handoff call ('text-answer' for a call from before reasons were recorded). */
+function nexusFallbackReason(request: AIRequest): NexusFallbackReason {
+  const call = currentTurnMessages(request).flatMap(m => m.tool_calls ?? []).reverse().find(c => c.name === 'qwen_reason' && c.id.startsWith(NEXUS_QWEN_CALL_PREFIX))
+  const reason = call?.id.slice(NEXUS_QWEN_CALL_PREFIX.length).split('--')[0] as NexusFallbackReason | undefined
+  return reason && FALLBACK_REASONS.includes(reason) ? reason : 'text-answer'
 }
 
 /** A successful look-up in this turn: a deep_research or web_search result that is not a failure or an empty search. */
@@ -419,12 +432,12 @@ function hasResearchEvidence(request: AIRequest): boolean {
  * research chain (nexusResearchStep), so Qwen never answers a research question from memory; Nexus's own successful
  * search counts as the sources.
  */
-function nexusQwenHandoff(request: AIRequest, selected: ProviderId, model: string): { success: true; response: AIResponse } | { success: false; error: AIError } {
+function nexusQwenHandoff(request: AIRequest, selected: ProviderId, model: string, reason: NexusFallbackReason): { success: true; response: AIResponse } | { success: false; error: AIError } {
   if (isResearchRequest(latestUserTask(request)) && !hasResearchEvidence(request)) {
     const step = nexusResearchStep(request, selected, model)
     if (step) return step
   }
-  return success({ text: '', provider: selected, model, toolCalls: [{ id: `nexus-qwen-answer-${Date.now()}`, name: 'qwen_reason', input: buildQwenToolInput(withoutNexusSegments(request)) }], stopReason: NEXUS_QWEN_ANSWER_STOP_REASON })
+  return qwenAnswerCall(request, selected, model, reason)
 }
 
 export async function sendViaRouter(request: AIRequest, apiKey: string, providerId: ProviderId = DEFAULT_PROVIDER): Promise<{ success: true; response: AIResponse } | { success: false; error: AIError }> {
@@ -565,7 +578,7 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
       if (!qwenHasTurn) {
         // A failed segment after Nexus's own tool calls goes to Qwen too (2026-12-14: Qwen renders every answer).
         if (NEXUS_DIRECT_ANSWERS === 'qwen') {
-          return nexusQwenHandoff(request, selected, choice.model)
+          return nexusQwenHandoff(request, selected, choice.model, 'nexus-run-failed')
         }
         return { success: false, error: classifyError(new Error(failed.content.replace(/^\s*\[TOOL ERROR\]\s*/i, '').trim().slice(0, 500)), selected) }
       }
@@ -579,7 +592,7 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
       const answer = stripReasoningArtifacts(latest.content.split('\n\n').slice(1).join('\n\n').trim())
       if (!answer) return { success: false, error: classifyError(new Error('Qwen/Qwen3-8B generated an empty or garbled response. Please try rephrasing your question.'), selected) }
       // Answer only (owner 2026-12-07): attribution stays in provider/model, never appended to the text.
-      return success({ text: answer, provider: selected, model: qwenRunLabel(qwenCheckpointLabel(latest.content)), stopReason: 'nexus-qwen-answer-complete' })
+      return success({ text: answer, provider: selected, model: qwenRunLabel(qwenCheckpointLabel(latest.content)), stopReason: 'nexus-qwen-answer-complete', fallback: { carrier: 'qwen', reason: nexusFallbackReason(request) } })
     }
     if (latest?.name === 'nexus_reason' && isSuccessfulNexusToolResult(latest.content)) {
       const segment = latest.content.split('\n\n').slice(1).join('\n\n').trim()
@@ -598,14 +611,17 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
         // (the transcript holds only completed calls, so nothing about the step
         // changes), and its stopReason makes the send loop record the step as a
         // `retry-segment` ledger step.
-        if (parsed.truncatedCall && request.tools?.some(t => t.name === 'nexus_reason')
+        // 2026-12-14 (owner): under "Qwen answers, Nexus learns" there is no re-request. The 07:46Z specimen (Query Runner
+        // 49238027918) re-dispatched the same 233-token prompt twice and got the same 256-token cut-off each time: the
+        // retries cost two minutes and changed nothing. The cut-off segment is kept in the turn as training material.
+        if (NEXUS_DIRECT_ANSWERS !== 'qwen' && parsed.truncatedCall && request.tools?.some(t => t.name === 'nexus_reason')
           && trailingTruncatedNexusSegments(request) <= NEXUS_MAX_SEGMENT_RETRIES) {
           return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `retry-nexus-${Date.now()}`, name: 'nexus_reason', input: buildNexusToolInput(request) }], stopReason: NEXUS_SEGMENT_RETRY_STOP_REASON })
         }
         // 2026-12-14 (owner's live turn "… about parallel realities": three cut-off segments ended as STATUS: BLOCKED,
-        // "Fix that please"): Qwen writes every answer under Nexus Intelligence, so a segment Nexus could not finish, after
-        // the bounded retries, or any other failed segment, hands the answer to Qwen instead of ending the turn.
-        if (NEXUS_DIRECT_ANSWERS === 'qwen') return nexusQwenHandoff(request, selected, choice.model)
+        // "Fix that please"): Qwen writes every answer under Nexus Intelligence, so a segment Nexus could not finish, or any
+        // other failed segment, hands the answer to Qwen on the first failure instead of ending the turn.
+        if (NEXUS_DIRECT_ANSWERS === 'qwen') return nexusQwenHandoff(request, selected, choice.model, parsed.truncatedCall ? 'cut-off-call' : 'failed-segment')
         return { success: false, error: classifyError(new Error(parsed.message), selected) }
       }
       if (parsed.kind === 'call') {
@@ -616,7 +632,7 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
         // arguments are a decoder loop is not a tool decision: it is handed to Qwen like a first-segment text answer, and
         // the call is never run.
         if (NEXUS_DIRECT_ANSWERS === 'qwen' && calls === 0 && hasDegenerateArguments(parsed.input)) {
-          return nexusQwenHandoff(request, selected, choice.model)
+          return nexusQwenHandoff(request, selected, choice.model, 'garbled-call')
         }
         if (calls < NEXUS_MAX_CALLS) {
           return success({ text: '', provider: selected, model: NEXUS_MODEL_ID, toolCalls: [{ id: parsed.name === 'generate_image' ? `${NEXUS_IMAGE_CALL_ID}${Date.now()}` : `nexus-call-${Date.now()}`, name: parsed.name, input: parsed.input }], stopReason: 'nexus-tool-call' })
@@ -643,7 +659,7 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
       // Qwen's, after Nexus's own tool calls too. Qwen reads the same verified tool results (buildQwenToolInput); Nexus
       // keeps its tool decisions, which run and are recorded as before.
       if (NEXUS_DIRECT_ANSWERS === 'qwen') {
-        return nexusQwenHandoff(request, selected, choice.model)
+        return nexusQwenHandoff(request, selected, choice.model, 'text-answer')
       }
       // Shown verbatim (the owner's order: Nexus alone), with a standing note so an incoherent answer to a
       // general question reads as the model's limit, not as a broken app (owner report 2026-11-12).
@@ -681,7 +697,7 @@ export async function sendViaRouter(request: AIRequest, apiKey: string, provider
       return success({ text: '', provider: selected, model: choice.model, toolCalls: [{ id: `bootstrap-nexus-${Date.now()}`, name: 'nexus_reason', input: buildNexusToolInput(request) }], stopReason: 'deterministic-nexus-reasoning' })
     }
     if (NEXUS_DIRECT_ANSWERS === 'qwen') {
-      return nexusQwenHandoff(request, selected, choice.model)
+      return nexusQwenHandoff(request, selected, choice.model, 'not-dispatched')
     }
     return { success: false, error: classifyError(new Error('nexus-not-dispatched: the request reached the Nexus Intelligence provider without the nexus_reason tool, so no workflow was dispatched and GitHub Actions was never contacted.'), selected) }
   }
