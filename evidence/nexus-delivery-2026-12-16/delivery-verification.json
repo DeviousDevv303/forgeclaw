@@ -1,0 +1,30 @@
+[
+  {
+    "viewport": "375x667",
+    "interruptedShown": false,
+    "answerRendered": true,
+    "nexusDispatches": 0,
+    "qwenDispatchesFromPage": 0,
+    "runnerDispatches": 1,
+    "continuationTail": [
+      "nexus_reason",
+      "✓ Nexus Intelligence completed as nexus-1797448034292-9hu2dv"
+    ],
+    "ledgerAfterRender": "[]",
+    "horizontalOverflow": false
+  },
+  {
+    "viewport": "412x915",
+    "interruptedShown": false,
+    "answerRendered": true,
+    "nexusDispatches": 0,
+    "qwenDispatchesFromPage": 0,
+    "runnerDispatches": 1,
+    "continuationTail": [
+      "nexus_reason",
+      "✓ Nexus Intelligence completed as nexus-1797448034292-9hu2dv"
+    ],
+    "ledgerAfterRender": "[]",
+    "horizontalOverflow": false
+  }
+]

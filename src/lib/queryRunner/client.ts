@@ -76,20 +76,90 @@ async function requireKey(): Promise<CryptoKey> {
   return key
 }
 
-/** Writes the sealed request and dispatches the workflow. Throws with a reason the user can act on. */
-export async function startQueryRun(store: BranchStore, request: QueryRunRequest): Promise<void> {
-  const key = await requireKey()
-  await ensureRunsBranch(store)
-  await writeRunFile(store, requestPath(request.runId), await sealWithKey(JSON.stringify(request), key), `query-run ${request.runId} request`)
-  const res = await (store.fetchImpl ?? fetch)(`${API}/repos/${store.owner}/${store.repo}/actions/workflows/${QUERY_RUNNER_WORKFLOW}/dispatches`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${store.token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ref: 'main', inputs: { run_id: request.runId } }),
-  })
-  if (!res.ok) {
+/**
+ * Hand-off retry schedule (owner order 2026-12-16, after the 19:07Z turn whose hand-off died on one "Failed to fetch" and ran
+ * in the page instead). Mutable only so tests can shorten it; nothing else writes it.
+ */
+export const HANDOFF_RETRY = {
+  /** Waits before each attempt of a step that failed on the network (the first attempt has none). */
+  delaysMs: [0, 1000, 3000, 6000] as number[],
+  /** After the dispatch itself never got an answer: how long to look for a run GitHub may have accepted anyway. */
+  confirmDelaysMs: [2000, 4000] as number[],
+}
+
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+
+/** A request that never got an HTTP answer ("Failed to fetch", "Load failed", a reset): worth asking again. */
+export function isHandoffNetworkError(error: unknown): boolean {
+  if (error instanceof TypeError) return true
+  const message = error instanceof Error ? error.message : String(error)
+  return /failed to fetch|load failed|networkerror|network request failed|network connection was lost|econnreset|fetch failed|timed out/i.test(message)
+}
+
+/** Runs one hand-off step, asking again with backoff when it failed on the network. Any other failure is final at once. */
+async function withNetworkRetry<T>(step: () => Promise<T>): Promise<T> {
+  let last: unknown
+  for (const delay of HANDOFF_RETRY.delaysMs) {
+    if (delay) await sleep(delay)
+    try { return await step() } catch (error) {
+      if (!isHandoffNetworkError(error)) throw error
+      last = error
+    }
+  }
+  throw last
+}
+
+export interface StartQueryRunOptions {
+  /** Called once the request is written, BEFORE the first dispatch: the caller records the run here, so a dispatch GitHub
+   *  accepted but whose answer was lost is still followed (useQueryRuns.start). */
+  beforeDispatch?: () => void
+}
+
+/**
+ * Writes the sealed request and dispatches the workflow. Throws with a reason the user can act on.
+ *
+ * Reliable hand-off (2026-12-16): each step is retried on network errors with backoff, and a dispatch is never repeated
+ * without first asking GitHub whether the earlier one already started the run (findQueryRunWorkflow), so a retry can
+ * never start the same run twice. The request write is idempotent on its own (writeRunFile treats "already there" as done).
+ */
+export async function startQueryRun(store: BranchStore, request: QueryRunRequest, options: StartQueryRunOptions = {}): Promise<void> {
+  const key = await withNetworkRetry(requireKey)
+  await withNetworkRetry(() => ensureRunsBranch(store))
+  const sealed = await sealWithKey(JSON.stringify(request), key)
+  await withNetworkRetry(() => writeRunFile(store, requestPath(request.runId), sealed, `query-run ${request.runId} request`))
+  options.beforeDispatch?.()
+  let unanswered: unknown = null
+  for (const [attempt, delay] of HANDOFF_RETRY.delaysMs.entries()) {
+    if (delay) await sleep(delay)
+    // A dispatch whose answer was lost may still have started the run: never send a second one if it did.
+    if (attempt > 0 && unanswered && await findQueryRunWorkflow(store, request.runId).catch(() => null)) return
+    let res: Response
+    try {
+      res = await (store.fetchImpl ?? fetch)(`${API}/repos/${store.owner}/${store.repo}/actions/workflows/${QUERY_RUNNER_WORKFLOW}/dispatches`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${store.token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ref: 'main', inputs: { run_id: request.runId } }),
+      })
+    } catch (error) {
+      if (!isHandoffNetworkError(error)) throw error
+      unanswered = error
+      continue
+    }
+    if (res.ok) return
     const detail = await res.text().catch(() => '')
+    // GitHub answered "not started" (a 5xx refuses the dispatch before a run exists): ask again. Anything else is final.
+    if (res.status >= 500 && attempt < HANDOFF_RETRY.delaysMs.length - 1) { unanswered = null; continue }
     throw new Error(`Background run not started: dispatching ${QUERY_RUNNER_WORKFLOW} failed (GitHub HTTP ${res.status}${detail ? `: ${detail.slice(0, 160)}` : ''}).`)
   }
+  // Every dispatch went unanswered. GitHub may still have accepted one: look for its run before calling the hand-off failed.
+  if (unanswered) {
+    for (const wait of HANDOFF_RETRY.confirmDelaysMs) {
+      await sleep(wait)
+      if (await findQueryRunWorkflow(store, request.runId).catch(() => null)) return
+    }
+  }
+  const reason = unanswered instanceof Error ? unanswered.message : String(unanswered ?? 'no answer from GitHub')
+  throw new Error(`Background run not started: dispatching ${QUERY_RUNNER_WORKFLOW} got no answer from GitHub after ${HANDOFF_RETRY.delaysMs.length} tries (${reason}).`)
 }
 
 export interface QueryRunProgress {

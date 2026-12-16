@@ -186,7 +186,7 @@ import {
   measureRequestMetrics,
 } from './lib/codingAgentRuntime'
 import { CANONICAL_IDENTITY } from './lib/canonicalIdentity'
-import { createRunJournal, formatRollbackReport, journalRecord, rollbackRun, setActiveRunJournal, type RunJournal } from './lib/runRollback'
+import { createRunJournal, formatRollbackReport, getActiveRunJournal, journalRecord, rollbackRun, setActiveRunJournal, type RunJournal } from './lib/runRollback'
 import { cleanOutput } from './lib/cleanOutput'
 import { ledgerContinuationLimit, ledgerContinuationPrompt, owedItems, parseRequestLedger, reportFormatInstruction, settleLedger, splitPipeTables, type SettledItem } from './lib/requestLedger'
 import { extractThinking, DEFAULT_GUARDIAN_POSTURE, type GuardianPosture } from './lib/guardianGate'
@@ -283,6 +283,8 @@ import { qwenRunLabel } from './lib/qwenCheckpoints'
 import { mcpToolsForMessage, refreshMcpTools } from './lib/mcp/mcpRuntime'
 import { readOwnerRelayKey } from './lib/githubAuth'
 import { useQueryRuns } from './lib/queryRunner/useQueryRuns'
+import { useNexusDelivery } from './lib/useNexusDelivery'
+import { continuationMessages, forgetNexusDeliveriesFor, loadNexusDeliveries, markNexusConsumed, openDeliveryMessageIds, recordNexusDispatch, watchNexusDispatches, type NexusContinuation } from './lib/nexusDelivery'
 import { backgroundQueriesEnabled, backgroundRefusal, loadPendingRuns, pictureForBackground, setBackgroundQueriesEnabled, type PendingQueryRun } from './lib/queryRunner/client'
 import { isCompletedRunStatus, newQueryRunId, QUERY_RUNNER_PROTOCOL, type QueryRunFinal, type QueryRunStep } from './lib/queryRunner/protocol'
 
@@ -783,12 +785,15 @@ function App() {
     // Only a run that can still be re-attached keeps its reply "running"; an expired one is ended below.
     const persistedRun = loadActiveQwenRun()
     const resumable = persistedRun && isQwenRunResumable(persistedRun, Date.now()) ? persistedRun.messageId : undefined
+    // A reply whose page-dispatched Nexus run is recorded (nexusDelivery.ts) is never "Interrupted" and never re-sent: the
+    // delivery reconciler reads its result and finishes it, or fails it legibly with the run id (owner order 2026-12-16).
+    const delivering = openDeliveryMessageIds()
     const stored = safeJsonParse<Message[]>(saved, []).map(cleanStoredMessage)
     // An expired Qwen reply is never auto-resumed (it would start a 9-23 minute workflow unasked); it says to resend.
-    const task = findInterruptedTask(stored, { now: Date.now(), skipReplyId: persistedRun?.messageId, isCommand: isFixedCommandPrompt })
+    const task = findInterruptedTask(stored, { now: Date.now(), skipReplyId: persistedRun?.messageId, skipReplyIds: delivering, isCommand: isFixedCommandPrompt })
     interruptedTaskRef.current = task
     return stored.map(m =>
-      m.streaming && m.id !== resumable
+      m.streaming && m.id !== resumable && !delivering.has(m.id)
         ? {
             ...m,
             streaming: false,
@@ -1539,6 +1544,69 @@ function App() {
     onFailed: (run, message) => {
       setBackgroundRunIds(ids => ids.filter(id => id !== run.runId))
       putRunBubble(run, { content: message, streaming: false, agentPhase: 'BLOCKED' })
+    },
+  })
+  // DELIVERY GUARANTEE (owner order 2026-12-16): a page-dispatched Nexus run's result reaches its reply even when the page
+  // stopped waiting for it (lib/nexusDelivery.ts). The turn continues from the published result on the Query Runner, into
+  // the same reply, which useQueryRuns above renders on this or any later open.
+  const nexusDelivery = useNexusDelivery({
+    message: messageId => messagesRef.current.find(m => m.id === messageId),
+    loopAlive: messageId => activeRunRef.current?.messageId === messageId && !activeRunRef.current.controller.signal.aborted,
+    qwenOwns: messageId => loadActiveQwenRun()?.messageId === messageId,
+    handoffPending: runId => loadPendingRuns().some(run => run.runId === runId),
+    toolContext: () => {
+      const ctx = loadToolContext()
+      return ctx.ghToken?.trim() ? ctx : null
+    },
+    stopLoopQuietly: messageId => {
+      const run = activeRunRef.current
+      if (!run || run.messageId !== messageId) return
+      // Not STOP: nothing is rolled back and the reply stays. The loop's guards see it is no longer the active run and
+      // return without writing; the continuation below owns the reply from here.
+      activeRunRef.current = null
+      run.controller.abort()
+      setActiveRunJournal(null)
+      setLoading(false)
+    },
+    continueOnRunner: async (record, toolOutput, runUrl) => {
+      const turn = record.continuation as NexusContinuation
+      const refusal = backgroundRefusal(turn.provider, ghToken)
+      if (refusal) throw new Error(refusal)
+      const run: PendingQueryRun = { runId: newQueryRunId(), messageId: record.messageId, question: turn.question, provider: turn.provider, startedAt: Date.now() }
+      setMessages(prev => prev.map(m => (m.id === record.messageId
+        ? { ...m, content: `Nexus Intelligence run ${record.invocationId} finished (${runUrl}). Writing the answer in the background…`, streaming: true, agentPhase: 'EXECUTION' }
+        : m)))
+      await queryRuns.start(run, {
+        v: QUERY_RUNNER_PROTOCOL,
+        runId: run.runId,
+        createdAt: new Date(run.startedAt).toISOString(),
+        provider: turn.provider,
+        model: turn.model,
+        systemPrompt: turn.systemPrompt,
+        messages: continuationMessages(record, toolOutput),
+        tools: turn.tools,
+        responseLanguage: turn.responseLanguage,
+        owner: turn.owner,
+        repo: turn.repo,
+        question: turn.question,
+        relayCredential: getFamilyCode() || readOwnerRelayKey() || undefined,
+        guardianPosture: turn.guardianPosture,
+        sculptUnlocked: isSculptUnlocked(),
+        repositoryTask: turn.repositoryTask,
+      })
+      setBackgroundRunIds(ids => [...ids.filter(id => id !== run.runId), run.runId])
+      return run.runId
+    },
+    renderFailure: (messageId, text) => {
+      setMessages(prev => prev.map(m => (m.id === messageId ? { ...m, content: text, streaming: false, agentPhase: 'BLOCKED' } : m)))
+    },
+    log: (record, action) => {
+      if (action.kind === 'wait' || action.kind === 'observe') return
+      const what = action.kind === 'discharge' ? `delivered (${action.why})`
+        : action.kind === 'fail' ? 'failed legibly in the chat'
+        : action.kind === 'take-over' ? 'published but not picked up for 2 minutes; continuing it in the background'
+        : 'published; continuing it in the background'
+      emitFailure({ source: 'forgemind', severity: action.kind === 'fail' ? 'warning' : 'info', message: `Nexus run ${record.invocationId}: ${what}.` })
     },
   })
   const [newerBuild, setNewerBuild] = useState<DeployedBuild | null>(null)
@@ -2415,6 +2483,15 @@ function App() {
       source = 'cloud'
       cloudMsgId = activeRunRef.current?.messageId ?? (Date.now() + 1).toString()
       const msgId = cloudMsgId
+      // The turn as the Query Runner would need it to continue from a Nexus result (filled once the conversation is built).
+      const deliveryTurn: { base: Omit<NexusContinuation, 'messages'>; messages: AIMessage[] | null } = {
+        base: {
+          provider: activeProvider, model: normalizedActiveModel, systemPrompt: activeSystemPrompt, tools: runtimeTools,
+          question: promptText, owner: CANONICAL_IDENTITY.owner, repo: CANONICAL_IDENTITY.repository,
+          responseLanguage: selectedLanguage, guardianPosture, repositoryTask: usesCodingAgentState,
+        },
+        messages: null,
+      }
 
       // Streaming placeholder
       setMessages(prev => [...prev, { id: msgId, role: 'assistant', content: '', timestamp: Date.now(), source: 'cloud', streaming: true }])
@@ -2851,6 +2928,7 @@ function App() {
         requiresRepositoryTool: codingTask,
       })}`
       const conversationMessages: AIMessage[] = [...historyMessages, { role: 'user', content: effectivePrompt, ...(attachedImage ? { image_url: attachedImage } : {}) }]
+      deliveryTurn.messages = conversationMessages
       // Query Runner: with BACKGROUND on, this turn — exactly as built above (prompt, conversation, offered tools) — runs on
       // GitHub Actions instead of this page, and the bubble follows it (useQueryRuns). A turn that cannot (a provider whose key
       // lives only here, no token, no payload key) runs here as before, and the execution panel says why.
@@ -3239,9 +3317,30 @@ function App() {
           const repositoryHeadVerified = !requestLedger && isRepositoryHeadQuestion(promptText) && allToolResults.some(toolResult =>
             toolResult.name === 'github_repo_state' && !toolResult.isError,
           )
-          const output = call.name === 'shell_exec' && repositoryHeadVerified
-            ? 'Skipped: github_repo_state already provided the authoritative repository HEAD; shell execution was not needed.'
-            : await executeTool(call, { ...toolCtx, actingProvider: resolvedProvider })
+          // Delivery guarantee (owner order 2026-12-16): every Nexus dispatch this call makes is recorded with this reply and
+          // the turn as it stands, so its result still renders here if this loop stops waiting (lib/nexusDelivery.ts). Seen
+          // through the run journal the tool already writes: forgeTools.ts is a protected path and is not changed for this.
+          const nexusWatch = call.name === 'nexus_reason'
+            ? watchNexusDispatches(toolCtx.journal ?? getActiveRunJournal(), (invocationId, dispatchedAt) => recordNexusDispatch({
+              invocationId, dispatchedAt, messageId: msgId,
+              ref: typeof call.input.ref === 'string' && call.input.ref.trim() ? call.input.ref.trim() : 'main',
+              call: { id: call.id, name: call.name, input: call.input },
+              owner: ghOwner || CANONICAL_IDENTITY.owner,
+              repo: ghRepo || CANONICAL_IDENTITY.repository,
+              ...(deliveryTurn.messages ? { continuation: { ...deliveryTurn.base, messages: [...deliveryTurn.messages] } } : {}),
+            }))
+            : null
+          let output: string
+          try {
+            output = call.name === 'shell_exec' && repositoryHeadVerified
+              ? 'Skipped: github_repo_state already provided the authoritative repository HEAD; shell execution was not needed.'
+              : await executeTool(call, { ...toolCtx, actingProvider: resolvedProvider })
+          } finally {
+            // Past the wait (result in hand, or a tool error this loop answers from): the reconciler must not take over a loop
+            // that is legitimately writing the answer. A page that dies mid-wait never gets here, which is the case it covers.
+            const dispatched = nexusWatch?.stop() ?? []
+            if (!controller.signal.aborted && activeRunRef.current?.id === runId) for (const id of dispatched) markNexusConsumed(id)
+          }
           if (controller.signal.aborted || activeRunRef.current?.id !== runId) return
           const isErr = isToolFailureOutput(output)
           void recordLearning({ channel: call.name === 'shell_exec' ? 'shell' : 'tool', input: `${call.name} ${JSON.stringify(call.input)}`, result: output, outcome: output.startsWith('Skipped:') ? 'attempted' : outcomeFromToolOutput(output), toolName: call.name, actor: 'agent', origin: promptOrigin(promptText) })
@@ -3465,6 +3564,15 @@ function App() {
         ledgerTurnFinished = true
       }
       const rawMsg = err instanceof Error ? err.message : 'Unknown error'
+      // A turn with a recorded Nexus run is NOT asked again: a resend would start a second Nexus run while the first one's
+      // result sits on nexus-results. The reply stays, and the delivery reconciler finishes it from that run (2026-12-16).
+      if (cloudMsgId && isTransientNetworkError(rawMsg) && loadNexusDeliveries().some(r => r.messageId === cloudMsgId)) {
+        const replyId = cloudMsgId
+        setMessages(prev => prev.map(m => (m.id === replyId ? { ...m, content: 'Picking up the Nexus Intelligence result…', streaming: true } : m)))
+        emitFailure({ source: 'forgemind', severity: 'info', message: `Request interrupted (${rawMsg}); the recorded Nexus run will finish this reply instead of a resend.` })
+        nexusDelivery.sweepNow()
+        return
+      }
       // Leaving the app mid-request kills it on a phone. Instead of showing an error, ask again once when the owner is back.
       if (hiddenDuringRunRef.current && !options.autoRetried && isTransientNetworkError(rawMsg)) {
         const dropped = new Set([userMsg.id, cloudMsgId].filter(Boolean) as string[])
@@ -3682,6 +3790,8 @@ function App() {
     // Remove only the active streaming placeholder. The last committed user
     // message remains valid, and the next request starts with user/tool-safe history.
     setMessages(prev => prev.filter(message => message.id !== run.messageId))
+    // STOP means stop: the delivery reconciler must not finish this reply from its Nexus run afterwards.
+    forgetNexusDeliveriesFor(run.messageId)
     setLoading(false)
     setRequestStatus('idle')
     setLastRequestError('Generation cancelled by user.')

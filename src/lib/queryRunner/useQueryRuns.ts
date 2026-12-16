@@ -20,6 +20,7 @@ export interface QueryRunCallbacks {
 }
 
 const POLL_MS = 6000
+const isFollowed = (runId: string) => loadPendingRuns().some(r => r.runId === runId)
 /** After the workflow has ended, how long to wait for its final file before calling the run lost. */
 const FINAL_GRACE_MS = 45_000
 
@@ -37,6 +38,9 @@ export function useQueryRuns(getStore: () => BranchStore | null, callbacks: Quer
     try {
       const seen = steps.current.get(run.runId) ?? []
       const progress = await readQueryRun(store, run.runId, seen.length)
+      // A hand-off that failed after the run was recorded is taken back out (start); a poll already under way must not
+      // then write "Running in the background" over the reply the page is now writing itself.
+      if (!isFollowed(run.runId)) return
       const all = [...seen, ...progress.steps]
       steps.current.set(run.runId, all)
       if (progress.final) {
@@ -87,8 +91,14 @@ export function useQueryRuns(getStore: () => BranchStore | null, callbacks: Quer
   const start = useCallback(async (run: PendingQueryRun, request: QueryRunRequest) => {
     const store = getStore()
     if (!store) throw new Error('Background run not started: no GitHub token on this device.')
-    await startQueryRun(store, request)
-    rememberRun(run)
+    // Recorded BEFORE the dispatch (startQueryRun's beforeDispatch), so a dispatch GitHub accepted but whose answer was
+    // lost is still followed here; taken back out only when the hand-off definitely failed (the caller then runs it here).
+    try {
+      await startQueryRun(store, request, { beforeDispatch: () => rememberRun(run) })
+    } catch (error) {
+      forgetRun(run.runId)
+      throw error
+    }
     steps.current.set(run.runId, [])
     cb.current.onProgress(run, progressText([], run.startedAt))
   }, [getStore])
