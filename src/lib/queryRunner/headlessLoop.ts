@@ -69,6 +69,8 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
   let provider = request.provider
   let model = request.model
   let finalText = ''
+  /** True once the model wrote a reply with no tool call: the only text that is ever an answer. */
+  let answered = false
   let modelReportedBlocked = false
   // Set when the answer is Qwen's for a Nexus Intelligence turn (the router's response.fallback).
   let fallback: QueryRunFinal['fallback']
@@ -145,10 +147,13 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
     if (/STATUS:\s*BLOCKED/i.test(response.text || '')) modelReportedBlocked = true
     if (!calls.length) {
       finalText = response.text || ''
+      answered = true
       fallback = response.fallback
       break
     }
-    if (response.text) finalText = response.text
+    // Text written alongside a tool call is the model's working note ("Let me search…"), not an answer. It stays in
+    // the step record above and never becomes the reply: a run that stopped mid-work used to ship its last note as
+    // the answer (owner, 2026-12-16: a coding run ended on a page of the model's own deliberation + STATUS: BLOCKED).
 
     const routerIssued = isRouterIssued(response.stopReason)
     const modelChosen = isModelChosen(response.stopReason)
@@ -228,7 +233,6 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
     })
     messages.push(...toolMessages)
     if (directImageText !== undefined) return finish('complete', directImageText, '')
-    if (lastIter) finalText = response.text || finalText
   }
 
   if (deps.signal?.aborted) return finish('stopped', cleanOutput(finalText), 'The run was stopped before it finished.')
@@ -240,6 +244,7 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
   const evidenceMissing = !!deps.requiresRepositoryEvidence && !hasSuccessfulRepositoryEvidence(attempts.map(a => ({ name: a.name, isError: !a.ok })))
   if (evidenceMissing) return finish('blocked', text, 'Repository evidence was not obtained from an actual GitHub tool result; the answer was not accepted as complete.')
   if (unresolved) return finish('blocked', text, 'A requested tool execution failed and was not successfully resolved; the task was not accepted as complete.')
+  if (!answered) return finish('blocked', '', `The run used all ${maxIterations} steps without writing an answer; ask again to continue from here.`)
   if (!text.trim()) return finish('error', text, 'The run ended without an answer.')
   if (modelReportedBlocked) return finish('blocked', text, 'The agent reported BLOCKED.')
   if (fallback) return { ...finish('completed-with-fallback', text, ''), fallback }
