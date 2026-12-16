@@ -124,7 +124,9 @@ describe('record-and-transcribe fallback (no Web Speech API)', () => {
     // The recording state cleared with the send…
     await waitFor(() => expect(screen.queryByText(/Recording… speak now/)).toBeNull())
     // …and the button is alive: a fresh tap starts a NEW recording instead of being
-    // swallowed by the stuck "recording" branch (the field failure this pins).
+    // swallowed by the stuck "recording" branch (the field failure this pins). The composer folded after the
+    // send (owner 2026-12-16), so the owner taps it open first.
+    fireEvent.click(screen.getByTestId('composer-collapsed'))
     fireEvent.click(screen.getByRole('button', { name: 'Dictate' }))
     expect(await screen.findByText(/Recording… speak now/)).toBeTruthy()
     expect(FakeMediaRecorder.instances).toHaveLength(2)

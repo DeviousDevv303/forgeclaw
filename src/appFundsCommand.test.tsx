@@ -22,6 +22,9 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.resetModules(); delete window.forgeCore })
 
 async function send(text: string) {
+  // After a send the composer folds to a slim bar (owner 2026-12-16); a tap opens it again.
+  const folded = screen.queryByTestId('composer-collapsed')
+  if (folded) fireEvent.click(folded)
   const box = screen.getByRole('textbox') as HTMLTextAreaElement
   fireEvent.change(box, { target: { value: text } })
   fireEvent.keyDown(box, { key: 'Enter' })
