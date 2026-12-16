@@ -18,6 +18,37 @@ function scripted(...steps: Array<ReturnType<typeof reply> | { success: false; e
 }
 
 describe('headless query loop', () => {
+  // Owner, 2026-12-16: a coding run ended on the model's own deliberation ("hmm, wait, there's a subtle bug here! …
+  // Let me search across all files…") followed by STATUS: BLOCKED. That text rode along with tool calls; it is a
+  // working note, kept in the step record, and never the reply.
+  const NOTE = "Hmm, wait, there's a subtle bug here! Let me search across all files for \"appropriate response\"."
+  it('a run that stops mid-work never ships its working notes as the answer (failed tool, step cap)', async () => {
+    const send = scripted(reply({ text: NOTE, toolCalls: [call('github_search_code', { query: `${Math.random()}` })], stopReason: 'tool_use' }))
+    let k = 0
+    const steps: QueryRunStep[] = []
+    const final = await runHeadlessLoop({ ...REQUEST, maxIterations: 3 }, { send, execute: vi.fn(async () => (k++ === 0 ? '[TOOL ERROR] search failed' : `r${k}`)), onStep: s => { steps.push(s) } })
+    expect(final.status).toBe('blocked')
+    expect(final.text).toBe('')
+    expect(final.notice).toContain('not successfully resolved')
+    // the note is still auditable in the step record
+    expect(steps.some(s => s.kind === 'model' && s.text?.includes('subtle bug'))).toBe(true)
+  })
+
+  it('a run that uses every step without answering says so, without the last note', async () => {
+    const send = scripted(reply({ text: NOTE, toolCalls: [call('web_search', { query: `${Math.random()}` })], stopReason: 'tool_use' }))
+    let k = 0
+    const final = await runHeadlessLoop({ ...REQUEST, maxIterations: 2 }, { send, execute: vi.fn(async () => `r${k++}`) })
+    expect(final).toMatchObject({ status: 'blocked', text: '' })
+    expect(final.notice).toMatch(/used all 2 steps without writing an answer/)
+  })
+
+  it('the time budget and STOP also end without the working note', async () => {
+    let t = 0
+    const send = scripted(reply({ text: NOTE, toolCalls: [call('web_search', { query: `${Math.random()}` })], stopReason: 'tool_use' }))
+    const final = await runHeadlessLoop(REQUEST, { send, execute: vi.fn(async () => 'r'), now: () => (t += 1000), deadlineMs: 5000 })
+    expect(final.text).toBe('')
+  })
+
   it('runs tool calls, feeds results back, and completes with the final answer', async () => {
     const send = scripted(reply({ toolCalls: [call('github_read_file', { path: 'package.json' })], stopReason: 'tool_use' }), reply({ text: 'It names **forgeclaw**.' }))
     const execute = vi.fn(async () => '{"name":"forgeclaw"}')
