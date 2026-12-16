@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { __resetPayloadKeyForTests, importPayloadKey, openWithKey, sealWithKey } from '../payloadSeal'
-import { pictureForBackground, backgroundQueriesEnabled, setBackgroundQueriesEnabled, backgroundRefusal, cancelQueryRun, describeStep, loadPendingRuns, progressText, readQueryRun, rememberRun, forgetRun, startQueryRun } from './client'
+import { pictureForBackground, backgroundQueriesEnabled, BACKGROUND_SETTING_KEY, backgroundRefusal, cancelQueryRun, describeStep, loadPendingRuns, progressText, readQueryRun, rememberRun, forgetRun, startQueryRun } from './client'
 import { finalPath, newQueryRunId, isQueryRunId, stepPath, type QueryRunRequest } from './protocol'
 
 const KEY_B64 = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i + 1)))
@@ -74,11 +74,9 @@ describe('query runner client', () => {
     expect(loadPendingRuns()).toEqual([])
   })
 
-  it('background is on by default, and stays off once the owner turns it off', () => {
+  it('background is permanent: an old stored "off" no longer turns it off', () => {
     expect(backgroundQueriesEnabled()).toBe(true)
-    setBackgroundQueriesEnabled(false)
-    expect(backgroundQueriesEnabled()).toBe(false)
-    setBackgroundQueriesEnabled(true)
+    localStorage.setItem(BACKGROUND_SETTING_KEY, '0')
     expect(backgroundQueriesEnabled()).toBe(true)
   })
 

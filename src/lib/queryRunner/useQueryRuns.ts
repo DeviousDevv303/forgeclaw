@@ -14,7 +14,8 @@ import {
 import type { QueryRunFinal, QueryRunRequest, QueryRunStep } from './protocol'
 
 export interface QueryRunCallbacks {
-  onProgress: (run: PendingQueryRun, text: string) => void
+  /** `text` is the plain-text form (copy, read-aloud, history); `steps` feed the live card (BackgroundRunCard). */
+  onProgress: (run: PendingQueryRun, text: string, steps: QueryRunStep[]) => void
   onFinal: (run: PendingQueryRun, final: QueryRunFinal, steps: QueryRunStep[]) => void
   onFailed: (run: PendingQueryRun, message: string) => void
 }
@@ -49,7 +50,7 @@ export function useQueryRuns(getStore: () => BranchStore | null, callbacks: Quer
         cb.current.onFinal(run, progress.final, all)
         return
       }
-      cb.current.onProgress(run, progressText(all, run.startedAt))
+      cb.current.onProgress(run, progressText(all, run.startedAt), all)
       // No final yet: is the workflow still alive? A cancelled or crashed job never writes one.
       const workflow = await findQueryRunWorkflow(store, run.runId)
       if (workflow?.status === 'completed') {
@@ -100,7 +101,7 @@ export function useQueryRuns(getStore: () => BranchStore | null, callbacks: Quer
       throw error
     }
     steps.current.set(run.runId, [])
-    cb.current.onProgress(run, progressText([], run.startedAt))
+    cb.current.onProgress(run, progressText([], run.startedAt), [])
   }, [getStore])
 
   const stop = useCallback(async (runId: string) => {

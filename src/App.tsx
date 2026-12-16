@@ -223,6 +223,7 @@ import { describeScreen } from './lib/screenText'
 import { formatUserFacingError, isTransientNetworkError, sanitizeChatText } from './lib/userFacingErrors'
 import { useI18n, LOCALE_TAGS, type Lang } from './lib/i18n'
 import { ElapsedNote } from './components/ElapsedNote'
+import { BackgroundRunCard } from './components/BackgroundRunCard'
 import { NexusLearningPanel } from './components/NexusLearningPanel'
 import { HoldToConfirmButton } from './components/HoldToConfirmButton'
 const SELF_SCULPT_LOCKED_NOTICE = 'Self-sculpt is LOCKED: you have no self-modification tools in this turn. Tell the user plainly to unlock it in SETTINGS → Self-sculpt key, then ask again. Do not claim any change was made.'
@@ -285,7 +286,7 @@ import { readOwnerRelayKey } from './lib/githubAuth'
 import { useQueryRuns } from './lib/queryRunner/useQueryRuns'
 import { useNexusDelivery } from './lib/useNexusDelivery'
 import { continuationMessages, forgetNexusDeliveriesFor, loadNexusDeliveries, markNexusConsumed, openDeliveryMessageIds, recordNexusDispatch, watchNexusDispatches, type NexusContinuation } from './lib/nexusDelivery'
-import { backgroundQueriesEnabled, backgroundRefusal, loadPendingRuns, pictureForBackground, setBackgroundQueriesEnabled, type PendingQueryRun } from './lib/queryRunner/client'
+import { backgroundQueriesEnabled, backgroundRefusal, loadPendingRuns, pictureForBackground, type PendingQueryRun } from './lib/queryRunner/client'
 import { isCompletedRunStatus, newQueryRunId, QUERY_RUNNER_PROTOCOL, type QueryRunFinal, type QueryRunStep } from './lib/queryRunner/protocol'
 
 /** toolAttempts marker for a call that never ran because its arguments were cut off or malformed. */
@@ -324,6 +325,8 @@ interface Message {
   reportLedger?: SettledItem[] // numbered request: each item rendered, or named unavailable (requestLedger.ts)
   resumedAfterInterrupt?: boolean // user message: a re-run of a task the page died on
   resumeOf?: string            // interrupted reply: the user message RESUME re-runs
+  /** A Query Runner run still going for this reply: the live card shows these (outputs dropped to keep history small). */
+  backgroundRun?: { runId: string; startedAt: number; steps: QueryRunStep[] }
 }
 
 interface CorpusEntry {
@@ -1505,7 +1508,7 @@ function App() {
   const [guardianPosture, setGuardianPosture] = useState<GuardianPosture>(DEFAULT_GUARDIAN_POSTURE)
   // Query Runner (owner order 2026-12-13): with BACKGROUND on, a query runs on GitHub Actions and keeps going after
   // the app is closed; this page (or the next one opened) renders it (src/lib/queryRunner).
-  const [backgroundQueries, setBackgroundQueries] = useState(() => backgroundQueriesEnabled())
+  const backgroundQueries = backgroundQueriesEnabled()
   const [backgroundRunIds, setBackgroundRunIds] = useState<string[]>(() => loadPendingRuns().map(run => run.runId))
   const queryRunStore = useCallback(() => (ghToken.trim()
     ? { token: ghToken.trim(), owner: CANONICAL_IDENTITY.owner, repo: CANONICAL_IDENTITY.repository }
@@ -1516,13 +1519,17 @@ function App() {
       : [...prev, { id: run.messageId, role: 'assistant', content: '', timestamp: run.startedAt, source: 'cloud', ...patch }])
   }, [])
   const queryRuns = useQueryRuns(queryRunStore, {
-    onProgress: (run, text) => putRunBubble(run, { content: text, streaming: false, agentPhase: 'EXECUTION' }),
+    onProgress: (run, text, steps) => putRunBubble(run, {
+      content: text, streaming: false, agentPhase: 'EXECUTION',
+      backgroundRun: { runId: run.runId, startedAt: run.startedAt, steps: steps.slice(-12).map(({ output: _output, ...step }) => (step.kind === 'model' && step.ok === false ? { ...step, output: _output?.slice(0, 200) } : step)) },
+    }),
     onFinal: (run: PendingQueryRun, final: QueryRunFinal, steps: QueryRunStep[]) => {
       setBackgroundRunIds(ids => ids.filter(id => id !== run.runId))
       const blocked = !isCompletedRunStatus(final.status)
       const notice = blocked ? `STATUS: ${final.status === 'stopped' ? 'STOPPED' : 'BLOCKED'}\n${final.notice}` : ''
       putRunBubble(run, {
         content: [final.text.trim(), notice].filter(Boolean).join('\n\n') || final.notice,
+        backgroundRun: undefined,
         streaming: false,
         agentPhase: blocked ? 'BLOCKED' : 'COMPLETE',
         provider: final.provider,
@@ -1543,7 +1550,7 @@ function App() {
     },
     onFailed: (run, message) => {
       setBackgroundRunIds(ids => ids.filter(id => id !== run.runId))
-      putRunBubble(run, { content: message, streaming: false, agentPhase: 'BLOCKED' })
+      putRunBubble(run, { content: message, streaming: false, agentPhase: 'BLOCKED', backgroundRun: undefined })
     },
   })
   // DELIVERY GUARANTEE (owner order 2026-12-16): a page-dispatched Nexus run's result reaches its reply even when the page
@@ -1674,6 +1681,10 @@ function App() {
   // Last spoken text that fed a prompt, so the learning log can tell voice prompts from typed ones.
   const voiceOriginRef = useRef('')
   const promptInputRef = useRef<HTMLTextAreaElement | null>(null)
+  // After a send the composer folds to a slim bar (more room to read); a tap opens it again. It never folds over
+  // a draft, an attachment or a live voice/dictation session.
+  const [composerCollapsed, setComposerCollapsed] = useState(false)
+  const composerFolded = composerCollapsed && !input && !attachedFile && !voiceOn && !dictating && !recording && !transcribing
   // The composer input grows with its content (up to ~5 lines, then it scrolls
   // internally) instead of clipping wrapped text at one row on a phone.
   const autoGrowPromptInput = useCallback(() => {
@@ -3740,6 +3751,8 @@ function App() {
     if (recorderRef.current) { const handle = recorderRef.current; recorderRef.current = null; setRecording(false); handle.stop() }
     setInput('')
     setAttachedFile(null)
+    // Fold the composer to a slim bar once the query is in, so the answer gets the screen (owner 2026-12-16).
+    setComposerCollapsed(true)
     await sendPrompt(promptText, imageUrl, { attachmentName: attachedFile?.name })
   }
 
@@ -5075,6 +5088,8 @@ function App() {
                     display: 'block', width: '100%', minWidth: 0, maxWidth: '100%',
                     overflowWrap: 'anywhere', wordBreak: 'normal', textWrap: 'balance', textAlign: 'left',
                   }
+                  // A background run in progress renders as its own card: no bubble chrome, no COPY/feedback footer.
+                  const showRunCard = Boolean(msg.role === 'assistant' && msg.backgroundRun && !msg.streaming && msg.agentPhase === 'EXECUTION')
                   return (
                     <div key={msg.id} style={{ display: 'flex', flexDirection: 'column', alignItems: msg.role === 'user' ? 'flex-end' : 'flex-start', gap: '4px', width: '100%', minWidth: 0, boxSizing: 'border-box' }}>
                       {msg.role === 'assistant' && (
@@ -5088,7 +5103,7 @@ function App() {
                         </div>
                       )}
                       {/* Message bubble — clean response only */}
-                      <div data-report-ledger={rawMsg.reportLedger ? JSON.stringify(rawMsg.reportLedger) : undefined} data-agent-phase={rawMsg.role === 'assistant' && !rawMsg.streaming ? rawMsg.agentPhase : undefined} data-run-status={rawMsg.runStatus} data-fallback-reason={rawMsg.fallback?.reason} style={{ maxWidth: '90%', padding: '12px 16px', borderRadius: '10px', background: msg.role === 'user' ? 'rgba(52, 211, 153, 0.9)' : 'rgba(18, 18, 18, 0.85)', color: msg.role === 'user' ? '#000' : '#ddd8cc', fontSize: msg.role === 'assistant' ? '15px' : '13px', lineHeight: '1.7', fontFamily: msg.role === 'assistant' ? "'Georgia', 'Times New Roman', serif" : 'inherit', fontStyle: msg.role === 'assistant' ? 'italic' : 'normal', border: msg.role === 'assistant' ? '1px solid rgba(40, 40, 40, 0.6)' : 'none', boxShadow: '0 2px 12px rgba(0,0,0,0.4)', width: msg.role === 'assistant' ? '100%' : undefined, minWidth: 0, boxSizing: 'border-box', overflowWrap: 'anywhere' }}>
+                      <div data-report-ledger={rawMsg.reportLedger ? JSON.stringify(rawMsg.reportLedger) : undefined} data-agent-phase={rawMsg.role === 'assistant' && !rawMsg.streaming ? rawMsg.agentPhase : undefined} data-run-status={rawMsg.runStatus} data-fallback-reason={rawMsg.fallback?.reason} style={{ maxWidth: '90%', padding: '12px 16px', borderRadius: '10px', background: msg.role === 'user' ? 'rgba(52, 211, 153, 0.9)' : 'rgba(18, 18, 18, 0.85)', color: msg.role === 'user' ? '#000' : '#ddd8cc', fontSize: msg.role === 'assistant' ? '15px' : '13px', lineHeight: '1.7', fontFamily: msg.role === 'assistant' ? "'Georgia', 'Times New Roman', serif" : 'inherit', fontStyle: msg.role === 'assistant' ? 'italic' : 'normal', border: msg.role === 'assistant' ? '1px solid rgba(40, 40, 40, 0.6)' : 'none', boxShadow: '0 2px 12px rgba(0,0,0,0.4)', width: msg.role === 'assistant' ? '100%' : undefined, minWidth: 0, boxSizing: 'border-box', overflowWrap: 'anywhere', ...(showRunCard ? { padding: 0, background: 'transparent', border: 'none', boxShadow: 'none', fontStyle: 'normal' } : null) }}>
                         {renderedImage && (msg.role === 'assistant' ? (
                           <div style={{ position: 'relative', display: 'block' }}>
                             <div
@@ -5108,7 +5123,9 @@ function App() {
                             </button>
                           </div>
                         ) : renderedImage)}
-                        {msg.streaming ? (
+                        {showRunCard && msg.backgroundRun ? (
+                          <BackgroundRunCard steps={msg.backgroundRun.steps} startedAt={msg.backgroundRun.startedAt} />
+                        ) : msg.streaming ? (
                           <>
                             <div data-testid="chat-message-body" style={{ ...messageBodyStyle, whiteSpace: 'pre-wrap' }}>{msg.content}<span style={{ animation: 'pulse 1s infinite', opacity: 0.7 }}>▋</span></div>
                             {msg.role === 'assistant' && <ElapsedNote since={msg.timestamp} qwen={isQwenProvider(activeProvider)} />}
@@ -5122,7 +5139,7 @@ function App() {
                             ))}
                           </div>
                         )}
-                        {msg.role === 'assistant' && (
+                        {msg.role === 'assistant' && !showRunCard && (
                           <div style={{ marginTop: '10px', display: 'flex', gap: '8px', borderTop: '1px solid #222', paddingTop: '8px', alignItems: 'center' }}>
                             <button onClick={() => handleCopy(msg.id, msg.content)} style={actionButtonStyle}>{copiedId === msg.id ? '✓' : t('chat.copy')}</button>
                             {speakingId === msg.id ? (
@@ -5221,8 +5238,9 @@ function App() {
             {!isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && (
               <IntuitionPanel open={intuitionOpen} registry={INTUITION_REGISTRY} onClose={() => setIntuitionOpen(false)} />
             )}
-            {/* System Monitor — pinned above input */}
-            <SystemMonitor
+            {/* System Monitor: shown only when proposals await Acknowledge/Reject (owner 2026-12-16: the idle
+                "Cristian's Computer" strip is gone; approvals must never be hidden). */}
+            {proposals.length > 0 && <SystemMonitor
               events={activityStream.events}
               isActive={monitor.state.isActive}
               lanes={lanes}
@@ -5230,8 +5248,8 @@ function App() {
               onAcknowledge={handleAcknowledge}
               onReject={handleReject}
               ownerView={!isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode)}
-            />
-            
+            />}
+
               {/* ── Autonomy mode toggle ── */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: pendingCoSigns.length ? '8px' : '0' }}>
                 <button
@@ -5256,35 +5274,15 @@ function App() {
                 </span>
               </div>
 
-              {/* ── Query Runner: run queries in the background (src/lib/queryRunner) ── */}
-              {!isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && (
+              {/* ── Query Runner: background is permanent (no toggle); the stop control shows only while a run is going ── */}
+              {!isVisitor(ghToken, PUBLIC_RELAY_URL, familyCode) && backgroundRunIds.length > 0 && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '6px' }}>
                   <button
-                    onClick={() => setBackgroundQueries(on => { setBackgroundQueriesEnabled(!on); return !on })}
-                    aria-pressed={backgroundQueries}
-                    title="Run each query on GitHub Actions so it keeps working after you leave the app"
-                    style={{
-                      background: backgroundQueries ? '#0b1530' : '#0a0f0a',
-                      border: `1px solid ${backgroundQueries ? '#3b82f6' : '#1e3a1e'}`,
-                      color: backgroundQueries ? '#93c5fd' : '#3a5c3a',
-                      borderRadius: '5px', padding: '4px 10px', fontSize: '9px', fontWeight: 'bold', cursor: 'pointer',
-                      letterSpacing: '1.5px', textTransform: 'uppercase', fontFamily: 'monospace', whiteSpace: 'nowrap', flexShrink: 0,
-                    }}
+                    onClick={() => { for (const id of backgroundRunIds) void queryRuns.stop(id).then(() => queryRuns.pollNow()) }}
+                    style={{ background: '#1a0808', border: '1px solid #7f1d1d', color: '#fca5a5', borderRadius: '5px', padding: '4px 10px', fontSize: '9px', fontWeight: 'bold', cursor: 'pointer', letterSpacing: '1.5px', textTransform: 'uppercase', fontFamily: 'monospace' }}
                   >
-                    {backgroundQueries ? '🌙 Background on' : '🌙 Background off'}
+                    ■ Stop background ({backgroundRunIds.length})
                   </button>
-                  <span style={{ color: '#3a5c3a', fontSize: '9px', fontFamily: 'monospace', letterSpacing: '0.5px', minWidth: 0, flex: '1 1 140px' }}>
-                    {backgroundQueries ? 'queries keep running after you leave the app' : 'queries run in this page'}
-                    {backgroundRunIds.length > 0 ? ` · ${backgroundRunIds.length} running` : ''}
-                  </span>
-                  {backgroundRunIds.length > 0 && (
-                    <button
-                      onClick={() => { for (const id of backgroundRunIds) void queryRuns.stop(id).then(() => queryRuns.pollNow()) }}
-                      style={{ background: '#1a0808', border: '1px solid #7f1d1d', color: '#fca5a5', borderRadius: '5px', padding: '4px 10px', fontSize: '9px', fontWeight: 'bold', cursor: 'pointer', letterSpacing: '1.5px', textTransform: 'uppercase', fontFamily: 'monospace' }}
-                    >
-                      ■ Stop background
-                    </button>
-                  )}
                 </div>
               )}
 
@@ -5341,6 +5339,27 @@ function App() {
               ))}
 
               <div data-composer-bar style={{ position: 'sticky', bottom: 0, background: '#0a0a0a', borderTop: '1px solid #202024', padding: '10px 0 12px', zIndex: 20 }}>
+                {composerFolded && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <button
+                    type="button"
+                    data-testid="composer-collapsed"
+                    aria-label={t('chat.placeholder', { provider: PROVIDERS[activeProvider].name })}
+                    onClick={() => { setComposerCollapsed(false); requestAnimationFrame(() => promptInputRef.current?.focus()) }}
+                    style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '10px', boxSizing: 'border-box', minHeight: '46px', background: '#101013', border: '1px solid #26262c', borderRadius: '14px', padding: '0 14px', boxShadow: '0 2px 12px rgba(0,0,0,0.35)', cursor: 'text', textAlign: 'left' }}
+                  >
+                    <span aria-hidden="true" style={{ color: '#34d399', fontSize: '15px', lineHeight: 1 }}>✎</span>
+                    <span style={{ flex: 1, minWidth: 0, color: '#6b6b74', fontSize: '15px', fontFamily: 'monospace', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {t('chat.placeholder', { provider: PROVIDERS[activeProvider].name })}
+                    </span>
+                  </button>
+                  {/* STOP stays one tap away while a turn runs: folding must never hide the safety stop. */}
+                  {loading && (
+                    <button style={{ background: '#7f1d1d', color: '#fecaca', padding: '0 16px', height: '46px', borderRadius: '14px', border: '1px solid #ef4444', fontWeight: 'bold', cursor: 'pointer', fontSize: '11px', textTransform: 'uppercase', flexShrink: 0 }} onClick={stopGeneration} aria-label={t('chat.stopAria')}>{t('chat.stop')}</button>
+                  )}
+                  </div>
+                )}
+                <div hidden={composerFolded}>
                 {attachedFile && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '0 12px 8px', color: '#34d399', fontSize: '12px' }}>
                     <span>📎 {attachedFile.name}</span>
@@ -5539,6 +5558,7 @@ function App() {
                     </div>
                   </div>
                 )}
+                </div>
               </div>
           </>
         )}

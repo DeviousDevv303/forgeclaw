@@ -29,14 +29,12 @@ export interface PendingQueryRun {
 }
 
 /**
- * On unless the owner turned it off (owner order 2026-12-13: "run a query, take off, come back and it renders"): a toggle
- * that has to be remembered before every query is not that. Turns that cannot run in the background run in the page anyway.
+ * Always on (owner order 2026-12-16: "I want it to be permanent … ask my question and leave, and it runs in the
+ * background whether I'm there or not. So I don't need a toggle for that"). An old stored "off" (fc_background_queries
+ * = '0') no longer counts. Turns that cannot run in the background still run in the page (backgroundRefusal).
  */
 export function backgroundQueriesEnabled(): boolean {
-  try { return localStorage.getItem(BACKGROUND_SETTING_KEY) !== '0' } catch { return true }
-}
-export function setBackgroundQueriesEnabled(on: boolean): void {
-  try { localStorage.setItem(BACKGROUND_SETTING_KEY, on ? '1' : '0') } catch { /* storage unavailable: the default (on) stands */ }
+  return true
 }
 
 /** Why this turn cannot run in the background, or null when it can. */
