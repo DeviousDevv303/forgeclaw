@@ -54,15 +54,23 @@ describe('NEXUS on a tool-less chat turn', () => {
     expect(document.body.textContent).toContain('Repository evidence was not obtained from an actual GitHub tool result')
   })
 
-  it('blocks the live Nexus research prompt before dispatching any model or workflow call', async () => {
-    localStorage.setItem('fm_provider', 'nexus-intelligence')
-    const { default: App } = await import('./App')
-    render(<App />)
-    const box = screen.getByRole('textbox') as HTMLTextAreaElement
-    fireEvent.change(box, { target: { value: 'Lets do some research into that new human like AI from Nuance Labs' } })
-    fireEvent.keyDown(box, { key: 'Enter' })
-    await waitFor(() => expect(document.body.textContent).toContain('No research workflow was started and no findings are verified'))
-    expect(fetchMock.mock.calls.some(([url]) => /actions\/workflows|nexus_intelligence|nexus_reason/i.test(String(url)))).toBe(false)
-    expect(document.body.textContent).not.toContain('Inspect gmail_send failure')
-  })
+  // Owner ruling 2026-12-14 ("Qwen answers for Nexus"): a research request under Nexus Intelligence is never refused; it goes
+  // through the router, where Nexus keeps the tool decision and Qwen writes the answer from sources (nexusRouter.test.ts
+  // pins that chain). The app used to refuse it before anything ran (owner report 2026-12-16 21:06Z).
+  for (const prompt of [
+    'Lets do some research into that new human like AI from Nuance Labs',
+    'OpenAi skydive works already and it runs your computer via voice do your research',
+  ]) {
+    it(`does not refuse a research request under Nexus; the turn runs (${prompt.slice(0, 32)}…)`, async () => {
+      localStorage.setItem('fm_provider', 'nexus-intelligence')
+      const { default: App } = await import('./App')
+      render(<App />)
+      const box = screen.getByRole('textbox') as HTMLTextAreaElement
+      fireEvent.change(box, { target: { value: prompt } })
+      fireEvent.keyDown(box, { key: 'Enter' })
+      await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => /actions\/workflows\/(?:nexus-intelligence|query-runner|deep-research|qwen3-8b)\.yml\/dispatches/.test(String(url)))).toBe(true), { timeout: 15000 })
+      expect(document.body.textContent).not.toContain('No research workflow was started')
+      expect(document.body.textContent).not.toContain('small tool-call specialist')
+    }, 20000)
+  }
 })
