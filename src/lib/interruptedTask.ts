@@ -38,12 +38,12 @@ export const AUTO_RESUME_MAX_AGE_MS = 12 * 3600_000
  */
 export function findInterruptedTask(
   messages: InterruptibleMessage[],
-  opts: { now: number; skipReplyId?: string; isCommand: (prompt: string) => boolean },
+  opts: { now: number; skipReplyId?: string; skipReplyIds?: ReadonlySet<string>; isCommand: (prompt: string) => boolean },
 ): InterruptedTask | null {
   for (let i = messages.length - 1; i >= 0; i--) {
     const reply = messages[i]
     if (reply.role !== 'assistant') continue
-    if (!reply.streaming || reply.id === opts.skipReplyId) return null
+    if (!reply.streaming || reply.id === opts.skipReplyId || opts.skipReplyIds?.has(reply.id)) return null
     const user = messages.slice(0, i).reverse().find(m => m.role === 'user')
     if (!user || !user.content.trim()) return null
     // Age is measured from when the task started (the reply's timestamp), the proxy for "its context is now stale".

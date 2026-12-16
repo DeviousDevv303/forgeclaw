@@ -118,6 +118,11 @@ async function findRun(ctx: ToolContext, owner: string, repo: string, invocation
   return undefined
 }
 
+/** The workflow run correlated with this dispatch, or undefined while GitHub does not list it (nexusDelivery.ts reads it). */
+export async function findNexusRun(ctx: ToolContext, owner: string, repo: string, invocationId: string, dispatchedAt: number): Promise<(NexusWorkflowRun & { updated_at?: string }) | undefined> {
+  return findRun(ctx, owner, repo, invocationId, dispatchedAt)
+}
+
 export async function waitForNexusRun(ctx: ToolContext, owner: string, repo: string, invocationId: string, dispatchedAt: number): Promise<NexusWorkflowRun> {
   let discoveryDeadline = Date.now() + DISCOVERY_TIMEOUT_MS
   const queuedPatienceUntil = Date.now() + QUEUED_WAIT_MAX_MS
