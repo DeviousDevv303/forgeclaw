@@ -13,9 +13,10 @@
  * 4. A narrated preamble ("The user's query is…, the appropriate response would be:") in front of the real answer
  * 5. Unpaired think tags (2026-12-18): a <think> the model never closed (it hit its token cap mid-thought) drops
  *    everything from the tag on; an orphan </think> (the opening tag was in the prompt) drops everything before it.
- *    Fenced code is exempt, so an answer that quotes the tags survives.
+ *    Only an unpaired tag on its own line counts (as the model emits it); code (fenced or inline) and an unpaired
+ *    tag mentioned inside a sentence are left alone, so an answer that talks about the tags survives.
  * 6. Leading planning paragraphs that narrate "the user" in the model's own voice ("Okay, let's tackle this. The
- *    user wants… I need to…"), in front of a real answer. Both markers are required in the same paragraph.
+ *    user wants me… I need to…"), in front of a real answer. Both markers are required in the same paragraph.
  *
  * It does NOT strip English phrases like "I need to" or "Let me check" —
  * those appear in legitimate responses and must be preserved.
@@ -145,20 +146,21 @@ export function unwrapNarratedAnswer(text: string): string {
  * empty answer instead of showing the reasoning as one.
  */
 export function stripThinkTags(text: string): string {
-  const parts = text.split(/(```[\s\S]*?(?:```|$))/g);
-  // split() with one capture group puts prose at even indexes and fenced code at odd ones.
+  const parts = text.split(/(```[\s\S]*?(?:```|$)|`[^`\n]+`)/g);
+  // split() with one capture group puts prose at even indexes and code (fenced or inline) at odd ones.
   for (let i = 0; i < parts.length; i += 2) parts[i] = parts[i].replace(THINK_BLOCK_RE, '');
   const lastProse = parts.length - 1 - ((parts.length - 1) % 2);
   for (let i = lastProse; i >= 0; i -= 2) {
-    const close = parts[i].search(/<\/think>(?![\s\S]*<\/think>)/i);
-    if (close >= 0) {
+    const lines = [...parts[i].matchAll(/(?:^|\n)[ \t]*<\/think>[ \t]*(?=\n|$)/gi)];
+    const last = lines.at(-1);
+    if (last) {
       parts.splice(0, i);
-      parts[0] = parts[0].slice(close + '</think>'.length);
+      parts[0] = parts[0].slice(last.index! + last[0].length);
       break;
     }
   }
   for (let i = 0; i < parts.length; i += 2) {
-    const open = parts[i].search(/<think>/i);
+    const open = parts[i].search(/(?:^|\n)[ \t]*<think>[ \t]*(?=\n|$)/i);
     if (open >= 0) {
       parts[i] = parts[i].slice(0, open);
       parts.length = i + 1;
@@ -169,9 +171,10 @@ export function stripThinkTags(text: string): string {
 }
 
 // The model talking about the person it answers in the third person, as the subject of a request ("The user wants…").
-const NARRATES_USER_RE = /\bthe user(?:'s|’s)?\s+(?:wants?|is asking|asks|asked|has asked|provided|gave|needs|is looking|query|question|request|message|said|says|just)\b/i;
-// The model planning its own next move ("I need to…", "Let me…", "My job is…", "Okay, let's tackle this").
-const PLANS_OWN_MOVE_RE = /\b(?:I need to|I should|I'll need to|I have to|I must|let me|let's|my (?:job|task|goal) is|first, I)\b/i;
+const NARRATES_USER_RE = /\bthe user(?:'s|’s)?\s+(?:wants?|is asking|asks|asked|has asked|provided|gave|said|says|just|query is|question is|request is)\b/i;
+// The model planning its own next move, in the first person singular ("I need to…", "Let me…", "My job is…"). "Let's"
+// is left out: an answer addressed to the reader uses it ("Let's add middleware").
+const PLANS_OWN_MOVE_RE = /\b(?:I need to|I should|I'll need to|I have to|I must|let me|my (?:job|task|goal) is|first, I)\b/i;
 const PLANNING_OPENER_RE = /^(?:okay|alright|hmm|so|well)\b[,!.]?\s/i;
 
 /**

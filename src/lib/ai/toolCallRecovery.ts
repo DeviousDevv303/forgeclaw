@@ -12,18 +12,17 @@
 // What this does, used only when the normal parser found no call:
 //   1. Finds each text tool call that names an OFFERED tool but did not parse (a fence never closed, bad JSON, an
 //      object cut off at the end of the reply).
-//   2. Repairs it only where no content is lost: a missing closing fence, trailing commas, and (for read-only tools
-//      only) closing brackets that were never written. A call cut off inside a string value is never repaired,
-//      because the value is gone and a guess would run a call the model did not write.
+//   2. Repairs it only where no content is lost: a missing closing fence and trailing commas. A call that was cut off
+//      is never completed, not even a read: a cut number ("pr_number":1 of 123) or a dropped "ref" would read the
+//      wrong thing, succeed, and count as repository evidence for a COMPLETE run (Guardian review, 2026-12-18).
 //   3. Anything it cannot repair comes back as a call with parseError, so the loop's existing guard refuses it and
 //      tells the model to send it again, instead of the run ending.
+//   A complete object inside prose ("the call would be {...}, I did not run it") is not a malformed call; it is left
+//   as prose. Only a tool_call fence, or an object that runs to the end of the reply, is treated as an attempted call.
 // A repaired call is an ordinary call: it still goes through the tool experts, toolCallRefusal, the GitHub argument
 // check, executeTool and Guardian. Nothing here runs a tool or decides an outcome.
 
 import type { AIToolCall } from './types'
-import { READ_ONLY_BASELINE_TOOLS } from '../toolExposure'
-
-const READ_ONLY: ReadonlySet<string> = new Set(READ_ONLY_BASELINE_TOOLS)
 
 /** How many times one run re-asks after a malformed call before it lets the run end (both loops). */
 export const MALFORMED_CALL_REASKS = 2
@@ -38,7 +37,7 @@ export interface RecoveredToolCalls {
 }
 
 type Closed =
-  | { ok: true; json: string; closersAdded: number; edited: boolean }
+  | { ok: true; json: string; closersAdded: number; edited: boolean; rest: string }
   | { ok: false; reason: string }
 
 /**
@@ -77,7 +76,7 @@ export function closeJsonPrefix(raw: string): Closed {
     }
     out += ch
   }
-  if (end >= 0) return { ok: true, json: out, closersAdded: 0, edited }
+  if (end >= 0) return { ok: true, json: out, closersAdded: 0, edited, rest: src.slice(end + 1) }
   if (inString) return { ok: false, reason: 'the call was cut off inside an argument value' }
   let body = out.replace(/\s+$/, '')
   if (/,$/.test(body)) { body = body.slice(0, -1); edited = true }
@@ -85,10 +84,10 @@ export function closeJsonPrefix(raw: string): Closed {
   if (/"[^"]*"$/.test(body) && /[{,]\s*"[^"]*"$/.test(body) && stack.at(-1) === '}') {
     return { ok: false, reason: 'the call was cut off after an argument name' }
   }
-  return { ok: true, json: body + stack.reverse().join(''), closersAdded: stack.length, edited: true }
+  return { ok: true, json: body + stack.reverse().join(''), closersAdded: stack.length, edited: true, rest: '' }
 }
 
-interface Candidate { raw: string; body: string; fenceClosed: boolean }
+interface Candidate { raw: string; body: string; fenceClosed: boolean; explicit: boolean }
 
 /** Every place in the reply that looks like a text tool call, closed or not. */
 function findCandidates(text: string): Candidate[] {
@@ -98,7 +97,7 @@ function findCandidates(text: string): Candidate[] {
   const covered: Array<[number, number]> = []
   while ((m = fenceRe.exec(text)) !== null) {
     if (!/"name"\s*:/.test(m[1])) continue
-    found.push({ raw: m[0], body: m[1], fenceClosed: m[2] === '```' })
+    found.push({ raw: m[0], body: m[1], fenceClosed: m[2] === '```', explicit: /^```tool_call/i.test(m[0]) })
     covered.push([m.index, m.index + m[0].length])
     if (m[2] !== '```') break
   }
@@ -107,7 +106,7 @@ function findCandidates(text: string): Candidate[] {
   while ((m = bareRe.exec(text)) !== null) {
     const at = m.index
     if (covered.some(([a, b]) => at >= a && at < b)) continue
-    found.push({ raw: text.slice(at), body: text.slice(at), fenceClosed: false })
+    found.push({ raw: text.slice(at), body: text.slice(at), fenceClosed: false, explicit: false })
     break
   }
   return found
@@ -131,19 +130,21 @@ export function recoverMalformedToolCalls(text: string, offered: ReadonlySet<str
     // Only a call to a tool this turn offered is recovered; a name the model made up stays prose, as before.
     if (!name || !offered.has(name)) return
     const id = `recovered_${i}_${Date.now()}`
-    visible = visible.replace(candidate.raw, '').trim()
     const closed = closeJsonPrefix(candidate.body)
+    // A complete object with more prose after it, outside a tool_call fence, is a call the model described, not one it
+    // sent: left as text, never dispatched.
+    if (closed.ok && !candidate.explicit && closed.rest.trim()) return
+    visible = visible.replace(candidate.raw, '').trim()
     if (!closed.ok) {
       calls.push({ id, name, input: {}, parseError: `the ${name} call was malformed: ${closed.reason}` })
       notes.push(`Malformed ${name} call not run (${closed.reason}); the model is asked to send it again.`)
       return
     }
-    // Closing brackets the model never wrote can drop list items or fields; that is acceptable only where the call
-    // cannot change anything. A write tool with missing brackets is sent back, never run in a guessed shape.
-    if (closed.closersAdded > 0 && !READ_ONLY.has(name)) {
-      const reason = 'the call was cut off before it was complete'
-      calls.push({ id, name, input: {}, parseError: `the ${name} call was malformed: ${reason}` })
-      notes.push(`Cut-off ${name} call not run (${name} is not read-only, so it is not completed by guess); the model is asked to send it again.`)
+    // A call that stops before its closing brackets was cut off: whatever followed (more digits, another argument) is
+    // unknown, so it is sent back, never run in a guessed shape.
+    if (closed.closersAdded > 0) {
+      calls.push({ id, name, input: {}, parseError: `the ${name} call was cut off before it was complete` })
+      notes.push(`Cut-off ${name} call not run (its arguments may be incomplete); the model is asked to send it again.`)
       return
     }
     let parsed: unknown
@@ -153,8 +154,8 @@ export function recoverMalformedToolCalls(text: string, offered: ReadonlySet<str
       return
     }
     const value = parsed as { name?: unknown; arguments?: unknown; input?: unknown }
-    const args = value.arguments ?? value.input ?? {}
-    if (value.name !== name || args === null || typeof args !== 'object' || Array.isArray(args)) {
+    const args = value.arguments ?? value.input
+    if (value.name !== name || args === undefined || args === null || typeof args !== 'object' || Array.isArray(args)) {
       calls.push({ id, name, input: {}, parseError: `the ${name} call had no arguments object` })
       notes.push(`Malformed ${name} call not run (no arguments object); the model is asked to send it again.`)
       return
@@ -162,8 +163,7 @@ export function recoverMalformedToolCalls(text: string, offered: ReadonlySet<str
     calls.push({ id, name, input: args as Record<string, unknown> })
     const fixes = [
       !candidate.fenceClosed && candidate.raw.startsWith('```') ? 'closing fence' : '',
-      closed.closersAdded ? `${closed.closersAdded} closing bracket${closed.closersAdded === 1 ? '' : 's'}` : '',
-      closed.edited && !closed.closersAdded ? 'trailing comma' : '',
+      closed.edited ? 'trailing comma' : '',
     ].filter(Boolean)
     notes.push(`Repaired a malformed ${name} call${fixes.length ? ` (added/fixed: ${fixes.join(', ')})` : ''}.`)
   })

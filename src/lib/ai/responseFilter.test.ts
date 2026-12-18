@@ -192,6 +192,20 @@ describe('narration leak: unpaired <think> tags and untagged planning narration 
     expect(stripReasoningArtifacts(normal)).toBe(normal)
   })
 
+  it('keeps an answer that mentions the tags inside a sentence (Guardian review MEDIUM-2)', () => {
+    const coded = 'Qwen opens with a `<think>` tag, writes its reasoning, then closes it with `</think>` before the answer.'
+    expect(stripReasoningArtifacts(coded)).toBe(coded)
+    const plain = 'The prompt prefill already holds the empty </think> line, so the answer starts right after it.'
+    expect(stripReasoningArtifacts(plain)).toBe(plain)
+    const opened = 'A reply that starts with <think> and never closes it is cut by the filter.'
+    expect(stripReasoningArtifacts(opened)).toBe(opened)
+  })
+
+  it('keeps a spec answer that says "the user needs" and "let\'s" (Guardian review MEDIUM-3)', () => {
+    const answer = "The user needs a session token before checkout. Let's add middleware.\n\nLet's start with the route:\n\n```ts\napp.use(auth)\n```"
+    expect(stripReasoningArtifacts(answer)).toBe(answer)
+  })
+
   it('returns untagged narration unchanged when it is all there is', () => {
     const only = 'The user wants a summary. I need to read the file first.'
     expect(stripReasoningArtifacts(only)).toBe(only)

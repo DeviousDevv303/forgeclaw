@@ -160,9 +160,9 @@ describe('headless query loop', () => {
 })
 
 describe('headless loop: malformed tool-call recovery (2026-12-18)', () => {
-  it('repairs a cut-off text call to a read tool, runs it, and completes with evidence', async () => {
+  it('repairs a complete text call whose fence was never closed, runs it, and completes with evidence', async () => {
     const send = scripted(
-      reply({ text: 'Plan formed. Reading the runner.\n```tool_call\n{"name":"github_read_file","arguments":{"path":"package.json"' }),
+      reply({ text: 'Plan formed. Reading the runner.\n```tool_call\n{"name":"github_read_file","arguments":{"path":"package.json",}}' }),
       reply({ text: 'It names forgeclaw.' }),
     )
     const execute = vi.fn(async () => '{"name":"forgeclaw"}')
