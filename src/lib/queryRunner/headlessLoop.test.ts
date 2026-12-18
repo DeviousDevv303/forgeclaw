@@ -158,3 +158,48 @@ describe('headless query loop', () => {
     expect(second.messages.at(-2).tool_calls[0]).toMatchObject({ name: 'github_read_file', input: { path: 'package.json' } })
   })
 })
+
+describe('headless loop: malformed tool-call recovery (2026-12-18)', () => {
+  it('repairs a cut-off text call to a read tool, runs it, and completes with evidence', async () => {
+    const send = scripted(
+      reply({ text: 'Plan formed. Reading the runner.\n```tool_call\n{"name":"github_read_file","arguments":{"path":"package.json"' }),
+      reply({ text: 'It names forgeclaw.' }),
+    )
+    const execute = vi.fn(async () => '{"name":"forgeclaw"}')
+    const steps: QueryRunStep[] = []
+    const final = await runHeadlessLoop(REQUEST, { send, execute, onStep: s => { steps.push(s) }, requiresRepositoryEvidence: true })
+    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ name: 'github_read_file', input: { path: 'package.json' } }))
+    expect(final.status).toBe('complete')
+    expect(steps.some(s => s.kind === 'note' && /Repaired a malformed github_read_file call/.test(s.text ?? ''))).toBe(true)
+  })
+
+  it('an unrepairable call is refused, the model is re-asked when it gives up, and its retry completes the run', async () => {
+    const send = scripted(
+      reply({ text: '```tool_call\n{"name":"github_read_file","arguments":{"path":"packa' }),
+      reply({ text: 'I could not read the file.' }),
+      reply({ text: '```tool_call\n{"name":"github_read_file","arguments":{"path":"package.json"}}\n```' }),
+      reply({ text: 'It names forgeclaw.' }),
+    )
+    const execute = vi.fn(async () => '{"name":"forgeclaw"}')
+    const final = await runHeadlessLoop(REQUEST, { send, execute, requiresRepositoryEvidence: true })
+    expect(execute).toHaveBeenCalledTimes(1)
+    expect(final.status).toBe('complete')
+    // The loop keeps one message list, so the last call's view holds the whole run: refusal, give-up, re-ask, retry.
+    const run = (send as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0].messages as Array<{ role: string; content: string }>
+    expect(run.map(m => m.role)).toEqual(['user', 'assistant', 'tool', 'assistant', 'user', 'assistant', 'tool'])
+    expect(run[2].content).toContain('was not executed')
+    expect(run[4].content).toContain('malformed or cut off')
+  })
+
+  it('re-asks a bounded number of times, then still ends BLOCKED without evidence', async () => {
+    const send = scripted(
+      reply({ text: '{"name":"github_read_file","arguments":{"path":"pa' }),
+      reply({ text: 'Giving up.' }),
+    )
+    const execute = vi.fn(async () => 'x')
+    const final = await runHeadlessLoop(REQUEST, { send, execute, requiresRepositoryEvidence: true })
+    expect(execute).not.toHaveBeenCalled()
+    expect(final.status).toBe('blocked')
+    expect((send as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(4)
+  })
+})
