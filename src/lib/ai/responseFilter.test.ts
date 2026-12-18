@@ -3,6 +3,8 @@
 // Built with love for Cristian Jr., Layla, and Jozae.
 
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { stripReasoningArtifacts, unwrapNarratedAnswer } from './responseFilter';
 
 describe('stripReasoningArtifacts', () => {
@@ -132,5 +134,66 @@ describe('unwrapNarratedAnswer — the answer, not a description of it (owner, 2
 
   it('keeps the quotes when the answer itself contains more quotes', () => {
     expect(unwrapNarratedAnswer('The user asked for a quote. The reply would be:\n\n"He said "go" and left."')).toBe('"He said "go" and left."')
+  })
+})
+
+describe('narration leak: unpaired <think> tags and untagged planning narration (2026-12-18)', () => {
+  // The stored Qwen3-8B result that hit its 3000-token cap mid-thought: it opens <think> and never closes it, so the
+  // paired-block rule matched nothing and all of the reasoning passed through as the answer.
+  const fixture = readFileSync(resolve(__dirname, '../../../nexus-llm/eval/diagnostics/reviewer-v1-2x2/results.jsonl'), 'utf8')
+    .split('\n').filter(Boolean).map(line => JSON.parse(line) as { cell?: string; fixture?: string; result?: string })
+    .find(r => r.cell === 'D' && r.fixture === 'RV-04' && r.result?.includes('<think>') && !r.result.includes('</think>'))
+
+  it('the stored cut-off reasoning trace is not shown as the answer', () => {
+    expect(fixture?.result?.length).toBeGreaterThan(10000)
+    const out = stripReasoningArtifacts(fixture!.result!)
+    expect(out).not.toContain('<think>')
+    expect(out).not.toContain("Okay, let's tackle this")
+    expect(out).not.toMatch(/The user provided/)
+    expect(out).toBe('')
+  })
+
+  it('keeps the answer written before an unclosed <think> and drops the cut-off reasoning', () => {
+    expect(stripReasoningArtifacts('The verdict is PASS.\n\n<think>\nOkay, the user wants more. Let me check')).toBe('The verdict is PASS.')
+  })
+
+  it('drops reasoning in front of an orphan </think> (the opening tag was in the prompt)', () => {
+    const out = stripReasoningArtifacts("Okay, the user is asking about the run. Let me think about what failed.\n</think>\n\nThe run failed at the evidence gate.")
+    expect(out).toBe('The run failed at the evidence gate.')
+  })
+
+  it('leaves a literal </think> inside a fenced code block alone', () => {
+    const answer = 'The prompt ends like this:\n\n```\n<think>\n\n</think>\n```'
+    expect(stripReasoningArtifacts(answer)).toBe(answer)
+  })
+
+  it('drops reasoning before an orphan </think> when the answer ends in a code block', () => {
+    const out = stripReasoningArtifacts('The user wants a command. Let me write it.\n</think>\n\nRun this:\n\n```\nnpm test\n```')
+    expect(out).toBe('Run this:\n\n```\nnpm test\n```')
+  })
+
+  it('drops an untagged planning paragraph about "the user" in front of the answer', () => {
+    const leak = "Okay, let's tackle this. The user wants to know why the run stopped. I need to check the trace first.\n\nThe run stopped because the tool call was cut off."
+    expect(stripReasoningArtifacts(leak)).toBe('The run stopped because the tool call was cut off.')
+  })
+
+  it('drops several leading planning paragraphs, stopping at the first real one', () => {
+    const leak = "The user is asking for the price. My job is to read the market.\n\nFirst, I need to find the ticker. Let me look.\n\nThe contract trades at 42¢.\n\nThe user can buy at that price."
+    expect(stripReasoningArtifacts(leak)).toBe('The contract trades at 42¢.\n\nThe user can buy at that price.')
+  })
+
+  it('keeps an answer that mentions "the user" without first-person planning', () => {
+    const normal = 'The user table needs an index on email.\n\nRun CREATE INDEX ON users(email);'
+    expect(stripReasoningArtifacts(normal)).toBe(normal)
+  })
+
+  it('keeps first-person phrasing addressed to the reader ("I need to", "Let me") when no "the user" narration is present', () => {
+    const normal = 'Let me walk you through it. I need to mention one caveat first.\n\nThe build passes.'
+    expect(stripReasoningArtifacts(normal)).toBe(normal)
+  })
+
+  it('returns untagged narration unchanged when it is all there is', () => {
+    const only = 'The user wants a summary. I need to read the file first.'
+    expect(stripReasoningArtifacts(only)).toBe(only)
   })
 })

@@ -11,6 +11,11 @@
  * 2. Leading "Reasoning:"/"Analysis:" labeled blocks
  * 3. The qwen_reason tool result header (✓ Qwen/Qwen3-8B completed...)
  * 4. A narrated preamble ("The user's query is…, the appropriate response would be:") in front of the real answer
+ * 5. Unpaired think tags (2026-12-18): a <think> the model never closed (it hit its token cap mid-thought) drops
+ *    everything from the tag on; an orphan </think> (the opening tag was in the prompt) drops everything before it.
+ *    Fenced code is exempt, so an answer that quotes the tags survives.
+ * 6. Leading planning paragraphs that narrate "the user" in the model's own voice ("Okay, let's tackle this. The
+ *    user wants… I need to…"), in front of a real answer. Both markers are required in the same paragraph.
  *
  * It does NOT strip English phrases like "I need to" or "Let me check" —
  * those appear in legitimate responses and must be preserved.
@@ -31,8 +36,8 @@ const ENVELOPE_TAG_RE = /[[(](?:\/|END\s+)?(?:APPLICATION_?IDENTITY|RUNTIME_?STA
 export function stripReasoningArtifacts(response: string): string {
   let cleaned = response;
 
-  // 1. Remove <think> blocks (structural, unambiguous)
-  cleaned = cleaned.replace(THINK_BLOCK_RE, '');
+  // 1. Remove <think> blocks, paired or not (structural). Fenced code is left as written.
+  cleaned = stripThinkTags(cleaned);
 
   // 2. Remove labeled reasoning blocks at the start
   cleaned = cleaned.replace(LABELED_BLOCK_RE, '');
@@ -47,6 +52,9 @@ export function stripReasoningArtifacts(response: string): string {
 
   // 4b. Unwrap an answer the model narrated instead of giving (owner, 2026-12-09: "I just want my answer").
   cleaned = unwrapNarratedAnswer(cleaned);
+
+  // 4c. Drop leading planning paragraphs that narrate "the user" (2026-12-18).
+  cleaned = dropPlanningNarration(cleaned);
 
   // 5. Cut a verbatim repetition loop (below) — the answer up to the loop is real; the loop is not.
   cleaned = truncateRepetitionLoop(cleaned);
@@ -127,4 +135,63 @@ export function unwrapNarratedAnswer(text: string): string {
   const quoted = /^["“]([\s\S]+?)["”]$/.exec(answer);
   if (quoted && !/["“”]/.test(quoted[1])) answer = quoted[1].trim();
   return answer ? answer : text;
+}
+
+/**
+ * Think tags outside fenced code. Paired blocks go first; then an orphan </think> drops everything before it (the
+ * reasoning whose opening tag was in the prompt prefill); then an unclosed <think> drops everything from it on (a
+ * reasoning trace cut off by the token cap: measured on the stored Qwen3-8B result reviewer-v1-2x2 cell D / RV-04,
+ * 11,304 characters of reasoning and no answer). When nothing is left, the result is empty: the caller reports an
+ * empty answer instead of showing the reasoning as one.
+ */
+export function stripThinkTags(text: string): string {
+  const parts = text.split(/(```[\s\S]*?(?:```|$))/g);
+  // split() with one capture group puts prose at even indexes and fenced code at odd ones.
+  for (let i = 0; i < parts.length; i += 2) parts[i] = parts[i].replace(THINK_BLOCK_RE, '');
+  const lastProse = parts.length - 1 - ((parts.length - 1) % 2);
+  for (let i = lastProse; i >= 0; i -= 2) {
+    const close = parts[i].search(/<\/think>(?![\s\S]*<\/think>)/i);
+    if (close >= 0) {
+      parts.splice(0, i);
+      parts[0] = parts[0].slice(close + '</think>'.length);
+      break;
+    }
+  }
+  for (let i = 0; i < parts.length; i += 2) {
+    const open = parts[i].search(/<think>/i);
+    if (open >= 0) {
+      parts[i] = parts[i].slice(0, open);
+      parts.length = i + 1;
+      break;
+    }
+  }
+  return parts.join('');
+}
+
+// The model talking about the person it answers in the third person, as the subject of a request ("The user wants…").
+const NARRATES_USER_RE = /\bthe user(?:'s|’s)?\s+(?:wants?|is asking|asks|asked|has asked|provided|gave|needs|is looking|query|question|request|message|said|says|just)\b/i;
+// The model planning its own next move ("I need to…", "Let me…", "My job is…", "Okay, let's tackle this").
+const PLANS_OWN_MOVE_RE = /\b(?:I need to|I should|I'll need to|I have to|I must|let me|let's|my (?:job|task|goal) is|first, I)\b/i;
+const PLANNING_OPENER_RE = /^(?:okay|alright|hmm|so|well)\b[,!.]?\s/i;
+
+/**
+ * Untagged reasoning: Qwen3 in non-thinking mode can still open with its plan, outside any tag. A leading paragraph
+ * is dropped only when it narrates the user as the subject of a request AND plans the model's own move (or opens
+ * with "Okay,"/"Alright," and narrates the user). Dropping stops at the first paragraph that does not; if every
+ * paragraph is narration, the text is returned unchanged (no answer to unwrap). Fenced code ends the scan.
+ */
+export function dropPlanningNarration(text: string): string {
+  const paragraphs = text.trim().split(/\n{2,}/);
+  let drop = 0;
+  while (drop < paragraphs.length) {
+    const p = paragraphs[drop];
+    if (p.startsWith('```')) break;
+    const narration = NARRATES_USER_RE.test(p) && (PLANS_OWN_MOVE_RE.test(p) || PLANNING_OPENER_RE.test(p));
+    // A paragraph that only plans ("First, I need to find the ticker. Let me look.") continues a narration already begun.
+    const continuation = drop > 0 && PLANS_OWN_MOVE_RE.test(p) && p.length < 400 && !/^#|^\d+\.|^[-*] /.test(p);
+    if (!narration && !continuation) break;
+    drop++;
+  }
+  if (drop === 0 || drop === paragraphs.length) return text;
+  return paragraphs.slice(drop).join('\n\n');
 }
