@@ -156,6 +156,7 @@ import { clearSteeringDirectives, takeSteeringDirective } from './lib/supervisio
 import { DEFAULT_NEXUS_SEND_REPO, sendNexusStoreExport } from './lib/nexusStoreSend'
 import { DEFAULT_PIPE_REPO, startSupervisionPipe, type PipeStatus } from './lib/supervision/pipe'
 import { parseManualToolCalls, toToolCalls, stripToolSyntax } from './lib/ai/manualToolMode'
+import { MALFORMED_CALL_REASKS, malformedCallReask, recoverMalformedToolCalls } from './lib/ai/toolCallRecovery'
 import { FORGE_TOOLS, executeTool, loadToolContext } from './lib/forgeTools'
 import { applyAttributionContract, FORGECLAW_AGENT_ID } from './lib/githubAttribution'
 import {
@@ -3003,6 +3004,10 @@ function App() {
       // Every reply text of this run, for the ledger: a section rendered beside a tool call still counts.
       const ledgerRounds: string[] = []
       let ledgerContinuations = 0
+      // Tools whose call was malformed and never ran, until a later call of the same tool succeeds; and the re-asks
+      // spent on a model that answered in prose instead of sending the call again (toolCallRecovery.ts).
+      const pendingMalformed = new Set<string>()
+      let malformedReasks = 0
       const ledgerReasks = ledgerContinuationLimit(isQwenProvider(activeProvider))
       // Each call's arguments, so the ledger keys evidence by tool name and arguments (requestLedger.ts).
       const callInputs = new Map<string, Record<string, unknown>>()
@@ -3189,10 +3194,30 @@ function App() {
               result.toolCalls = toToolCalls(manualActions)
               // Strip tool syntax from display text
               result.text = stripToolSyntax(result.text)
+            } else {
+              // A call the parser skipped as malformed is repaired where nothing is lost, or kept with parseError so
+              // the guard below refuses it and tells the model to send it again (owner, 2026-12-18).
+              const offeredNow = new Set((noMoreTools ? [] : runtimeTools).map(tool => tool.name))
+              const recovered = recoverMalformedToolCalls(result.text, offeredNow)
+              if (recovered.calls.length) {
+                result.toolCalls = recovered.calls
+                result.text = recovered.text
+                for (const note of recovered.notes) emitFailure({ source: 'forgemind', severity: 'info', message: note })
+              }
             }
           }
           
           if (!result.toolCalls?.length) {
+            // The model's malformed call never ran and now it answers without sending it again: while steps remain it
+            // is re-asked (bounded) instead of the run ending on a call that never happened.
+            if (pendingMalformed.size && malformedReasks < MALFORMED_CALL_REASKS && !isLastIter) {
+              malformedReasks++
+              emitFailure({ source: 'forgemind', severity: 'info', message: `The model answered without re-sending its malformed ${[...pendingMalformed].join(', ')} call; asking it to send the call again (${malformedReasks}/${MALFORMED_CALL_REASKS})` })
+              conversationMessages.push({ role: 'assistant', content: result.text || streamBuffer, ...(result.reasoningContent ? { reasoning_content: result.reasoningContent } : {}), ...(result.reasoningDetails?.length ? { reasoning_details: result.reasoningDetails } : {}) })
+              conversationMessages.push({ role: 'user', content: malformedCallReask([...pendingMalformed]) })
+              setMessages(prev => prev.map(m => m.id === msgId ? { ...m, content: 'Processing…', streaming: true } : m))
+              continue
+            }
             finalText = result.text || streamBuffer
             if (requestLedger) {
               ledgerRounds.push(ledgerText(finalText))
@@ -3382,6 +3407,8 @@ function App() {
           emitForge({ type: 'THREAD_MERGE', threadId: call.id })
         }
         allToolResults.push(...iterResults)
+        for (const call of result.toolCalls) if (call.parseError) pendingMalformed.add(call.name)
+        for (const r of iterResults) if (!r.isError) pendingMalformed.delete(r.name)
         if (!result.toolCalls.some(call => call.id.startsWith('direct-image-'))) {
           generatedImageUrl = takeSuccessfulGeneratedImage(result.toolCalls, iterResults, takeGeneratedImage) ?? generatedImageUrl
         }

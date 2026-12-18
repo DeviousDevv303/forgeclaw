@@ -18,6 +18,7 @@ import { isToolFailureOutput } from '../toolOutcome'
 import { hasSuccessfulRepositoryEvidence } from '../codingAgentRuntime'
 import { cleanOutput } from '../cleanOutput'
 import { parseManualToolCalls, stripToolSyntax, toToolCalls } from '../ai/manualToolMode'
+import { MALFORMED_CALL_REASKS, malformedCallReask, recoverMalformedToolCalls } from '../ai/toolCallRecovery'
 import { directImageCaption } from '../imageCaption'
 import { compactToolHistory } from '../historyCompaction'
 import { describeCorrections, recordCorrections, reviewToolCall, withNextStep, type ExpertToolDef } from '../toolExperts'
@@ -47,13 +48,19 @@ export const HEADLESS_MAX_ITERATIONS = 40
 const TRUNCATED_ATTEMPT = '[truncated-arguments]'
 const MODEL_STEP_RETRIES = 2
 
-interface Attempt { name: string; input: string; ok: boolean }
+interface Attempt { name: string; input: string; ok: boolean; malformed?: boolean }
 
 /** A call's arguments for the step log: long prose fields (a Qwen context, a file body) are named, not copied. */
 function displayInput(input: Record<string, unknown>): string {
   const shown = Object.fromEntries(Object.entries(input).map(([k, v]) =>
     typeof v === 'string' && v.length > 160 ? [k, `(${v.length} chars)`] : [k, v]))
   return excerpt(JSON.stringify(shown), 300)
+}
+
+/** Tools whose last attempt was a call that never ran (cut off or malformed) and that no later success resolved. */
+function malformedUnresolved(attempts: Attempt[]): string[] {
+  return [...new Set(attempts.filter((attempt, i) => attempt.malformed && !attempt.ok &&
+    !attempts.some((later, j) => j > i && later.ok && later.name === attempt.name)).map(attempt => attempt.name))]
 }
 
 export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLoopDeps): Promise<QueryRunFinal> {
@@ -70,6 +77,8 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
   let model = request.model
   let finalText = ''
   let modelReportedBlocked = false
+  // Re-asks spent on a model that answered in prose after a malformed call of its own (toolCallRecovery.ts).
+  let malformedReasks = 0
   // Set when the answer is Qwen's for a Nexus Intelligence turn (the router's response.fallback).
   let fallback: QueryRunFinal['fallback']
 
@@ -126,6 +135,16 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
       if (manual.length) {
         response.toolCalls = toToolCalls(manual)
         response.text = stripToolSyntax(response.text)
+      } else {
+        // A call the parser skipped as malformed is repaired where nothing is lost, or returned with parseError so the
+        // guard below refuses it and the model is told to send it again. Before, the broken call became the final
+        // answer and the run ended BLOCKED on the evidence gate (owner, 2026-12-18).
+        const recovered = recoverMalformedToolCalls(response.text, offered)
+        if (recovered.calls.length) {
+          response.toolCalls = recovered.calls
+          response.text = recovered.text
+          for (const note of recovered.notes) await emit({ kind: 'note', text: note })
+        }
       }
     }
     const calls = (response.toolCalls ?? []).map(call => {
@@ -144,6 +163,16 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
     })
     if (/STATUS:\s*BLOCKED/i.test(response.text || '')) modelReportedBlocked = true
     if (!calls.length) {
+      // The model's last call was malformed and never ran, and now it answers without sending it again. While steps
+      // remain, it is re-asked a bounded number of times instead of the run ending on a call that never happened.
+      const unresolvedMalformed = malformedUnresolved(attempts)
+      if (unresolvedMalformed.length && malformedReasks < MALFORMED_CALL_REASKS && !lastIter) {
+        malformedReasks += 1
+        await emit({ kind: 'note', text: `The model answered without re-sending its malformed ${unresolvedMalformed.join(', ')} call; asking it to send the call again (${malformedReasks}/${MALFORMED_CALL_REASKS}).` })
+        messages.push({ role: 'assistant', content: response.text || '' })
+        messages.push({ role: 'user', content: malformedCallReask(unresolvedMalformed) })
+        continue
+      }
       finalText = response.text || ''
       fallback = response.fallback
       break
@@ -156,7 +185,7 @@ export async function runHeadlessLoop(request: QueryRunRequest, deps: HeadlessLo
     for (const call of calls) {
       if (deps.signal?.aborted) break
       const record = (output: string, ok: boolean, attemptInput: string) => {
-        attempts.push({ name: call.name, input: attemptInput, ok })
+        attempts.push({ name: call.name, input: attemptInput, ok, ...(call.parseError ? { malformed: true } : {}) })
         results.push({ name: call.name, ok, output: excerpt(output, 4000), input: JSON.stringify(call.input ?? {}).slice(0, 500) })
         toolMessages.push({ role: 'tool', content: output, tool_call_id: call.id })
       }
